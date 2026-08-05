@@ -14,14 +14,14 @@ import type {
 } from "../domain/models";
 import { normalizeServerUrl } from "../domain/server-url";
 import {
-  openRelayDatabase,
-  type OpenRelayDatabaseOptions,
+  openDelimaDatabase,
+  type OpenDelimaDatabaseOptions,
 } from "./database";
 import type {
   CachedTimelineRecord,
   DraftRecord,
   MetadataValue,
-  RelayDatabaseSchema,
+  DelimaDatabaseSchema,
   StoredSessionRecord,
 } from "./schema";
 
@@ -132,10 +132,10 @@ export interface BlockedUserCacheScrubResult {
   readonly messagesRemoved: number;
 }
 
-export class RelayStorage {
+export class DelimaStorage {
   #closed = false;
 
-  constructor(readonly database: IDBPDatabase<RelayDatabaseSchema>) {}
+  constructor(readonly database: IDBPDatabase<DelimaDatabaseSchema>) {}
 
   private async perform<T>(operation: () => Promise<T>): Promise<T> {
     if (this.#closed) throw new StorageOperationError("closed");
@@ -353,7 +353,7 @@ export class RelayStorage {
           .get(blockedUsersMetadataKey(sessionId)),
       ]);
       const blockedUserIds = parseBlockedUserIds(blockedRecord?.value);
-      // Scrub previews written by older Relay builds before returning any
+      // Scrub previews written by older Delima builds before returning any
       // cached encrypted-room metadata to the application.
       const safeRecords = records.map((record) => ({
         ...record,
@@ -493,7 +493,7 @@ export class RelayStorage {
 
   /**
    * Saves the account's current Matrix ignore list and atomically removes its
-   * data from reconstructible Relay caches. Future reads and writes consult
+   * data from reconstructible Delima caches. Future reads and writes consult
    * the saved snapshot as a defense against stale async work reintroducing a
    * blocked sender before the controller can cancel it.
    */
@@ -658,8 +658,8 @@ export class RelayStorage {
   }
 }
 
-export async function openRelayStorage(
-  options: OpenRelayDatabaseOptions = {},
-): Promise<RelayStorage> {
-  return new RelayStorage(await openRelayDatabase(options));
+export async function openDelimaStorage(
+  options: OpenDelimaDatabaseOptions = {},
+): Promise<DelimaStorage> {
+  return new DelimaStorage(await openDelimaDatabase(options));
 }

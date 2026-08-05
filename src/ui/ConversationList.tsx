@@ -14,7 +14,7 @@ import {
 import { Avatar } from "./Avatar";
 import { formatConversationTime } from "./format";
 import type { ConversationListItemViewModel } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface ConversationListProps {
   conversations: readonly ConversationListItemViewModel[];
@@ -91,9 +91,9 @@ export const ConversationList = memo(function ConversationList({
 
       <div className={styles.localFilter}>
         <Search aria-hidden="true" />
-        <label className={styles.srOnly} htmlFor="relay-conversation-filter">Filter conversations</label>
+        <label className={styles.srOnly} htmlFor="delima-conversation-filter">Filter conversations</label>
         <input
-          id="relay-conversation-filter"
+          id="delima-conversation-filter"
           type="search"
           placeholder="Filter conversations"
           autoComplete="off"

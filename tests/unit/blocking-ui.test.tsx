@@ -2,17 +2,17 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Conversation } from "../../src/domain/models";
 import { buildConversationView } from "../../src/application/mappers";
-import { RelayApp } from "../../src/ui";
+import { DelimaApp } from "../../src/ui";
 import { SettingsView } from "../../src/ui/SettingsView";
 import type {
   ConversationViewModel,
-  RelayActions,
-  RelaySignedInViewModel,
+  DelimaActions,
+  DelimaSignedInViewModel,
 } from "../../src/ui/types";
 
 const BLOCKED_USER_ID = "@blocked:example.org";
 
-function actions(overrides: Partial<RelayActions> = {}): RelayActions {
+function actions(overrides: Partial<DelimaActions> = {}): DelimaActions {
   return {
     onLogin: vi.fn(),
     onLogout: vi.fn(),
@@ -28,7 +28,7 @@ function actions(overrides: Partial<RelayActions> = {}): RelayActions {
 
 function signedInView(
   conversation: ConversationViewModel,
-): RelaySignedInViewModel {
+): DelimaSignedInViewModel {
   return {
     mode: "app",
     section: "chat",
@@ -140,7 +140,7 @@ describe("blocking privacy UI", () => {
     };
 
     render(
-      <RelayApp
+      <DelimaApp
         view={signedInView(conversation)}
         actions={actions({
           onSetUserBlocked,
@@ -166,7 +166,7 @@ describe("blocking privacy UI", () => {
 
   it("warns before posting in a group that contains a blocked person", () => {
     render(
-      <RelayApp
+      <DelimaApp
         view={signedInView({
           id: "!group:example.org",
           name: "Project group",

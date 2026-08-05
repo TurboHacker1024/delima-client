@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RelayController } from "@/src/application/relay-controller";
-import { useRelayStore } from "@/src/application/relay-store";
+import { DelimaController } from "@/src/application/delima-controller";
+import { useDelimaStore } from "@/src/application/delima-store";
 import type {
   Conversation,
   TimelineMessage,
@@ -122,7 +122,7 @@ function request(
 }
 
 function startView(messages: readonly TimelineMessage[]): void {
-  useRelayStore.getState().startWorkspace({
+  useDelimaStore.getState().startWorkspace({
     profile: {
       displayName: "Me",
       accountAddress: session.userId,
@@ -187,12 +187,12 @@ function startView(messages: readonly TimelineMessage[]): void {
 }
 
 afterEach(() => {
-  useRelayStore.getState().signOut("system");
+  useDelimaStore.getState().signOut("system");
 });
 
-describe("RelayController unified search", () => {
+describe("DelimaController unified search", () => {
   it("searches encrypted messages, files, people, rooms, filters, and cursors locally", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     const files = message("$file", "Q2 roadmap", {
       kind: "file",
@@ -350,7 +350,7 @@ describe("RelayController unified search", () => {
   });
 
   it("loads bounded context before focusing a historical result", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     internal.session = session;
     internal.conversations = [conversation(ROOM_ID, "Product planning")];
@@ -389,7 +389,7 @@ describe("RelayController unified search", () => {
       eventId: "$historic",
       limit: 24,
     });
-    expect(useRelayStore.getState().view).toMatchObject({
+    expect(useDelimaStore.getState().view).toMatchObject({
       mode: "app",
       activeConversationId: ROOM_ID,
       activeConversation: {
@@ -399,7 +399,7 @@ describe("RelayController unified search", () => {
   });
 
   it("backfills pages recent-first, removes redactions, and persists coverage", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     const index = await openMessageSearchIndex({
       sessionId: "backfill-session",
@@ -508,7 +508,7 @@ describe("RelayController unified search", () => {
   });
 
   it("round-robins history pages so huge rooms cannot starve recent coverage elsewhere", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     const fairSession = { ...session, id: "fair-backfill-session" };
     const index = await openMessageSearchIndex({
@@ -590,7 +590,7 @@ describe("RelayController unified search", () => {
   });
 
   it("uses an event marker instead of timestamps at the catch-up boundary", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     const markerSession = { ...session, id: "event-marker-session" };
     const index = await openMessageSearchIndex({
@@ -687,7 +687,7 @@ describe("RelayController unified search", () => {
   });
 
   it("sends server search only to explicitly unencrypted rooms", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     const index = await openMessageSearchIndex({
       sessionId: session.id,
@@ -741,7 +741,7 @@ describe("RelayController unified search", () => {
   });
 
   it("keeps exhausted provider state in cursors instead of restarting pages", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     const index = await openMessageSearchIndex({
       sessionId: session.id,
@@ -806,7 +806,7 @@ describe("RelayController unified search", () => {
   });
 
   it("fills filtered server results across bounded pages", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     const index = await openMessageSearchIndex({
       sessionId: session.id,
@@ -890,7 +890,7 @@ describe("RelayController unified search", () => {
   });
 
   it("drops historical context that resolves after the account changes", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     internal.session = session;
     internal.conversations = [conversation(ROOM_ID, "Product planning")];
@@ -946,13 +946,13 @@ describe("RelayController unified search", () => {
     await opening;
 
     expect(internal.timelines.get(ROOM_ID)).toEqual([]);
-    expect(useRelayStore.getState().view).not.toMatchObject({
+    expect(useDelimaStore.getState().view).not.toMatchObject({
       activeConversation: { focusMessageId: "$late" },
     });
   });
 
   it("stops immediately when a search request is already aborted", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     const abort = new AbortController();
     abort.abort(new DOMException("cancelled", "AbortError"));

@@ -10,7 +10,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     environmentOptions: {
-      jsdom: { url: "https://relay.test" },
+      jsdom: { url: "https://delima.test" },
     },
     setupFiles: ["./tests/setup.ts"],
     include: ["tests/unit/**/*.test.{ts,tsx}"],

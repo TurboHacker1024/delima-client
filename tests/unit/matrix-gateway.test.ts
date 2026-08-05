@@ -266,7 +266,7 @@ describe("MatrixSdkGateway", () => {
     const authenticated = fakeClient();
     const { factory } = queuedFactory([
       { client: anonymous, storageNamespace: "anonymous" },
-      { client: authenticated, storageNamespace: "relay-account" },
+      { client: authenticated, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory, now: () => 50 });
 
@@ -293,7 +293,7 @@ describe("MatrixSdkGateway", () => {
       calls.push("crypto");
     });
     const { factory, create } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory, now: () => 50 });
 
@@ -325,7 +325,7 @@ describe("MatrixSdkGateway", () => {
     const crypto = fakeCryptoApi({ setDeviceIsolationMode });
     Object.assign(client, { getCrypto: () => crypto });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
 
@@ -417,7 +417,7 @@ describe("MatrixSdkGateway", () => {
     };
     const client = fakeClient(departedRoom);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -439,7 +439,7 @@ describe("MatrixSdkGateway", () => {
       httpStatus: 401,
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
 
@@ -448,14 +448,14 @@ describe("MatrixSdkGateway", () => {
     });
     expect(client.stopClient).toHaveBeenCalledOnce();
     expect(client.clearStores).toHaveBeenCalledWith({
-      cryptoDatabasePrefix: "relay-account",
+      cryptoDatabasePrefix: "delima-account",
     });
   });
 
   it("registers SDK listeners exactly once and removes the same listeners on stop", async () => {
     const client = fakeClient();
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());
@@ -481,7 +481,7 @@ describe("MatrixSdkGateway", () => {
     };
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const emitted: MatrixGatewayEvent[] = [];
@@ -527,7 +527,7 @@ describe("MatrixSdkGateway", () => {
     });
     Object.assign(client, { getCrypto: () => crypto });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const emitted: MatrixGatewayEvent[] = [];
@@ -565,7 +565,7 @@ describe("MatrixSdkGateway", () => {
     };
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());
@@ -608,7 +608,7 @@ describe("MatrixSdkGateway", () => {
     };
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -650,7 +650,7 @@ describe("MatrixSdkGateway", () => {
     };
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -703,7 +703,7 @@ describe("MatrixSdkGateway", () => {
     const mxcUrlToHttp = vi.fn(() => profileAvatar);
     Object.assign(client, { getProfileInfo, mxcUrlToHttp });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -779,7 +779,7 @@ describe("MatrixSdkGateway", () => {
       status: 200,
       headers: { "content-type": "image/png" },
     }));
-    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:relay-avatar");
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:delima-avatar");
     const revokeObjectUrl = vi
       .spyOn(URL, "revokeObjectURL")
       .mockImplementation(() => undefined);
@@ -806,7 +806,7 @@ describe("MatrixSdkGateway", () => {
       ),
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -820,7 +820,7 @@ describe("MatrixSdkGateway", () => {
     await vi.waitFor(() => expect(received).toContainEqual(
       expect.objectContaining({
         type: "conversation",
-        conversation: expect.objectContaining({ avatarUrl: "blob:relay-avatar" }),
+        conversation: expect.objectContaining({ avatarUrl: "blob:delima-avatar" }),
       }),
     ));
     expect(fetcher).toHaveBeenCalledWith("https://example.test/authenticated-thumbnail", {
@@ -830,7 +830,7 @@ describe("MatrixSdkGateway", () => {
     expect(getProfileInfo).not.toHaveBeenCalled();
     expect(createObjectUrl).toHaveBeenCalledTimes(1);
     await gateway.dispose();
-    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:relay-avatar");
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:delima-avatar");
   });
 
   it("hydrates a lazy direct room through m.direct before its counterpart member is loaded", async () => {
@@ -879,7 +879,7 @@ describe("MatrixSdkGateway", () => {
       ),
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -952,7 +952,7 @@ describe("MatrixSdkGateway", () => {
       ),
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1014,7 +1014,7 @@ describe("MatrixSdkGateway", () => {
       }),
     );
     vi.stubGlobal("fetch", fetcher);
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:relay-room-avatar");
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:delima-room-avatar");
     Object.assign(client, {
       getProfileInfo,
       getAccessToken: () => "private-access-token",
@@ -1032,7 +1032,7 @@ describe("MatrixSdkGateway", () => {
       ),
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1047,7 +1047,7 @@ describe("MatrixSdkGateway", () => {
         expect.objectContaining({
           type: "conversation",
           conversation: expect.objectContaining({
-            avatarUrl: "blob:relay-room-avatar",
+            avatarUrl: "blob:delima-room-avatar",
           }),
         }),
       ),
@@ -1095,7 +1095,7 @@ describe("MatrixSdkGateway", () => {
         }),
       ),
     );
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:relay-participant");
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:delima-participant");
     Object.assign(client, {
       getAccessToken: () => "private-access-token",
       mxcUrlToHttp: vi.fn(
@@ -1112,7 +1112,7 @@ describe("MatrixSdkGateway", () => {
       ),
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1128,7 +1128,7 @@ describe("MatrixSdkGateway", () => {
         (event) =>
           event.type === "conversation" &&
           event.conversation.participantPresence?.every(
-            ({ avatarUrl }) => avatarUrl === "blob:relay-participant",
+            ({ avatarUrl }) => avatarUrl === "blob:delima-participant",
           ),
       );
       expect(participantUpdate).toBeDefined();
@@ -1142,7 +1142,7 @@ describe("MatrixSdkGateway", () => {
           messages: expect.arrayContaining([
             expect.objectContaining({
               senderId: bob.userId,
-              senderAvatarUrl: "blob:relay-participant",
+              senderAvatarUrl: "blob:delima-participant",
             }),
           ]),
         }),
@@ -1187,7 +1187,7 @@ describe("MatrixSdkGateway", () => {
       ),
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());
@@ -1243,7 +1243,7 @@ describe("MatrixSdkGateway", () => {
       ),
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());
@@ -1309,7 +1309,7 @@ describe("MatrixSdkGateway", () => {
     const client = fakeClient();
     Object.assign(client, { getCrypto: () => crypto });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const events: MatrixGatewayEvent[] = [];
@@ -1351,7 +1351,7 @@ describe("MatrixSdkGateway", () => {
       .mockResolvedValueOnce({ event_id: "$retried" })
       .mockResolvedValueOnce({ event_id: "$new" });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());
@@ -1390,7 +1390,7 @@ describe("MatrixSdkGateway", () => {
     const room = fakeRoom([receiptEvent]);
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());
@@ -1408,7 +1408,7 @@ describe("MatrixSdkGateway", () => {
   it("maps connection transitions and bounds repeated reconnect attempts", async () => {
     const client = fakeClient();
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     let clock = 100;
     const gateway = new MatrixSdkGateway({
@@ -1439,7 +1439,7 @@ describe("MatrixSdkGateway", () => {
   it("does not let a cached PREPARED state suppress the first live snapshot", async () => {
     const client = fakeClient();
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1482,7 +1482,7 @@ describe("MatrixSdkGateway", () => {
     const room = fakeRoom([event]);
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1516,7 +1516,7 @@ describe("MatrixSdkGateway", () => {
     const room = fakeRoom([event]);
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1544,7 +1544,7 @@ describe("MatrixSdkGateway", () => {
     };
     const client = fakeClient(joined);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1593,7 +1593,7 @@ describe("MatrixSdkGateway", () => {
       return false;
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1647,7 +1647,7 @@ describe("MatrixSdkGateway", () => {
       getCrypto: () => ({}) as MatrixSdkCryptoApi,
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1690,7 +1690,7 @@ describe("MatrixSdkGateway", () => {
       }),
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({
       factory,
@@ -1729,7 +1729,7 @@ describe("MatrixSdkGateway", () => {
     };
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1765,7 +1765,7 @@ describe("MatrixSdkGateway", () => {
     const room = emittingRoom();
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1791,7 +1791,7 @@ describe("MatrixSdkGateway", () => {
     const room = fakeRoom();
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1830,7 +1830,7 @@ describe("MatrixSdkGateway", () => {
     };
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1864,7 +1864,7 @@ describe("MatrixSdkGateway", () => {
     };
     const client = fakeClient(room);
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -1920,7 +1920,7 @@ describe("MatrixSdkGateway", () => {
       setPresence,
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -2011,7 +2011,7 @@ describe("MatrixSdkGateway", () => {
       setIgnoredUsers,
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -2047,7 +2047,7 @@ describe("MatrixSdkGateway", () => {
       setIgnoredUsers,
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());
@@ -2072,7 +2072,7 @@ describe("MatrixSdkGateway", () => {
       setIgnoredUsers,
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());
@@ -2101,7 +2101,7 @@ describe("MatrixSdkGateway", () => {
     const client = fakeClient(room);
     Object.assign(client, { getIgnoredUsers: () => [BLOCKED] });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
@@ -2144,7 +2144,7 @@ describe("MatrixSdkGateway", () => {
       setSyncPresence,
     });
     const { factory } = queuedFactory([
-      { client, storageNamespace: "relay-account" },
+      { client, storageNamespace: "delima-account" },
     ]);
     const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());

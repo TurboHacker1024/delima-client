@@ -4,7 +4,7 @@ import type {
   SearchRoomCheckpoint,
 } from "./types";
 
-export const DEFAULT_SEARCH_DATABASE_NAME = "relay-message-search";
+export const DEFAULT_SEARCH_DATABASE_NAME = "delima-message-search";
 export const SEARCH_DATABASE_VERSION = 2;
 
 export interface StoredSearchDocument extends SearchDocument {

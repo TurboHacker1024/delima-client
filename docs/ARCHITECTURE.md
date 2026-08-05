@@ -1,10 +1,10 @@
-# Relay architecture
+# Delima architecture
 
 ## Goals and constraints
 
-Relay is a browser-first Matrix client whose Phase 1 architecture and Stage 2 feature slice optimize for messaging correctness, account trust, a fast cached shell, and a replaceable future desktop host. The central rule is that Matrix protocol/SDK objects stop at the adapter boundary: domain policy, application state, persistence, and React work with small Relay-owned types.
+Delima is a browser-first Matrix client whose Phase 1 architecture and Stage 2 feature slice optimize for messaging correctness, account trust, a fast cached shell, and a replaceable future desktop host. The central rule is that Matrix protocol/SDK objects stop at the adapter boundary: domain policy, application state, persistence, and React work with small Delima-owned types.
 
-The browser connects directly to the Matrix server selected at sign-in. Relay does not proxy account credentials, messages, or encryption keys through an application backend.
+The browser connects directly to the Matrix server selected at sign-in. Delima does not proxy account credentials, messages, or encryption keys through an application backend.
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
   App <--> Search["Local search engine\nin-memory token postings"]
   Gateway --> SDK["Official matrix-js-sdk"]
   SDK <--> Server["Matrix server"]
-  App <--> RelayDB["Relay IndexedDB\nsession, drafts, cache"]
+  App <--> DelimaDB["Delima IndexedDB\nsession, drafts, cache"]
   Search <--> SearchDB["Search IndexedDB\nplaintext documents, checkpoints"]
   SDK <--> SDKDB["SDK IndexedDB\nsync and crypto"]
   App --> Notify["Browser notification adapter"]
@@ -28,29 +28,29 @@ flowchart LR
 | --- | --- | --- | --- |
 | Host | `app/`, `worker/`, `vite.config.ts` | Next App Router entry, Vinext/Vite build, Cloudflare Worker entry, deployment headers | Matrix session or conversation policy |
 | UI | `src/ui/` | Semantic presentation, transient menus/search/filter state, responsive panes, focus and scroll mechanics | Raw SDK objects, token storage, unread calculations, notification eligibility |
-| Application | `src/application/` | `RelayController` lifecycle/orchestration, view-model mapping, current workspace snapshot, preferences, error boundary | Low-level Matrix event parsing |
-| Domain | `src/domain/` | Relay models and pure policy for rooms, search, timelines, messages, blocking/privacy filtering, unread/read decisions, notifications, activity, connection state, and shortcuts | Browser APIs, React, IndexedDB, Matrix SDK imports |
+| Application | `src/application/` | `DelimaController` lifecycle/orchestration, view-model mapping, current workspace snapshot, preferences, error boundary | Low-level Matrix event parsing |
+| Domain | `src/domain/` | Delima models and pure policy for rooms, search, timelines, messages, blocking/privacy filtering, unread/read decisions, notifications, activity, connection state, and shortcuts | Browser APIs, React, IndexedDB, Matrix SDK imports |
 | Search index | `src/search/` | Session-scoped plaintext search documents, batched persistence/hydration, in-memory token postings/ranking/snippets, room backfill checkpoints | Matrix SDK objects, UI state, encryption keys, network history traversal |
 | Services | `src/services/` | Stable service import surface, trust-operation coordination, attachment cryptography boundary, browser notifications, safe development diagnostics | UI markup or duplicated persistent state |
 | Matrix adapter | `src/matrix/` | Authentication, SDK construction, sync lifecycle, operations, listener ownership, error mapping, normalization, deduplication | React state and browser UI decisions |
-| Persistence | `src/storage/` | Relay IndexedDB schema/versioning, account scoping, migrations, cache limits, cleanup | Network or UI behavior |
+| Persistence | `src/storage/` | Delima IndexedDB schema/versioning, account scoping, migrations, cache limits, cleanup | Network or UI behavior |
 
-Dependencies point inward toward Relay-owned types. `src/ui` receives `RelayViewModel` and `RelayActions`; `src/application/mappers.ts` translates normalized domain models into those view models. `src/services/matrix-service.ts` is the stable application-facing export path for the gateway.
+Dependencies point inward toward Delima-owned types. `src/ui` receives `DelimaViewModel` and `DelimaActions`; `src/application/mappers.ts` translates normalized domain models into those view models. `src/services/matrix-service.ts` is the stable application-facing export path for the gateway.
 
-`RelayRoot` creates one `RelayController` for the mounted application, calls `boot`, and calls `dispose` on unmount. The controller owns the live gateway subscription, session identity, normalized conversations/timelines, search provider orchestration/history-backfill lifetime, draft/receipt timers, notification adapter, persistence calls, and action callbacks. The Zustand store is a presentation snapshot consumed by React; it does not initiate network or storage operations.
+`DelimaRoot` creates one `DelimaController` for the mounted application, calls `boot`, and calls `dispose` on unmount. The controller owns the live gateway subscription, session identity, normalized conversations/timelines, search provider orchestration/history-backfill lifetime, draft/receipt timers, notification adapter, persistence calls, and action callbacks. The Zustand store is a presentation snapshot consumed by React; it does not initiate network or storage operations.
 
 ## State ownership boundaries
 
-Relay deliberately distinguishes four kinds of state. A value should not be copied into another category without a clear reconciliation rule.
+Delima deliberately distinguishes four kinds of state. A value should not be copied into another category without a clear reconciliation rule.
 
 | Category | Examples | Owner/source of truth | Reconciliation rule |
 | --- | --- | --- | --- |
-| Server-authoritative | Valid session identity, global `m.ignored_user_list`, room membership, canonical events/relations, event IDs, server receipts, push-rule unread/highlight counts, room mute rules, encrypted attachment descriptors, device/cross-signing/secret-storage/key-backup posture | Matrix server, observed through `matrix-js-sdk` | Normalize into Relay models; replace or upsert when sync provides newer data. Partial local timelines do not overrule server counters, block state, or crypto posture. |
-| Cached | Saved session, account-scoped blocked-user startup snapshot, ordered conversation snapshot with secure previews removed, recent unencrypted timelines and attachment descriptors, drafts, session-scoped plaintext search projections/checkpoints, SDK sync store, SDK crypto store | Relay IndexedDB, search IndexedDB, and SDK IndexedDB stores | Render as a working snapshot, label connection/search coverage separately, then refresh from sync. The blocked-user snapshot is a fail-closed barrier until account data is ready. Encrypted timelines are not duplicated into the ordinary timeline cache, but searchable fields from successfully decrypted events are deliberately persisted in the separate local index. Missing cache/index is not a server deletion. No recovery secret or encryption key is added to these records. |
-| Optimistic/local durable | Outgoing local echo, transaction ID, sending/failed status, relation projection, per-conversation draft, notification preferences | Domain/application layer; drafts persist through `RelayStorage`, notification rules through validated local preferences | Match sends/relations by event ID or transaction ID; roll failed relation effects back. The composer draft clears when the optimistic send is created; a failed ordinary message remains the retry surface. |
-| Temporary UI | Open menu/dialog, user-directory query, selected local file/object URL, upload progress, SSO return state, SAS comparison, generated recovery key/recovery credential, in-memory timeline scroll snapshot | React/application operation state or session storage where explicitly described | Discard on completion, cancellation, navigation, or reload. Secret-bearing trust values never enter Zustand, Relay IndexedDB, local storage, URLs, diagnostics, or React error details. |
+| Server-authoritative | Valid session identity, global `m.ignored_user_list`, room membership, canonical events/relations, event IDs, server receipts, push-rule unread/highlight counts, room mute rules, encrypted attachment descriptors, device/cross-signing/secret-storage/key-backup posture | Matrix server, observed through `matrix-js-sdk` | Normalize into Delima models; replace or upsert when sync provides newer data. Partial local timelines do not overrule server counters, block state, or crypto posture. |
+| Cached | Saved session, account-scoped blocked-user startup snapshot, ordered conversation snapshot with secure previews removed, recent unencrypted timelines and attachment descriptors, drafts, session-scoped plaintext search projections/checkpoints, SDK sync store, SDK crypto store | Delima IndexedDB, search IndexedDB, and SDK IndexedDB stores | Render as a working snapshot, label connection/search coverage separately, then refresh from sync. The blocked-user snapshot is a fail-closed barrier until account data is ready. Encrypted timelines are not duplicated into the ordinary timeline cache, but searchable fields from successfully decrypted events are deliberately persisted in the separate local index. Missing cache/index is not a server deletion. No recovery secret or encryption key is added to these records. |
+| Optimistic/local durable | Outgoing local echo, transaction ID, sending/failed status, relation projection, per-conversation draft, notification preferences | Domain/application layer; drafts persist through `DelimaStorage`, notification rules through validated local preferences | Match sends/relations by event ID or transaction ID; roll failed relation effects back. The composer draft clears when the optimistic send is created; a failed ordinary message remains the retry surface. |
+| Temporary UI | Open menu/dialog, user-directory query, selected local file/object URL, upload progress, SSO return state, SAS comparison, generated recovery key/recovery credential, in-memory timeline scroll snapshot | React/application operation state or session storage where explicitly described | Discard on completion, cancellation, navigation, or reload. Secret-bearing trust values never enter Zustand, Delima IndexedDB, local storage, URLs, diagnostics, or React error details. |
 
-The selected section/conversation and current normalized workspace live in application state because they coordinate multiple UI regions. The last active conversation is persisted as metadata; a Relay timeline cache is hydrated or written only when Matrix room state and the crypto store have both affirmatively classified the room as unencrypted. Unknown and encrypted rooms fail closed for that ordinary cache: previews are scrubbed, timeline rows are purged, and secure timelines are rebuilt from the SDK path. Search is an explicit exception with its own plaintext projection and disclosure. Raw `MatrixRoom`, `MatrixEvent`, and client objects do not enter Zustand or the search index.
+The selected section/conversation and current normalized workspace live in application state because they coordinate multiple UI regions. The last active conversation is persisted as metadata; a Delima timeline cache is hydrated or written only when Matrix room state and the crypto store have both affirmatively classified the room as unencrypted. Unknown and encrypted rooms fail closed for that ordinary cache: previews are scrubbed, timeline rows are purged, and secure timelines are rebuilt from the SDK path. Search is an explicit exception with its own plaintext projection and disclosure. Raw `MatrixRoom`, `MatrixEvent`, and client objects do not enter Zustand or the search index.
 
 ## Matrix SDK isolation
 
@@ -59,9 +59,9 @@ The selected section/conversation and current normalized workspace live in appli
 The boundary has four parts:
 
 1. `sdk-types.ts` defines the small structural surface the adapter needs. Tests can provide controlled fake clients without importing or booting the full SDK.
-2. `gateway.ts` exposes Relay operations: discovery-backed password/SSO login and restore, sync lifecycle, global ignored-user account data, conversations/membership, timeline/pagination and bounded history scanning, server event/user/public-room search, event context, message/relation/media operations, receipts, typing, notification mute, encryption-trust operations, logout, and cleanup.
+2. `gateway.ts` exposes Delima operations: discovery-backed password/SSO login and restore, sync lifecycle, global ignored-user account data, conversations/membership, timeline/pagination and bounded history scanning, server event/user/public-room search, event context, message/relation/media operations, receipts, typing, notification mute, encryption-trust operations, logout, and cleanup.
 3. `event-bridge.ts` owns one fixed set of SDK listener bindings for the active client. `attach` first detaches any previous client; `stop`, logout, account replacement, session expiry, and cleanup detach them.
-4. `normalize.ts` and `operations.ts` translate rooms/events/errors into Relay domain models and plain error shapes. The UI never calls SDK methods.
+4. `normalize.ts` and `operations.ts` translate rooms/events/errors into Delima domain models and plain error shapes. The UI never calls SDK methods.
 
 The factory namespaces SDK stores with a non-secret hash of server, user, and device identifiers. With a session, it starts the SDK IndexedDB sync store and initializes official Rust crypto when supported. Crypto success is reported separately from connection success.
 
@@ -69,19 +69,19 @@ The factory namespaces SDK stores with a non-secret hash of server, user, and de
 
 - Server input is normalized to an origin. Remote HTTP and embedded URL credentials are rejected; loopback HTTP is permitted for development.
 - Login discovery accepts either an explicit safe server origin or a full Matrix account address. Account-address discovery fetches `/.well-known/matrix/client` with a bounded response and timeout, validates discovered URLs, then queries the homeserver's advertised login flows.
-- Password authentication uses an anonymous SDK client. The password exists only for that request and is not stored by Relay. Relay does not request or retain refresh tokens; an expired or revoked access token requires sign-in again.
+- Password authentication uses an anonymous SDK client. The password exists only for that request and is not stored by Delima. Delima does not request or retain refresh tokens; an expired or revoked access token requires sign-in again.
 - Browser SSO uses the SDK-generated homeserver SSO/CAS URL, a per-attempt random state stored in session storage, and a single-use Matrix login token. Callback state is verified before exchange, and the login token/state parameters are removed from the URL and storage whether the exchange succeeds or fails.
 - A restored session is normalized and checked for local expiry, then validated with `whoami` before it becomes active.
 - Activating another session releases the prior client and listeners before installing the new one.
-- Logout detaches listeners, asks the server to invalidate the session, stops the client, attempts to clear SDK stores, then removes the account-scoped Relay records. Server/SDK cleanup failure does not prevent local application sign-out; failure to clear Relay's own account records is surfaced with an instruction to clear site data on a shared device.
+- Logout detaches listeners, asks the server to invalidate the session, stops the client, attempts to clear SDK stores, then removes the account-scoped Delima records. Server/SDK cleanup failure does not prevent local application sign-out; failure to clear Delima's own account records is surfaced with an instruction to clear site data on a shared device.
 
 Registration/password reset, provider-specific delegated-auth policy, and multiple active accounts remain outside the current lifecycle. Homeserver discovery and advertised Matrix SSO are capability-dependent and do not bypass CORS.
 
 ### Synchronization and connection truth
 
-The gateway attaches listeners before starting the client, uses a small initial timeline, lazy member loading, and chronological pending events. It emits cached SDK-backed rooms before a prepared sync where possible. Presence sync remains enabled for an empty block list; when any account is blocked, Relay disables presence at startup and publishes offline because Matrix has no per-recipient presence privacy control.
+The gateway attaches listeners before starting the client, uses a small initial timeline, lazy member loading, and chronological pending events. It emits cached SDK-backed rooms before a prepared sync where possible. Presence sync remains enabled for an empty block list; when any account is blocked, Delima disables presence at startup and publishes offline because Matrix has no per-recipient presence privacy control.
 
-Only SDK `PREPARED`/`SYNCING` states produce Relay's `connected` state. Catch-up/reconnecting and browser network state map to reconnecting/offline; sync errors and expired sessions remain distinct. The current SDK owns network retry scheduling. Relay contains a pure bounded exponential-backoff policy for controlled orchestration/tests, while the gateway bounds the attempt value it exposes; that should not be mistaken for an independent Phase 1 background sync engine.
+Only SDK `PREPARED`/`SYNCING` states produce Delima's `connected` state. Catch-up/reconnecting and browser network state map to reconnecting/offline; sync errors and expired sessions remain distinct. The current SDK owns network retry scheduling. Delima contains a pure bounded exponential-backoff policy for controlled orchestration/tests, while the gateway bounds the attempt value it exposes; that should not be mistaken for an independent Phase 1 background sync engine.
 
 The event bridge handles room metadata, unread changes, timeline append/prepend/reset, redaction, local-echo updates, and decryption updates. Event IDs are deduplicated at the adapter, and domain reconciliation provides a second idempotent boundary for cached/optimistic/server timelines.
 
@@ -97,18 +97,18 @@ The event bridge handles room metadata, unread changes, timeline append/prepend/
 | Relations | Normalizes replies, replacements, redactions, and annotations; projects effective edited/redacted bodies and grouped reactions; sends replies, own-message edits/redactions, and reaction add/remove actions. Threads, edit history, and moderation permissions are not complete features. |
 | Receipts | Advances the loaded, meaningfully visible main-timeline position while the room/window are active. Ordinary rooms use `m.fully_read` plus an unthreaded public receipt; rooms containing a blocked participant use only `m.read.private` when supported and never fall back to public. Threaded receipts are unsupported. |
 | Encryption | Initializes official Rust crypto behind a single-tab store lease, delegates room encryption/decryption, prewarms encrypted rooms, reacts to live trust/backup events, supports incoming/outgoing own-device SAS verification, creates recovery/key backup without replacing an existing setup, and unlocks on-demand history with a recovery key/passphrase when compatible SDK APIs and account state are available. QR verification, device management, and independent cryptographic assurance are absent. |
-| Push/notifications | Starts from the SDK's evaluated live-event push action, then applies browser permission, global All/Mentions/Off mode, local quiet hours, per-room override, server mute, own/active suppression, and in-page deduplication. Room Off is synced to a Matrix mute when supported; other Relay policy is local to the browser profile. |
-| Media/calls | Uses authenticated Matrix media URLs for files/images; encrypted rooms encrypt attachment bytes before upload and decrypt locally from validated encrypted-file metadata. Relay caps uploads at 50 MiB and downloads at 100 MiB, and previews only inert local blobs for allowlisted raster formats. Matrix calling remains unsupported. |
+| Push/notifications | Starts from the SDK's evaluated live-event push action, then applies browser permission, global All/Mentions/Off mode, local quiet hours, per-room override, server mute, own/active suppression, and in-page deduplication. Room Off is synced to a Matrix mute when supported; other Delima policy is local to the browser profile. |
+| Media/calls | Uses authenticated Matrix media URLs for files/images; encrypted rooms encrypt attachment bytes before upload and decrypt locally from validated encrypted-file metadata. Delima caps uploads at 50 MiB and downloads at 100 MiB, and previews only inert local blobs for allowlisted raster formats. Matrix calling remains unsupported. |
 
 ## Blocking and privacy boundary
 
-Matrix names this feature “ignoring”; Relay presents it as blocking. `src/matrix/ignored-users.ts` normalizes the SDK's `m.ignored_user_list` view, and the gateway emits changes from SDK cache, live account-data sync, or a local Settings mutation. The controller stores an account-scoped snapshot in Relay IndexedDB and seeds the gateway with it during restore. Cached block state is merged rather than subtracted before authoritative sync so a slow SDK cache cannot make previously hidden content flash during startup. A local block is applied to the presentation/cache boundary before its server write finishes; a failed write remains an error instead of deliberately revealing the sender again.
+Matrix names this feature “ignoring”; Delima presents it as blocking. `src/matrix/ignored-users.ts` normalizes the SDK's `m.ignored_user_list` view, and the gateway emits changes from SDK cache, live account-data sync, or a local Settings mutation. The controller stores an account-scoped snapshot in Delima IndexedDB and seeds the gateway with it during restore. Cached block state is merged rather than subtracted before authoritative sync so a slow SDK cache cannot make previously hidden content flash during startup. A local block is applied to the presentation/cache boundary before its server write finishes; a failed write remains an error instead of deliberately revealing the sender again.
 
-SDK-level ignore filtering is not treated as sufficient for historical or persisted data. `src/domain/blocked-users.ts` removes blocked messages, reaction senders, public receipt senders, reply context, presence, typing, stale previews, and conservative unread indicators from normalized application models. The same set is applied to live sync, pagination, bounded history scans, event context, server search, local in-memory timelines, Activity/notifications, directory results, and both Relay-owned IndexedDB databases. Blocking aborts active search backfill, removes the sender's indexed documents, scrubs reconstructible conversation/timeline records, and broadcasts the new set to the other tab. State needed to preserve room and redaction correctness may still be processed without surfacing the blocked sender's message content. Unblocking clears/rebuilds local search coverage so retained content is rediscovered only through the normal visibility, retention, and decryption checks.
+SDK-level ignore filtering is not treated as sufficient for historical or persisted data. `src/domain/blocked-users.ts` removes blocked messages, reaction senders, public receipt senders, reply context, presence, typing, stale previews, and conservative unread indicators from normalized application models. The same set is applied to live sync, pagination, bounded history scans, event context, server search, local in-memory timelines, Activity/notifications, directory results, and both Delima-owned IndexedDB databases. Blocking aborts active search backfill, removes the sender's indexed documents, scrubs reconstructible conversation/timeline records, and broadcasts the new set to the other tab. State needed to preserve room and redaction correctness may still be processed without surfacing the blocked sender's message content. Unblocking clears/rebuilds local search coverage so retained content is rediscovered only through the normal visibility, retention, and decryption checks.
 
-Blocked joined direct rooms are non-interactive across the UI, controller, and gateway. The gateway rejects text, retry, edit, redaction, reaction, and attachment sends; the UI/controller remove the composer, invite and message actions, typing, and visibility-receipt paths. Shared rooms remain writable and display a warning. In every room intersecting the block set, outgoing typing is stopped and visibility receipts use only `m.read.private`; lack of that SDK capability fails private rather than emitting a public receipt. Because Matrix cannot suppress presence for one recipient, a non-empty list moves the account's Relay presence offline globally.
+Blocked joined direct rooms are non-interactive across the UI, controller, and gateway. The gateway rejects text, retry, edit, redaction, reaction, and attachment sends; the UI/controller remove the composer, invite and message actions, typing, and visibility-receipt paths. Shared rooms remain writable and display a warning. In every room intersecting the block set, outgoing typing is stopped and visibility receipts use only `m.read.private`; lack of that SDK capability fails private rather than emitting a public receipt. Because Matrix cannot suppress presence for one recipient, a non-empty list moves the account's Delima presence offline globally.
 
-This boundary is deliberately not described as access control. `m.ignored_user_list` neither removes a member nor revokes their ability to receive future room events or existing encryption keys. A blocked member of a shared room may still observe the current account's membership/profile and any message the current account sends there. The SDK's own sync/crypto databases and the homeserver may retain underlying events even after Relay removes its reconstructible projections. Administrative exclusion requires room membership/moderation controls outside Relay's current feature set.
+This boundary is deliberately not described as access control. `m.ignored_user_list` neither removes a member nor revokes their ability to receive future room events or existing encryption keys. A blocked member of a shared room may still observe the current account's membership/profile and any message the current account sends there. The SDK's own sync/crypto databases and the homeserver may retain underlying events even after Delima removes its reconstructible projections. Administrative exclusion requires room membership/moderation controls outside Delima's current feature set.
 
 ## Unified search and progressive history indexing
 
@@ -117,13 +117,13 @@ This boundary is deliberately not described as access control. `m.ignored_user_l
 The controller composes providers rather than pretending one Matrix endpoint is universal:
 
 - Known participants plus the Matrix user directory produce people results.
-- Joined and archived Relay conversations plus the Matrix public-room directory produce conversation results.
+- Joined and archived Delima conversations plus the Matrix public-room directory produce conversation results.
 - The local index produces message, link, and attachment-metadata results from both encrypted and unencrypted events.
 - Homeserver event search can supplement message/file results only for rooms whose content is already plaintext to that homeserver. Decrypted encrypted-room content is never uploaded or submitted to Synapse for search.
 
 Results use stable person/room/event identities for cross-provider deduplication. Selecting a loaded room/person opens it directly. Selecting a historical message/file asks the gateway for a bounded event context, normalizes/decrypts what is available, merges it into the room timeline, and then focuses the target event. Context navigation remains subject to membership, retention, redaction, key availability, and homeserver/SDK support.
 
-`RelayMessageSearchIndex` stores one normalized document per stable Matrix event. Fields include room/sender identity and names, body, timestamp, event kind, attachment name/MIME type, link URL, and whether the source event was encrypted. It never stores binary attachment bytes or encryption keys. Upserting the same ID replaces edited terms; redaction removes the document; removing a room deletes its documents and checkpoint. Block changes remove indexed sender documents and every query also applies the current excluded-sender set synchronously, preventing a pending persistence mutation or hydration batch from leaking a stale hit.
+`DelimaMessageSearchIndex` stores one normalized document per stable Matrix event. Fields include room/sender identity and names, body, timestamp, event kind, attachment name/MIME type, link URL, and whether the source event was encrypted. It never stores binary attachment bytes or encryption keys. Upserting the same ID replaces edited terms; redaction removes the document; removing a room deletes its documents and checkpoint. Block changes remove indexed sender documents and every query also applies the current excluded-sender set synchronously, preventing a pending persistence mutation or hydration batch from leaking a stale hit.
 
 At runtime, documents are kept in an in-memory inverted index. Exact/prefix token postings narrow the candidate set before filters and scoring, and a bounded top-hit heap avoids sorting the whole corpus for ordinary result limits. IndexedDB is used for durability, not query-time full scans. Persisted documents hydrate in configurable batches with a main-thread yield between batches; if storage is unavailable, search can continue in memory for the page lifetime.
 
@@ -139,27 +139,27 @@ The UI reports ready/indexing/partial/unavailable state rather than claiming com
 
 ## Message, relation, and timeline integrity
 
-Outgoing text gets a unique `relay.*` transaction ID. A local optimistic message uses `local:<transactionId>` as its stable presentation identity. When the SDK/server event arrives, `reconcileTimeline` matches event ID, transaction ID, or stable fallback ID, preserves the first rendered key, and adopts the server event ID/status. A retry normally reuses the failed transaction ID so Matrix send semantics remain idempotent.
+Outgoing text gets a unique `delima.*` transaction ID. A local optimistic message uses `local:<transactionId>` as its stable presentation identity. When the SDK/server event arrives, `reconcileTimeline` matches event ID, transaction ID, or stable fallback ID, preserves the first rendered key, and adopts the server event ID/status. A retry normally reuses the failed transaction ID so Matrix send semantics remain idempotent.
 
 Timeline normalization accepts text, emote, notice, file, image, encrypted, and redacted events. Unsupported message types remain explicit rather than being interpreted as trusted HTML. Incoming formatted bodies remain untrusted until the application sanitizer converts an allowlisted subset into inert UI segments.
 
 `src/domain/relations.ts` owns reply/edit/redaction/reaction identity and projection. Canonical relation events reconcile by event ID, transaction ID, or stable fallback identity. Only a same-sender replacement can become an edit; a redaction removes effective message content; reactions deduplicate per key/sender; and failed optimistic relations remain recoverable metadata without changing the visible message. Reply previews are inert bounded text and disclose no cross-room target content. Matrix normalization uses per-event semantic caching and indexed relation projection, invalidating only affected events and relation targets as history pages, decryptions, and redactions arrive. Threads and threaded receipts are deliberately separate future models.
 
-Relation controls are capability- and identity-gated. Replies/reactions require a canonical sent event; edits require the current user's sent text/notice; ordinary deletion requires the current user's sent event. Relay does not infer moderator power levels yet. Redaction is confirmed because its server effect is irreversible from the client's point of view.
+Relation controls are capability- and identity-gated. Replies/reactions require a canonical sent event; edits require the current user's sent text/notice; ordinary deletion requires the current user's sent event. Delima does not infer moderator power levels yet. Redaction is confirmed because its server effect is irreversible from the client's point of view.
 
 ## Attachment pipeline
 
 `src/domain/media.ts` validates size, normalizes MIME types and leaf filenames, rejects active-content types, recognizes Matrix content URIs/encrypted-file envelopes, and limits inline previews to AVIF, GIF, JPEG, PNG, and WebP. The composer keeps only the selected browser `File`, a revocable preview URL, and progress/cancellation state; it does not persist local file bytes or provide background resume.
 
-For an encrypted room, `src/services/attachment-crypto.ts` encrypts bytes before `uploadContent`; the homeserver receives an opaque payload and the encrypted room event carries the Matrix `file` descriptor needed by recipients. Downloads resolve authenticated Matrix media, reject invalid descriptors and responses over 100 MiB, decrypt locally when needed, then return a `Blob`. Clear media in a currently encrypted room is rejected unless a timeline paginated to its beginning contains the actual ordered `m.room.encryption` transition after that media event; server-controlled timestamps are not part of this downgrade decision. The timeline creates and revokes an object URL rather than rendering a homeserver URL directly. Unencrypted rooms use ordinary Matrix media and therefore do not gain encrypted-at-rest server storage from Relay.
+For an encrypted room, `src/services/attachment-crypto.ts` encrypts bytes before `uploadContent`; the homeserver receives an opaque payload and the encrypted room event carries the Matrix `file` descriptor needed by recipients. Downloads resolve authenticated Matrix media, reject invalid descriptors and responses over 100 MiB, decrypt locally when needed, then return a `Blob`. Clear media in a currently encrypted room is rejected unless a timeline paginated to its beginning contains the actual ordered `m.room.encryption` transition after that media event; server-controlled timestamps are not part of this downgrade decision. The timeline creates and revokes an object URL rather than rendering a homeserver URL directly. Unencrypted rooms use ordinary Matrix media and therefore do not gain encrypted-at-rest server storage from Delima.
 
-Relay performs no malware scan, content-disarm, server-side retention control, thumbnail service, or resumable transfer. MIME metadata can be incorrect, so preview eligibility remains intentionally narrow. The attachment package and SDK are dependencies, not an independent Relay cryptographic audit.
+Delima performs no malware scan, content-disarm, server-side retention control, thumbnail service, or resumable transfer. MIME metadata can be incorrect, so preview eligibility remains intentionally narrow. The attachment package and SDK are dependencies, not an independent Delima cryptographic audit.
 
 ## Encryption trust and secret lifetime
 
 `EncryptionTrustService` serializes inspection, verification, recovery setup, and history recovery. Each operation owns an abort controller and token so cancellation or session replacement suppresses stale SDK callbacks. Public state contains only finite posture/progress/error classifications; raw errors, verification payloads, recovery values, and private keys are excluded.
 
-`MatrixEncryptionTrustAdapter` asks the SDK for current-device verification, secret-storage, and key-backup posture without mutating backup state during inspection. SAS verification compares validated emoji and/or decimal values with another own device and consumes a pending same-account request when available. Recovery setup refuses to replace existing secret storage or backup, performs server-requested interactive authorization, requires explicit confirmation that a generated recovery key was saved, and clears raw key bytes. History recovery derives the secret-storage key only inside an operation-scoped broker, loads the backup key, restores the local cross-signing identity when needed, clears derived bytes, and enables SDK on-demand key retrieval. Loaded encrypted events are retried afterward; Relay deliberately avoids a blocking full-account import.
+`MatrixEncryptionTrustAdapter` asks the SDK for current-device verification, secret-storage, and key-backup posture without mutating backup state during inspection. SAS verification compares validated emoji and/or decimal values with another own device and consumes a pending same-account request when available. Recovery setup refuses to replace existing secret storage or backup, performs server-requested interactive authorization, requires explicit confirmation that a generated recovery key was saved, and clears raw key bytes. History recovery derives the secret-storage key only inside an operation-scoped broker, loads the backup key, restores the local cross-signing identity when needed, clears derived bytes, and enables SDK on-demand key retrieval. Loaded encrypted events are retried afterward; Delima deliberately avoids a blocking full-account import.
 
 The browser can still expose a deliberately copied/downloaded recovery key through clipboard or filesystem history, screenshots, extensions, or malware. SDK and homeserver API support varies; user-interactive authentication, QR verification, full device lists/revocation, and independent end-to-end security qualification remain future work.
 
@@ -181,7 +181,7 @@ flowchart TD
   Browser -. "never clears" .-> Unread
 ```
 
-`normalizeMatrixRoom` reads each room's server `m.fully_read` account-data event alongside SDK unread/highlight counters. `src/domain/unread.ts` prefers those server counters unless Relay knows the loaded range after that marker is complete. It excludes the current user's, failed, redacted, unsupported, and event-ID-less messages from local unread inference. Optimistic receipts can reduce local counts only when their event order is known; a later account-data event reconciles the server position after reload or reconnect.
+`normalizeMatrixRoom` reads each room's server `m.fully_read` account-data event alongside SDK unread/highlight counters. `src/domain/unread.ts` prefers those server counters unless Delima knows the loaded range after that marker is complete. It excludes the current user's, failed, redacted, unsupported, and event-ID-less messages from local unread inference. Optimistic receipts can reduce local counts only when their event order is known; a later account-data event reconciles the server position after reload or reconnect.
 
 The application coordinator uses the same partial-timeline calculation and non-regressing receipt-decision policy covered by unit tests. Normalized SDK total/highlight counts remain authoritative when the local order is incomplete; a successful optimistic receipt reduces only the eligible loaded events after its known position, rather than blindly clearing the room.
 
@@ -191,13 +191,13 @@ When a room contains a blocked participant, the controller stops outgoing typing
 
 The wired browser notification path accepts only live-sync events for which the Matrix SDK's evaluated push actions set `notify`; cached, historical, pagination, reset, redaction, local-echo, and decryption-update paths are excluded. It then checks permission, event identity, prior delivery, sender, global or room mode, highlight state for Mentions only, browser-local quiet hours, room-level server mute detection, supported content, and active visibility. The browser adapter owns the permission prompt and notification object/click callback. Notification decisions never write receipts or unread counts.
 
-Global mode, quiet hours, and room overrides are normalized as untrusted local preference data. A room Off override additionally calls the SDK's room-mute push-rule operation and rolls the preference back if that server update fails. All/Mentions overrides and quiet hours are Relay-local and do not claim to be a general Matrix push-rule editor. Deduplication is in memory and does not coordinate browser tabs or survive reload; delivery stops when the page/sync session is closed.
+Global mode, quiet hours, and room overrides are normalized as untrusted local preference data. A room Off override additionally calls the SDK's room-mute push-rule operation and rolls the preference back if that server update fails. All/Mentions overrides and quiet hours are Delima-local and do not claim to be a general Matrix push-rule editor. Deduplication is in memory and does not coordinate browser tabs or survive reload; delivery stops when the page/sync session is closed.
 
 ## Storage and versioning
 
-### Relay database
+### Delima database
 
-`RelayStorage` opens IndexedDB database `relay-matrix-client` at database version 7.
+`DelimaStorage` opens IndexedDB database `delima-matrix-client` at database version 7.
 
 | Store | Key/scope | Content | Durability notes |
 | --- | --- | --- | --- |
@@ -213,7 +213,7 @@ All storage calls map browser exceptions into value-free `StorageOperationError`
 
 ### Search database
 
-`src/search/database.ts` opens a separate IndexedDB database named `relay-message-search` at database version 2. Version 2 adds a session/sender index for targeted privacy deletion and clears version-1 documents/checkpoints because an upgrade transaction cannot safely reconstruct the account's block list.
+`src/search/database.ts` opens a separate IndexedDB database named `delima-message-search` at database version 2. Version 2 adds a session/sender index for targeted privacy deletion and clears version-1 documents/checkpoints because an upgrade transaction cannot safely reconstruct the account's block list.
 
 | Store | Key/scope | Content | Durability notes |
 | --- | --- | --- | --- |
@@ -226,13 +226,13 @@ This database intentionally stores plaintext derived from successfully decrypted
 
 ### Other browser storage
 
-The official SDK owns separate namespaced IndexedDB stores for sync and cryptographic material. Relay does not duplicate encryption keys or complete decrypted secure timelines into its ordinary stores; the plaintext search projection above is the explicit content-retention exception. Small non-secret presentation preferences such as theme, notification rules, and conversation-pane width use local storage and fall back to in-memory defaults if it is blocked. A pending SSO attempt uses session storage only until its callback is consumed.
+The official SDK owns separate namespaced IndexedDB stores for sync and cryptographic material. Delima does not duplicate encryption keys or complete decrypted secure timelines into its ordinary stores; the plaintext search projection above is the explicit content-retention exception. Small non-secret presentation preferences such as theme, notification rules, and conversation-pane width use local storage and fall back to in-memory defaults if it is blocked. A pending SSO attempt uses session storage only until its callback is consumed.
 
-IndexedDB is persistence, not a secure enclave. Relay's saved token, drafts, unencrypted-room message cache, and plaintext search database are not application-level encrypted; the risks and deployment requirements are documented in the README and known limitations.
+IndexedDB is persistence, not a secure enclave. Delima's saved token, drafts, unencrypted-room message cache, and plaintext search database are not application-level encrypted; the risks and deployment requirements are documented in the README and known limitations.
 
 ## Performance posture
 
-- `RelayController` imports the Matrix service only when a real login/restore needs it, and the factory dynamically imports `matrix-js-sdk`; the unauthenticated/server-rendered shell does not boot the SDK or crypto runtime.
+- `DelimaController` imports the Matrix service only when a real login/restore needs it, and the factory dynamically imports `matrix-js-sdk`; the unauthenticated/server-rendered shell does not boot the SDK or crypto runtime.
 - Cached conversations and the last active timeline hydrate before a real session finishes restoring. Other conversation timelines load on demand.
 - Initial sync requests 30 events, lazy-loads members, disables presence, and uses chronological pending events. Timeline cache writes deduplicate and cap the default working set at 250 messages per room.
 - Search returns already-known conversation/participant and in-memory index matches first. Persisted documents hydrate in yielding batches; in-memory token postings and bounded top-hit selection avoid IndexedDB/full-corpus scans per keystroke. History scanning runs recent-first in bounded pages with per-room checkpoints, abort signals, and limited concurrent/decryption work.
@@ -255,13 +255,13 @@ The current dependency lock passes production-only and full npm audits with zero
 
 Formatted messages are sanitized with DOMPurify using a small tag/attribute allowlist, then represented as React-rendered segments. Links are restricted to HTTP(S); new browsing contexts use `noopener noreferrer`. Avatars are normalized by the SDK and rendered with a no-referrer policy and fixed dimensions. Attachment names/MIME types are normalized, active-content types are refused, authenticated bytes render only through revocable local object URLs, and downloads are bounded.
 
-Relay does not claim independent review of Matrix E2EE, Rust crypto, `matrix-encrypt-attachment`, the homeserver, browser, or endpoint. Recovery secrets are operation-scoped and complete encrypted-room timelines are excluded from Relay's ordinary cache, but the separate search index deliberately persists selected decrypted fields as plaintext. The browser profile remains the security boundary for saved access tokens, drafts, unencrypted cached plaintext, plaintext search documents, notification previews, and SDK sync/crypto stores.
+Delima does not claim independent review of Matrix E2EE, Rust crypto, `matrix-encrypt-attachment`, the homeserver, browser, or endpoint. Recovery secrets are operation-scoped and complete encrypted-room timelines are excluded from Delima's ordinary cache, but the separate search index deliberately persists selected decrypted fields as plaintext. The browser profile remains the security boundary for saved access tokens, drafts, unencrypted cached plaintext, plaintext search documents, notification previews, and SDK sync/crypto stores.
 
 ## Test seams
 
 Pure domain functions cover deterministic sorting/query parsing, connection transitions/backoff, send/relation reconciliation, media validation, encryption-trust transitions, notification modes/quiet hours, timeline scrolling, unread/receipt decisions, activity deduplication, and shortcuts. Structural adapters cover discovery, authentication, SDK trust, secret-storage, relation, media, server-search/history-scan, and event-context operations without importing a live server into tests. `fake-indexeddb` exercises both database lifecycles, search hydration/checkpoints/scoping, migrations, pruning, and cleanup. React Testing Library covers controlled UI workflows including abortable grouped/global search. `npm run check` remains the typecheck, lint, unit/integration, and production-build gate.
 
-Playwright is configured for Chromium and starts Relay with development-only demo mode. Ten scenarios exercise the 16 numbered Phase 1 workflow steps plus relation, attachment, onboarding, notification, SAS verification, secure-recovery, multi-year history, and archived read-only journeys. The suite is intentionally separate from `npm run check`. Stage 2 structural tests and demo surfaces do not prove real homeserver, SSO, media, push-rule, or encryption interoperability. Compatibility qualification should use a private deterministic Matrix deployment, never an uncontrolled public server.
+Playwright is configured for Chromium and starts Delima with development-only demo mode. Ten scenarios exercise the 16 numbered Phase 1 workflow steps plus relation, attachment, onboarding, notification, SAS verification, secure-recovery, multi-year history, and archived read-only journeys. The suite is intentionally separate from `npm run check`. Stage 2 structural tests and demo surfaces do not prove real homeserver, SSO, media, push-rule, or encryption interoperability. Compatibility qualification should use a private deterministic Matrix deployment, never an uncontrolled public server.
 
 ## Future desktop wrapper
 
@@ -269,7 +269,7 @@ No desktop wrapper exists, and core code does not import Electron or Tauri APIs.
 
 Reusable without major rewrite:
 
-- Relay domain models and policies
+- Delima domain models and policies
 - The gateway contract, normalization, deduplication, and most Matrix lifecycle logic
 - Application view models and most React UI
 - Storage record shapes and migration concepts

@@ -1,18 +1,18 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RelayApp } from "../../src/ui";
+import { DelimaApp } from "../../src/ui";
 import { SettingsView } from "../../src/ui/SettingsView";
 import { UserPicker } from "../../src/ui/UserPicker";
 import type { EncryptionTrustState } from "../../src/domain/encryption-trust";
 import type {
-  RelayActions,
-  RelaySignedInViewModel,
+  DelimaActions,
+  DelimaSignedInViewModel,
 } from "../../src/ui";
 
 afterEach(cleanup);
 
-function actions(overrides: Partial<RelayActions> = {}): RelayActions {
+function actions(overrides: Partial<DelimaActions> = {}): DelimaActions {
   return {
     onLogin: vi.fn(),
     onLogout: vi.fn(),
@@ -26,7 +26,7 @@ function actions(overrides: Partial<RelayActions> = {}): RelayActions {
   };
 }
 
-function signedInView(overrides: Partial<RelaySignedInViewModel> = {}): RelaySignedInViewModel {
+function signedInView(overrides: Partial<DelimaSignedInViewModel> = {}): DelimaSignedInViewModel {
   return {
     mode: "app",
     section: "chat",
@@ -96,11 +96,11 @@ function installAnimationFrame() {
   vi.stubGlobal("cancelAnimationFrame", (handle: number) => window.clearTimeout(handle));
 }
 
-describe("Relay UI", () => {
+describe("Delima UI", () => {
   it("shows direct-chat availability on hover and keeps the member status in details", () => {
     const base = signedInView();
     render(
-      <RelayApp
+      <DelimaApp
         view={signedInView({
           conversations: [{
             ...base.conversations[0]!,
@@ -134,7 +134,7 @@ describe("Relay UI", () => {
   it("announces typing while composing and clears it on blur", () => {
     const onTypingChange = vi.fn();
     render(
-      <RelayApp
+      <DelimaApp
         view={signedInView()}
         actions={actions({ onTypingChange })}
       />,
@@ -151,7 +151,7 @@ describe("Relay UI", () => {
   it("normalizes a server address before sending login credentials", async () => {
     const onLogin = vi.fn().mockResolvedValue(undefined);
     render(
-      <RelayApp
+      <DelimaApp
         view={{
           mode: "auth",
           theme: "light",
@@ -175,7 +175,7 @@ describe("Relay UI", () => {
 
   it("opens unified search with Ctrl+K and keeps local conversation results instant", () => {
     const onOpenConversation = vi.fn();
-    render(<RelayApp view={signedInView()} actions={actions({ onOpenConversation })} />);
+    render(<DelimaApp view={signedInView()} actions={actions({ onOpenConversation })} />);
 
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     const search = screen.getByRole("combobox", { name: "Search" });
@@ -192,7 +192,7 @@ describe("Relay UI", () => {
     installAnimationFrame();
     const view = signedInView();
     render(
-      <RelayApp
+      <DelimaApp
         view={signedInView({
           activeConversation: {
             ...view.activeConversation!,
@@ -219,7 +219,7 @@ describe("Relay UI", () => {
   });
 
   it("renders only validated message links as anchors", () => {
-    render(<RelayApp view={signedInView()} actions={actions()} />);
+    render(<DelimaApp view={signedInView()} actions={actions()} />);
 
     const message = screen.getByRole("article", { name: /Morgan Lee/ });
     expect(within(message).queryByRole("link", { name: "unsafe" })).toBeNull();
@@ -234,7 +234,7 @@ describe("Relay UI", () => {
     );
     const baseConversation = signedInView().activeConversation!;
     render(
-      <RelayApp
+      <DelimaApp
         view={signedInView({
           activeConversation: {
             ...baseConversation,
@@ -283,7 +283,7 @@ describe("Relay UI", () => {
         },
       });
       return (
-        <RelayApp
+        <DelimaApp
           view={view}
           actions={actions({
             onDraftChange: (_conversationId, value) => setDraft(value),
@@ -316,7 +316,7 @@ describe("Relay UI", () => {
     function Harness() {
       const [draft, setDraft] = useState("");
       return (
-        <RelayApp
+        <DelimaApp
           view={signedInView({
             activeConversation: {
               ...signedInView().activeConversation!,

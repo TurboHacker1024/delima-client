@@ -1,6 +1,6 @@
-# Relay UI integration contract
+# Delima UI integration contract
 
-`RelayApp` is a client-side, Matrix-SDK-independent view. Import the component and its types from `src/ui` and pass one controlled `RelayViewModel` plus a stable `RelayActions` object.
+`DelimaApp` is a client-side, Matrix-SDK-independent view. Import the component and its types from `src/ui` and pass one controlled `DelimaViewModel` plus a stable `DelimaActions` object.
 
 ## State ownership
 
@@ -27,4 +27,4 @@
 
 The component owns temporary menu/search/filter/dialog state, reply selection, local file selection/preview, SAS/recovery presentation, responsive list-versus-conversation navigation, the locally persisted conversation-pane width, focus shortcuts, safe link rendering, and recent per-conversation scroll positions. Authentication discovery, SSO navigation/token exchange, Matrix user search, room creation/membership, notification policy, and trust operations remain application/service responsibilities. `Ctrl/Command+K` focuses local conversation search and `Ctrl/Command+,` requests the Settings section. Escape closes dismissible temporary surfaces.
 
-The root `data-theme` is driven by `view.theme` (`light`, `dark`, or `system`). The design tokens, reduced-motion behavior, forced-colors support, and narrow/200%-zoom layout live in `RelayApp.module.css`.
+The root `data-theme` is driven by `view.theme` (`light`, `dark`, or `system`). The design tokens, reduced-motion behavior, forced-colors support, and narrow/200%-zoom layout live in `DelimaApp.module.css`.

@@ -65,7 +65,7 @@ export async function requestPasswordSession(
         user: request.username.trim(),
       },
       password: request.password,
-      initial_device_display_name: request.deviceName ?? "Relay Web",
+      initial_device_display_name: request.deviceName ?? "Delima Web",
     });
     if (!response.access_token || !response.user_id || !response.device_id) {
       throw new MatrixGatewayError(
@@ -127,7 +127,7 @@ export async function requestTokenSession(
     const response = await anonymous.client.loginRequest({
       type: "m.login.token",
       token: request.loginToken,
-      initial_device_display_name: request.deviceName ?? "Relay Web",
+      initial_device_display_name: request.deviceName ?? "Delima Web",
     });
     if (!response.access_token || !response.user_id || !response.device_id) {
       throw new MatrixGatewayError(

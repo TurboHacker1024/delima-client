@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RelayTabCoordinator } from "@/src/services/tab-coordinator";
+import { DelimaTabCoordinator } from "@/src/services/tab-coordinator";
 
 interface TestChannel {
   readonly channel: BroadcastChannel;
@@ -49,7 +49,7 @@ function sharedLocks(): LockManager {
       if (held) return callback(null);
       held = true;
       try {
-        return await callback({ name: "relay", mode: "exclusive" } as Lock);
+        return await callback({ name: "delima", mode: "exclusive" } as Lock);
       } finally {
         held = false;
       }
@@ -57,11 +57,11 @@ function sharedLocks(): LockManager {
   } as unknown as LockManager;
 }
 
-describe("RelayTabCoordinator", () => {
+describe("DelimaTabCoordinator", () => {
   it("allows one session-sync leader and lets a follower take over after release", async () => {
     const locks = sharedLocks();
-    const first = new RelayTabCoordinator({ locks });
-    const second = new RelayTabCoordinator({ locks });
+    const first = new DelimaTabCoordinator({ locks });
+    const second = new DelimaTabCoordinator({ locks });
 
     await expect(first.claim("session-a")).resolves.toBe("leader");
     await expect(second.claim("session-a")).resolves.toBe("follower");
@@ -75,8 +75,8 @@ describe("RelayTabCoordinator", () => {
 
   it("propagates normalized blocked-user snapshots to another tab", () => {
     const [firstChannel, secondChannel] = pairedChannels();
-    const first = new RelayTabCoordinator({ channel: firstChannel.channel });
-    const second = new RelayTabCoordinator({ channel: secondChannel.channel });
+    const first = new DelimaTabCoordinator({ channel: firstChannel.channel });
+    const second = new DelimaTabCoordinator({ channel: secondChannel.channel });
     const listener = vi.fn();
     second.subscribeBlockedUsers(listener);
 
@@ -99,8 +99,8 @@ describe("RelayTabCoordinator", () => {
 
   it("removes channel listeners and stops delivery after disposal", () => {
     const [firstChannel, secondChannel] = pairedChannels();
-    const first = new RelayTabCoordinator({ channel: firstChannel.channel });
-    const second = new RelayTabCoordinator({ channel: secondChannel.channel });
+    const first = new DelimaTabCoordinator({ channel: firstChannel.channel });
+    const second = new DelimaTabCoordinator({ channel: secondChannel.channel });
     const listener = vi.fn();
     second.subscribeBlockedUsers(listener);
 

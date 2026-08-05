@@ -46,7 +46,7 @@ describe("Matrix single-sign-on token exchange", () => {
       {
         serverAddress: "example.test",
         loginToken: "single-use-login-token",
-        deviceName: "Relay on Firefox",
+        deviceName: "Delima on Firefox",
       },
       () => 1_000,
     );
@@ -55,7 +55,7 @@ describe("Matrix single-sign-on token exchange", () => {
     expect(loginRequest).toHaveBeenCalledWith({
       type: "m.login.token",
       token: "single-use-login-token",
-      initial_device_display_name: "Relay on Firefox",
+      initial_device_display_name: "Delima on Firefox",
     });
     expect(result).toMatchObject({
       serverUrl: "https://example.test",

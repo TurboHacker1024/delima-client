@@ -68,7 +68,7 @@ describe("conversation participant details", () => {
 
     expect(screen.getByRole("heading", { name: "Participants (6)" })).toBeInTheDocument();
     expect(screen.getAllByText("6 participants")).toHaveLength(2);
-    expect(screen.getByText("Relay is loading the member names for this conversation.")).toBeInTheDocument();
+    expect(screen.getByText("Delima is loading the member names for this conversation.")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Participants in Project team" })).toBeNull();
     expect(screen.queryByText("Ada")).toBeNull();
   });

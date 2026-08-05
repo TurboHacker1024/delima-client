@@ -26,13 +26,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   public render(): ReactNode {
     if (this.state.failed) {
       return (
-        <main className="relay-fatal-error" role="alert">
+        <main className="delima-fatal-error" role="alert">
           <div>
-            <p className="relay-fatal-error__eyebrow">Relay needs a restart</p>
+            <p className="delima-fatal-error__eyebrow">Delima needs a restart</p>
             <h1>Something unexpected interrupted the app.</h1>
             <p>Your locally saved drafts are still available.</p>
             <button type="button" onClick={() => window.location.reload()}>
-              Reload Relay
+              Reload Delima
             </button>
           </div>
         </main>

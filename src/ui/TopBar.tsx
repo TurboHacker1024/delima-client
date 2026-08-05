@@ -22,7 +22,7 @@ import type {
   GlobalSearchResultViewModel,
   ProfileViewModel,
 } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface TopBarProps {
   brandName: string;
@@ -168,7 +168,7 @@ export function TopBar({
             className={styles.profileButton}
             aria-haspopup="menu"
             aria-expanded={profileOpen}
-            aria-controls="relay-profile-menu"
+            aria-controls="delima-profile-menu"
             onClick={() => setProfileOpen((open) => !open)}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
@@ -182,7 +182,7 @@ export function TopBar({
             <span className={styles.srOnly}>Open account menu</span>
           </button>
           {profileOpen ? (
-            <div ref={menuRef} className={styles.profileMenu} id="relay-profile-menu" role="menu" aria-label="Account menu" onKeyDown={handleProfileMenuKeyDown}>
+            <div ref={menuRef} className={styles.profileMenu} id="delima-profile-menu" role="menu" aria-label="Account menu" onKeyDown={handleProfileMenuKeyDown}>
               <div className={styles.profileSummary}>
                 <Avatar name={profile.displayName} src={profile.avatarUrl} />
                 <span><strong>{profile.displayName}</strong><small>{profile.accountAddress}</small></span>

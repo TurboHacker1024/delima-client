@@ -5,8 +5,8 @@ import type {
   TimelineMessage,
 } from "../domain/models";
 
-export const RELAY_DATABASE_VERSION = 7;
-export const DEFAULT_RELAY_DATABASE_NAME = "relay-matrix-client";
+export const DELIMA_DATABASE_VERSION = 7;
+export const DEFAULT_DELIMA_DATABASE_NAME = "delima-matrix-client";
 
 export interface StoredSessionRecord extends AppSession {
   readonly schemaVersion: 1;
@@ -49,7 +49,7 @@ export interface MetadataRecord {
   readonly updatedAt: number;
 }
 
-export interface RelayDatabaseSchema extends DBSchema {
+export interface DelimaDatabaseSchema extends DBSchema {
   sessions: {
     key: string;
     value: StoredSessionRecord;

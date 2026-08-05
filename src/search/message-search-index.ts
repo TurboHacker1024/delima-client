@@ -231,7 +231,7 @@ function maximumIndexedAt(
   return maximum;
 }
 
-export class RelayMessageSearchIndex implements MessageSearchIndex {
+export class DelimaMessageSearchIndex implements MessageSearchIndex {
   readonly #memory = new MemorySearchIndex();
   readonly #batchSize: number;
   readonly #yieldToMain: () => Promise<void>;
@@ -1107,7 +1107,7 @@ export async function openMessageSearchIndex(
     }
   }
 
-  const index = new RelayMessageSearchIndex(
+  const index = new DelimaMessageSearchIndex(
     options.sessionId,
     database,
     options,

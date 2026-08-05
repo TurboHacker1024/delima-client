@@ -10,7 +10,7 @@ import type {
   NotificationMode,
   UserDirectoryItemViewModel,
 } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface ConversationDetailsDialogProps {
   conversation: ConversationViewModel;
@@ -172,7 +172,7 @@ export function ConversationDetailsDialog({
                       ? "Member names stay collapsed to keep large conversations fast."
                       : conversation.isReadOnly
                         ? "Member names aren’t expanded for archived conversations."
-                        : "Relay is loading the member names for this conversation."}
+                        : "Delima is loading the member names for this conversation."}
                   </small>
                 </span>
               </div>

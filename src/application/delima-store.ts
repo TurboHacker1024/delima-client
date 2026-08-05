@@ -7,9 +7,9 @@ import type {
   ConversationViewModel,
   MessageViewModel,
   ProfileViewModel,
-  RelaySettingsViewModel,
-  RelaySignedInViewModel,
-  RelayViewModel,
+  DelimaSettingsViewModel,
+  DelimaSignedInViewModel,
+  DelimaViewModel,
   ThemePreference,
 } from "@/src/ui/types";
 
@@ -20,12 +20,12 @@ export interface WorkspacePayload {
   activeConversationId?: string;
   activity?: readonly ActivityItemViewModel[];
   connection?: ConnectionViewModel;
-  settings: RelaySettingsViewModel;
+  settings: DelimaSettingsViewModel;
   preferredConversationPaneWidth?: number;
 }
 
-interface RelayStore {
-  view: RelayViewModel;
+interface DelimaStore {
+  view: DelimaViewModel;
   conversationDetails: Record<string, ConversationViewModel>;
   setAuthentication(authentication: AuthenticationViewModel): void;
   startWorkspace(payload: WorkspacePayload): void;
@@ -48,7 +48,7 @@ interface RelayStore {
   setConversationListStatus(loading: boolean, error?: string): void;
   setConversation(conversation: ConversationViewModel): void;
   openConversation(conversationId: string): void;
-  setSection(section: RelaySignedInViewModel["section"]): void;
+  setSection(section: DelimaSignedInViewModel["section"]): void;
   setDraft(conversationId: string, draft: string): void;
   appendMessage(conversationId: string, message: MessageViewModel): void;
   updateMessage(
@@ -57,23 +57,23 @@ interface RelayStore {
     update: Partial<MessageViewModel>,
   ): void;
   setTheme(theme: ThemePreference): void;
-  setSettings(settings: RelaySettingsViewModel): void;
+  setSettings(settings: DelimaSettingsViewModel): void;
   setActivity(activity: readonly ActivityItemViewModel[]): void;
   setPaneWidth(width: number): void;
   signOut(theme?: ThemePreference): void;
 }
 
-const initialView: RelayViewModel = {
+const initialView: DelimaViewModel = {
   mode: "auth",
   authentication: { state: "restoring" },
   theme: "system",
 };
 
 function updateConversationDetail(
-  state: RelayStore,
+  state: DelimaStore,
   conversationId: string,
   updater: (conversation: ConversationViewModel) => ConversationViewModel,
-): Partial<RelayStore> {
+): Partial<DelimaStore> {
   const current = state.conversationDetails[conversationId];
   if (!current) return {};
   const conversation = updater(current);
@@ -90,7 +90,7 @@ function updateConversationDetail(
   };
 }
 
-export const useRelayStore = create<RelayStore>((set) => ({
+export const useDelimaStore = create<DelimaStore>((set) => ({
   view: initialView,
   conversationDetails: {},
 
@@ -281,7 +281,7 @@ export const useRelayStore = create<RelayStore>((set) => ({
             }
           : conversation,
       );
-      const view = (detailUpdate.view ?? state.view) as RelaySignedInViewModel;
+      const view = (detailUpdate.view ?? state.view) as DelimaSignedInViewModel;
       return { ...detailUpdate, view: { ...view, conversations } };
     }),
 
@@ -306,7 +306,7 @@ export const useRelayStore = create<RelayStore>((set) => ({
     ),
 
   setTheme: (theme) =>
-    set((state) => ({ view: { ...state.view, theme } } as Pick<RelayStore, "view">)),
+    set((state) => ({ view: { ...state.view, theme } } as Pick<DelimaStore, "view">)),
 
   setSettings: (settings) =>
     set((state) =>

@@ -30,7 +30,7 @@ function message(
     senderName: "Alice",
     timestamp: 100,
     kind: "text",
-    body: "Roadmap https://relay.example/plan.",
+    body: "Roadmap https://delima.example/plan.",
     deliveryState: "sent",
     isEdited: false,
     isHighlight: false,
@@ -72,7 +72,7 @@ describe("application global search helpers", () => {
     expect(documents[0]).toMatchObject({
       id: "$event",
       kind: "link",
-      url: "https://relay.example/plan",
+      url: "https://delima.example/plan",
       encrypted: true,
     });
     expect(documents[1]).toMatchObject({
@@ -100,6 +100,6 @@ describe("application global search helpers", () => {
       publicRoomToken: "public token",
       publicRoomExhausted: true,
     });
-    expect(decodeGlobalSearchCursor("not-relay")).toEqual({});
+    expect(decodeGlobalSearchCursor("not-delima")).toEqual({});
   });
 });

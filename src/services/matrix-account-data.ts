@@ -3,7 +3,7 @@ import type { AppSession } from "../domain/models";
 
 /**
  * Fetches the tiny account-wide ignore list before the much heavier Matrix
- * crypto/session startup. This lets Relay render its cached shell quickly
+ * crypto/session startup. This lets Delima render its cached shell quickly
  * without briefly exposing content blocked from another Matrix client.
  */
 export async function fetchMatrixIgnoredUserIds(

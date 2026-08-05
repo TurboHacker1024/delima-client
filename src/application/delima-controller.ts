@@ -61,8 +61,8 @@ import type {
   SearchRoomCheckpoint,
 } from "@/src/search";
 import {
-  openRelayStorage,
-  type RelayStorage,
+  openDelimaStorage,
+  type DelimaStorage,
 } from "@/src/storage";
 import type {
   ActivityItemViewModel,
@@ -74,18 +74,18 @@ import type {
   LoginDiscoveryViewModel,
   LoginRequest,
   MessageViewModel,
-  RelayActions,
-  RelaySettingsViewModel,
+  DelimaActions,
+  DelimaSettingsViewModel,
   ThemePreference,
   UserDirectoryItemViewModel,
   VerificationSasViewModel,
 } from "@/src/ui/types";
-import { relayEnvironment } from "@/src/config/environment";
+import { delimaEnvironment } from "@/src/config/environment";
 import { diagnostics } from "@/src/services/diagnostics";
 import { BrowserNotificationService } from "@/src/services/notification-service";
 import type { BackgroundDeliveryState } from "@/src/services/notification-service";
 import { fetchMatrixIgnoredUserIds } from "@/src/services/matrix-account-data";
-import { RelayTabCoordinator } from "@/src/services/tab-coordinator";
+import { DelimaTabCoordinator } from "@/src/services/tab-coordinator";
 import {
   createDemoWorkspace,
   type DemoWorkspace,
@@ -117,12 +117,12 @@ import {
   saveConversationPaneWidth,
   saveThemePreference,
 } from "./preferences";
-import { useRelayStore } from "./relay-store";
+import { useDelimaStore } from "./delima-store";
 
-const NOTIFICATIONS_ENABLED_KEY = "relay:preference:notifications-enabled";
-const NOTIFICATION_RULES_KEY = "relay:preference:notification-rules";
-const SSO_STATE_KEY = "relay:sso:state";
-const SSO_SERVER_KEY = "relay:sso:server";
+const NOTIFICATIONS_ENABLED_KEY = "delima:preference:notifications-enabled";
+const NOTIFICATION_RULES_KEY = "delima:preference:notification-rules";
+const SSO_STATE_KEY = "delima:sso:state";
+const SSO_SERVER_KEY = "delima:sso:server";
 const ACTIVE_CONVERSATION_PREFIX = "active-conversation:";
 const CONVERSATION_UPDATE_DEBOUNCE_MS = 75;
 const CONVERSATION_UPDATE_BATCH_SIZE = 32;
@@ -164,14 +164,14 @@ interface TimelineLoadContext {
   readonly run: number;
   readonly session: AppSession | MatrixSession;
   readonly gateway: MatrixGateway | null;
-  readonly storage: RelayStorage | null;
+  readonly storage: DelimaStorage | null;
 }
 
 function transactionId(): string {
   try {
-    return `relay.${crypto.randomUUID()}`;
+    return `delima.${crypto.randomUUID()}`;
   } catch {
-    return `relay.${Date.now().toString(36)}.${Math.random().toString(36).slice(2)}`;
+    return `delima.${Date.now().toString(36)}.${Math.random().toString(36).slice(2)}`;
   }
 }
 
@@ -582,8 +582,8 @@ function globalSearchContentFiltersActive(
   );
 }
 
-export class RelayController {
-  private storage: RelayStorage | null = null;
+export class DelimaController {
+  private storage: DelimaStorage | null = null;
   private gateway: MatrixGateway | null = null;
   private unsubscribeGateway: (() => void) | null = null;
   private session: AppSession | MatrixSession | null = null;
@@ -614,7 +614,7 @@ export class RelayController {
   private readonly liveActivity = new Map<string, ActivityItemViewModel>();
   private blockedUserIds = new Set<string>();
   private blockedUsersRevision = 0;
-  private readonly tabCoordinator = new RelayTabCoordinator();
+  private readonly tabCoordinator = new DelimaTabCoordinator();
   private readonly unsubscribeBlockedUsersBroadcast: () => void;
   private searchIndex: MessageSearchIndex | null = null;
 
@@ -656,19 +656,19 @@ export class RelayController {
   private notificationPreferences = loadNotificationRules();
   private encryptionTrustState = initialEncryptionTrustState(Date.now());
   private pendingDeviceVerification:
-    | RelaySettingsViewModel["security"]["pendingDeviceVerification"]
+    | DelimaSettingsViewModel["security"]["pendingDeviceVerification"]
     | undefined;
   private readonly notificationService = new BrowserNotificationService({
     onOpen: (conversationId) => this.openConversation(conversationId),
     isDevelopment: process.env.NODE_ENV === "development",
   });
 
-  public readonly actions: RelayActions = {
+  public readonly actions: DelimaActions = {
     onLogin: (request) => this.login(request),
     onDiscoverLogin: (input) => this.discoverLogin(input),
     onStartSso: (discovery, providerId) => this.startSso(discovery, providerId),
     onLogout: () => this.logout(),
-    onNavigate: (section) => useRelayStore.getState().setSection(section),
+    onNavigate: (section) => useDelimaStore.getState().setSection(section),
     onOpenConversation: (conversationId, messageId) =>
       this.openConversation(conversationId, messageId),
     onDraftChange: (conversationId, value) => this.updateDraft(conversationId, value),
@@ -724,14 +724,14 @@ export class RelayController {
     onTypingChange: (conversationId, isTyping) =>
       this.updateTyping(conversationId, isTyping),
     onConversationPaneWidthChange: (width) => {
-      useRelayStore.getState().setPaneWidth(saveConversationPaneWidth(width));
+      useDelimaStore.getState().setPaneWidth(saveConversationPaneWidth(width));
     },
   };
 
   public async boot(): Promise<void> {
     const run = ++this.lifecycle;
     const theme = loadThemePreference();
-    useRelayStore.getState().setTheme(theme);
+    useDelimaStore.getState().setTheme(theme);
     applyThemePreference(theme);
     this.installWindowListeners();
     this.pendingNotificationTarget = this.notificationService.takeLaunchTarget();
@@ -739,7 +739,7 @@ export class RelayController {
 
     const finishCachedShell = diagnostics.mark("cached-shell");
     try {
-      this.storage = await openRelayStorage({
+      this.storage = await openDelimaStorage({
         onBlocked: () => diagnostics.record({ name: "indexeddb-failure", outcome: "failure", reason: "blocked" }),
         onTerminated: () => diagnostics.record({ name: "indexeddb-failure", outcome: "failure", reason: "terminated" }),
       });
@@ -764,15 +764,15 @@ export class RelayController {
 
     if (!savedSession) {
       finishCachedShell();
-      useRelayStore.getState().setAuthentication({
+      useDelimaStore.getState().setAuthentication({
         state: "signed-out",
-        initialServerAddress: relayEnvironment.defaultServerAddress,
+        initialServerAddress: delimaEnvironment.defaultServerAddress,
       });
       return;
     }
 
     this.session = savedSession;
-    if (relayEnvironment.demoModeEnabled && savedSession.id.startsWith("demo:")) {
+    if (delimaEnvironment.demoModeEnabled && savedSession.id.startsWith("demo:")) {
       await this.startDemoWorkspace(savedSession);
       finishCachedShell();
       return;
@@ -796,7 +796,7 @@ export class RelayController {
         ?.scrubBlockedUsers(savedSession.id, this.blockedUserIds)
         .catch(() => undefined);
     } catch {
-      // Offline startup retains Relay's last privacy snapshot. A later sync
+      // Offline startup retains Delima's last privacy snapshot. A later sync
       // performs the same authoritative reconciliation when the server returns.
     }
     await this.loadCachedWorkspace(savedSession, privacyRefreshed);
@@ -850,7 +850,7 @@ export class RelayController {
     const state = ssoState();
     const returnUrl = new URL(window.location.href);
     returnUrl.searchParams.delete("loginToken");
-    returnUrl.searchParams.set("relay_sso_state", state);
+    returnUrl.searchParams.set("delima_sso_state", state);
     sessionStorage.setItem(SSO_STATE_KEY, state);
     sessionStorage.setItem(SSO_SERVER_KEY, discovery.serverUrl);
     const url = await createMatrixSsoUrl({
@@ -867,18 +867,18 @@ export class RelayController {
     const loginToken = url.searchParams.get("loginToken");
     if (!loginToken) return false;
 
-    const suppliedState = url.searchParams.get("relay_sso_state");
+    const suppliedState = url.searchParams.get("delima_sso_state");
     const expectedState = sessionStorage.getItem(SSO_STATE_KEY);
     const serverAddress = sessionStorage.getItem(SSO_SERVER_KEY);
     const removeCallbackParameters = (): void => {
       url.searchParams.delete("loginToken");
-      url.searchParams.delete("relay_sso_state");
+      url.searchParams.delete("delima_sso_state");
       history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
       sessionStorage.removeItem(SSO_STATE_KEY);
       sessionStorage.removeItem(SSO_SERVER_KEY);
     };
 
-    useRelayStore.getState().setAuthentication({ state: "submitting" });
+    useDelimaStore.getState().setAuthentication({ state: "submitting" });
     try {
       if (!expectedState || !suppliedState || suppliedState !== expectedState || !serverAddress) {
         throw new Error("invalid-sso-state");
@@ -887,7 +887,7 @@ export class RelayController {
       const session = await gateway.loginWithToken({
         serverAddress,
         loginToken,
-        deviceName: "Relay Web",
+        deviceName: "Delima Web",
       });
       if (run !== this.lifecycle) return true;
       this.session = session;
@@ -913,11 +913,11 @@ export class RelayController {
       await gateway.start({ initialTimelineLimit: 30, lazyLoadMembers: true });
     } catch (error) {
       const safe = knownError(error);
-      useRelayStore.getState().setAuthentication({
+      useDelimaStore.getState().setAuthentication({
         state: "error",
         error:
           error instanceof Error && error.message === "invalid-sso-state"
-            ? "Single sign-on could not be verified. Start again from Relay."
+            ? "Single sign-on could not be verified. Start again from Delima."
             : safe.message,
         errorDetails: safe.technicalCode ?? safe.code,
       });
@@ -946,7 +946,7 @@ export class RelayController {
     this.lastReceipts.clear();
     this.demoAttachments.clear();
     this.demoHistoryDepth.clear();
-    useRelayStore.getState().setAuthentication({
+    useDelimaStore.getState().setAuthentication({
       state: "submitting",
       initialServerAddress: request.serverAddress,
       initialUsername: request.username,
@@ -956,7 +956,7 @@ export class RelayController {
     this.encryptedRoomIds.clear();
 
     if (
-      relayEnvironment.demoModeEnabled &&
+      delimaEnvironment.demoModeEnabled &&
       isControlledDemoServer(request.serverAddress)
     ) {
       const now = Date.now();
@@ -965,8 +965,8 @@ export class RelayController {
         serverUrl: request.serverAddress,
         userId: request.username.startsWith("@")
           ? request.username
-          : `@${request.username}:relay.local`,
-        deviceId: "RELAYDEMO",
+          : `@${request.username}:delima.local`,
+        deviceId: "DELIMADEMO",
         accessToken: `demo.${crypto.randomUUID?.() ?? "session"}`,
         createdAt: now,
         lastUsedAt: now,
@@ -986,7 +986,7 @@ export class RelayController {
         serverAddress: request.serverAddress,
         username: request.username,
         password: request.password,
-        deviceName: "Relay Web",
+        deviceName: "Delima Web",
       });
       this.session = session;
       const privacyRefreshed = await gateway
@@ -1010,7 +1010,7 @@ export class RelayController {
       await gateway.start({ initialTimelineLimit: 30, lazyLoadMembers: true });
     } catch (error) {
       const safe = knownError(error);
-      useRelayStore.getState().setAuthentication({
+      useDelimaStore.getState().setAuthentication({
         state: "error",
         initialServerAddress: request.serverAddress,
         initialUsername: request.username,
@@ -1018,7 +1018,7 @@ export class RelayController {
         errorDetails: safe.technicalCode ?? safe.code,
       });
       await this.teardownGateway();
-      throw new Error("Relay sign-in failed");
+      throw new Error("Delima sign-in failed");
     }
   }
 
@@ -1087,13 +1087,13 @@ export class RelayController {
       if (loadCachedAfterPrivacyRefresh && !cachedWorkspaceLoaded) {
         await this.loadCachedWorkspace(session);
       }
-      useRelayStore.getState().setConnection({
+      useDelimaStore.getState().setConnection({
         state: navigator.onLine ? "sync-error" : "offline",
         message: navigator.onLine
           ? "Saved conversations are available, but the server could not be reached."
           : "Offline — showing saved conversations",
       });
-      useRelayStore.getState().setConversationListStatus(false, safe.message);
+      useDelimaStore.getState().setConversationListStatus(false, safe.message);
     }
   }
 
@@ -1207,7 +1207,7 @@ export class RelayController {
     const connection = this.gateway
       ? connectionToViewModel(this.gateway.connectionState)
       : { state: "connecting" as const, message: "Connecting…" };
-    useRelayStore.getState().startWorkspace({
+    useDelimaStore.getState().startWorkspace({
       profile: profileFromSession(session),
       conversations: buildConversationList(
         this.conversations,
@@ -1221,7 +1221,7 @@ export class RelayController {
       settings: this.currentSettings(this.gateway?.cryptoState === "ready"),
       preferredConversationPaneWidth: loadConversationPaneWidth(),
     });
-    useRelayStore.getState().setConversationListStatus(loading);
+    useDelimaStore.getState().setConversationListStatus(loading);
     void this.initializeSearchIndex(session);
     this.openPendingNotificationTarget();
   }
@@ -1279,7 +1279,7 @@ export class RelayController {
       );
     }
     const connection = { state: "connected" as const, message: "Connected" };
-    useRelayStore.getState().startWorkspace({
+    useDelimaStore.getState().startWorkspace({
       profile: fixture.profile,
       conversations: buildConversationList(
         this.conversations,
@@ -1413,7 +1413,7 @@ export class RelayController {
   }
 
   private buildConversationDetails(currentUserId: string): Record<string, ConversationViewModel> {
-    const previous = useRelayStore.getState().conversationDetails;
+    const previous = useDelimaStore.getState().conversationDetails;
     return Object.fromEntries(
       this.conversations.map((conversation) => {
         const built = buildConversationView(
@@ -1471,7 +1471,7 @@ export class RelayController {
     if (!this.session) return;
     const conversation = this.conversations.find(({ id }) => id === roomId);
     if (!conversation) return;
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const activelyReading =
       state.view.mode === "app" &&
       state.view.activeConversationId === roomId &&
@@ -1530,7 +1530,7 @@ export class RelayController {
       }
     }
     if (!changed) return;
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     if (state.view.mode === "app") {
       state.setActivity(this.activityFor(state.view.connection));
     }
@@ -1552,7 +1552,7 @@ export class RelayController {
       ? mergeConversationList([], protectedConversations, true)
       : mergeConversationList(previous, protectedConversations, false);
     this.conversations = ordered;
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const connection =
       state.view.mode === "app"
         ? state.view.connection
@@ -1584,8 +1584,8 @@ export class RelayController {
     }
     if (event.type === "connection") {
       const connection = connectionToViewModel(event.state);
-      useRelayStore.getState().setConnection(connection);
-      useRelayStore.getState().setActivity(this.activityFor(connection));
+      useDelimaStore.getState().setConnection(connection);
+      useDelimaStore.getState().setActivity(this.activityFor(connection));
       if (event.state.status === "connected") {
         this.searchBackfillCoveredRoomIds.clear();
         this.scheduleSearchBackfill(true);
@@ -1616,7 +1616,7 @@ export class RelayController {
       this.applyDomainWorkspace(true, previous);
       this.indexLoadedTimelines();
       this.scheduleSearchBackfill();
-      const currentView = useRelayStore.getState().view;
+      const currentView = useDelimaStore.getState().view;
       const activeId =
         currentView.mode === "app" ? currentView.activeConversationId : undefined;
       if (this.gateway?.connectionState.status === "connected") {
@@ -1709,26 +1709,26 @@ export class RelayController {
       return;
     }
     if (event.type === "crypto") {
-      useRelayStore.getState().setSettings(this.currentSettings(event.state === "ready"));
+      useDelimaStore.getState().setSettings(this.currentSettings(event.state === "ready"));
       if (event.state === "ready") this.scheduleSearchBackfill(true);
       return;
     }
     if (event.type === "encryption-trust") {
       this.encryptionTrustState = event.state;
-      useRelayStore.getState().setSettings(
+      useDelimaStore.getState().setSettings(
         this.currentSettings(this.gateway?.cryptoState === "ready"),
       );
       return;
     }
     if (event.type === "incoming-device-verification") {
       this.pendingDeviceVerification = event.request ?? undefined;
-      useRelayStore.getState().setSettings(
+      useDelimaStore.getState().setSettings(
         this.currentSettings(this.gateway?.cryptoState === "ready"),
       );
       return;
     }
     if (event.type === "error" && event.error.code === "sync-failed") {
-      useRelayStore.getState().setConversationListStatus(false, event.error.message);
+      useDelimaStore.getState().setConversationListStatus(false, event.error.message);
     }
   };
 
@@ -1830,7 +1830,7 @@ export class RelayController {
     }
 
     this.applyDomainWorkspace(true);
-    useRelayStore.getState().setSettings(
+    useDelimaStore.getState().setSettings(
       this.currentSettings(this.gateway?.cryptoState === "ready" || this.demoSession),
     );
   }
@@ -1885,7 +1885,7 @@ export class RelayController {
     }
     this.conversations = mergeConversationList([], this.conversations, true);
 
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const details = { ...state.conversationDetails };
     for (const roomId of updates.keys()) {
       const conversation = this.conversations.find(({ id }) => id === roomId);
@@ -1975,7 +1975,7 @@ export class RelayController {
     this.timelines.delete(roomId);
     this.searchBackfillCoveredRoomIds.delete(roomId);
     void this.searchIndex?.removeRoom(roomId).catch(() => undefined);
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const connection =
       state.view.mode === "app"
         ? state.view.connection
@@ -1992,7 +1992,7 @@ export class RelayController {
     this.conversations = mergeConversationList([], this.conversations, true);
     const conversation = this.conversations.find(({ id }) => id === roomId);
     if (!conversation) return;
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const previous = state.conversationDetails[roomId];
     const built = buildConversationView(
       conversation,
@@ -2053,12 +2053,12 @@ export class RelayController {
 
   private openConversation(conversationId: string, messageId?: string): void {
     const done = diagnostics.mark("conversation-switch");
-    useRelayStore.getState().openConversation(conversationId);
+    useDelimaStore.getState().openConversation(conversationId);
     this.markLiveActivityRead(conversationId, messageId);
     if (messageId) {
-      const detail = useRelayStore.getState().conversationDetails[conversationId];
+      const detail = useDelimaStore.getState().conversationDetails[conversationId];
       if (detail) {
-        useRelayStore.getState().setConversation({
+        useDelimaStore.getState().setConversation({
           ...detail,
           focusMessageId: messageId,
         });
@@ -2074,9 +2074,9 @@ export class RelayController {
       void this.gateway?.hydrateRoomMembers(conversationId, 10);
     }
     if (!this.timelines.has(conversationId) && this.session && !this.demoSession) {
-      const detail = useRelayStore.getState().conversationDetails[conversationId];
+      const detail = useDelimaStore.getState().conversationDetails[conversationId];
       if (detail) {
-        useRelayStore.getState().setConversation({
+        useDelimaStore.getState().setConversation({
           ...detail,
           timelineState: "loading",
           timelineError: undefined,
@@ -2175,13 +2175,13 @@ export class RelayController {
         await this.assureVisibleHistory(roomId);
       }
       if (!this.isTimelineLoadCurrent(context)) return;
-      const detail = useRelayStore.getState().conversationDetails[roomId];
-      if (detail) useRelayStore.getState().setConversation({ ...detail, timelineState: "ready" });
+      const detail = useDelimaStore.getState().conversationDetails[roomId];
+      if (detail) useDelimaStore.getState().setConversation({ ...detail, timelineState: "ready" });
     } catch {
       if (!this.isTimelineLoadCurrent(context)) return;
-      const detail = useRelayStore.getState().conversationDetails[roomId];
+      const detail = useDelimaStore.getState().conversationDetails[roomId];
       if (detail) {
-        useRelayStore.getState().setConversation({
+        useDelimaStore.getState().setConversation({
           ...detail,
           timelineState: "error",
           timelineError: "Saved messages could not be loaded. Try again.",
@@ -2209,7 +2209,7 @@ export class RelayController {
       ) {
         return;
       }
-      const detail = useRelayStore.getState().conversationDetails[roomId];
+      const detail = useDelimaStore.getState().conversationDetails[roomId];
       if (
         detail?.historyState === "complete" ||
         detail?.historyState === "error"
@@ -2221,13 +2221,13 @@ export class RelayController {
   }
 
   private isActiveConversation(roomId: string): boolean {
-    const view = useRelayStore.getState().view;
+    const view = useDelimaStore.getState().view;
     return view.mode === "app" && view.activeConversationId === roomId;
   }
 
   private updateDraft(roomId: string, value: string): void {
     this.drafts.set(roomId, value);
-    useRelayStore.getState().setDraft(roomId, value);
+    useDelimaStore.getState().setDraft(roomId, value);
     if (!this.session || !this.storage) return;
     // Start the IndexedDB write immediately so the final keystrokes are not
     // stranded behind a debounce when a tab reloads or closes.
@@ -2383,7 +2383,7 @@ export class RelayController {
     });
     this.timelines.set(roomId, reconcileTimeline(this.timelines.get(roomId) ?? [], [optimistic]));
     this.drafts.set(roomId, "");
-    useRelayStore.getState().setDraft(roomId, "");
+    useDelimaStore.getState().setDraft(roomId, "");
     void this.storage?.deleteDraft(this.session.id, roomId);
     this.refreshConversation(roomId);
     this.persistTimeline(roomId);
@@ -2428,7 +2428,7 @@ export class RelayController {
   ): void {
     const txnId = transactionId();
     const id = `local:${txnId}`;
-    const currentView = useRelayStore.getState().view;
+    const currentView = useDelimaStore.getState().view;
     const target =
       currentView.mode === "app"
         ? currentView.activeConversation?.messages.find(
@@ -2460,14 +2460,14 @@ export class RelayController {
         : {}),
     };
     this.pendingSends.set(id, { roomId, transactionId: txnId, body });
-    useRelayStore.getState().appendMessage(roomId, message);
+    useDelimaStore.getState().appendMessage(roomId, message);
     this.updateDraft(roomId, "");
     const timer = setTimeout(() => {
       this.transientTimers.delete(timer);
       if (/needs retry/i.test(body)) {
-        useRelayStore.getState().updateMessage(roomId, id, { status: "failed" });
+        useDelimaStore.getState().updateMessage(roomId, id, { status: "failed" });
       } else {
-        useRelayStore.getState().updateMessage(roomId, id, {
+        useDelimaStore.getState().updateMessage(roomId, id, {
           status: "sent",
           canReply: true,
           canEdit: true,
@@ -2489,7 +2489,7 @@ export class RelayController {
     const body = value.trim();
     if (!body) throw new Error("An edited message cannot be empty.");
     if (this.demoSession) {
-      useRelayStore.getState().updateMessage(roomId, messageId, {
+      useDelimaStore.getState().updateMessage(roomId, messageId, {
         body,
         segments: undefined,
         isEdited: true,
@@ -2552,7 +2552,7 @@ export class RelayController {
   private async deleteMessage(roomId: string, messageId: string): Promise<void> {
     this.assertDirectConversationNotBlocked(roomId);
     if (this.demoSession) {
-      useRelayStore.getState().updateMessage(roomId, messageId, {
+      useDelimaStore.getState().updateMessage(roomId, messageId, {
         body: "Message removed",
         segments: undefined,
         attachment: undefined,
@@ -2635,12 +2635,12 @@ export class RelayController {
     const key = rawKey.trim();
     if (!key) return;
     if (this.demoSession) {
-      const state = useRelayStore.getState();
+      const state = useDelimaStore.getState();
       const detail = state.conversationDetails[roomId];
       const target = detail?.messages.find(({ id }) => id === messageId);
       if (!target || target.isRedacted) return;
       const existing = target.reactions?.find((reaction) => reaction.key === key);
-      const ownId = this.session?.userId ?? "@alex:relay.local";
+      const ownId = this.session?.userId ?? "@alex:delima.local";
       const reactions = existing
         ? existing.hasCurrentUser
           ? (target.reactions ?? []).flatMap((reaction) => {
@@ -2781,7 +2781,7 @@ export class RelayController {
     const id = `local:${transactionId()}`;
     if (this.demoSession) {
       this.demoAttachments.set(id, file);
-      const state = useRelayStore.getState();
+      const state = useDelimaStore.getState();
       state.appendMessage(roomId, {
         id,
         senderId: this.session.userId,
@@ -2888,12 +2888,12 @@ export class RelayController {
     if (this.demoSession) {
       const blob = this.demoAttachments.get(messageId);
       if (blob) return blob;
-      const attachment = useRelayStore
+      const attachment = useDelimaStore
         .getState()
         .conversationDetails[roomId]?.messages.find(({ id }) => id === messageId)
         ?.attachment;
       if (attachment) {
-        return new Blob([`Relay demo attachment: ${attachment.name}`], {
+        return new Blob([`Delima demo attachment: ${attachment.name}`], {
           type: attachment.mimeType,
         });
       }
@@ -2952,7 +2952,7 @@ export class RelayController {
         : limit
       : 0;
 
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const viewConversations =
       state.view.mode === "app" ? state.view.conversations : [];
     const conversationFilter =
@@ -3297,7 +3297,7 @@ export class RelayController {
 
   private knownSearchPeople(): KnownSearchPerson[] {
     if (!this.session) return [];
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const viewConversations =
       state.view.mode === "app" ? state.view.conversations : [];
     const people = new Map<string, KnownSearchPerson>();
@@ -3410,7 +3410,7 @@ export class RelayController {
       ) continue;
       const previous = people.get(item.userId);
       const directConversation = this.conversations.find((conversation) => {
-        const view = useRelayStore
+        const view = useDelimaStore
           .getState()
           .view;
         const isDirect =
@@ -3509,7 +3509,7 @@ export class RelayController {
     return {
       state: "partial",
       message:
-        "Showing history already indexed on this device while Relay reconnects.",
+        "Showing history already indexed on this device while Delima reconnects.",
     };
   }
 
@@ -3768,7 +3768,7 @@ export class RelayController {
 
   private indexDemoWorkspace(): void {
     const index = this.searchIndex;
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     if (!index || state.view.mode !== "app") return;
     const documents: SearchDocument[] = [];
     for (const detail of Object.values(state.conversationDetails)) {
@@ -4217,11 +4217,11 @@ export class RelayController {
       );
     }
     return [
-      { userId: "@maya:relay.local", displayName: "Maya Chen" },
-      { userId: "@theo:relay.local", displayName: "Theo Brooks" },
-      { userId: "@priya:relay.local", displayName: "Priya Shah" },
-      { userId: "@jordan:relay.local", displayName: "Jordan Lee" },
-      { userId: "@marcus:relay.local", displayName: "Marcus Webb" },
+      { userId: "@maya:delima.local", displayName: "Maya Chen" },
+      { userId: "@theo:delima.local", displayName: "Theo Brooks" },
+      { userId: "@priya:delima.local", displayName: "Priya Shah" },
+      { userId: "@jordan:delima.local", displayName: "Jordan Lee" },
+      { userId: "@marcus:delima.local", displayName: "Marcus Webb" },
     ].filter(
       (person) =>
         !this.blockedUserIds.has(person.userId) &&
@@ -4252,7 +4252,7 @@ export class RelayController {
       return;
     }
     const gateway = this.gateway;
-    if (!gateway) throw new Error("Relay is still connecting.");
+    if (!gateway) throw new Error("Delima is still connecting.");
     await gateway.setUserIgnored(normalized, blocked);
   }
 
@@ -4267,7 +4267,7 @@ export class RelayController {
       const run = this.lifecycle;
       const sessionId = this.session.id;
       const gateway = this.gateway;
-      if (!gateway) throw new Error("Relay is still connecting.");
+      if (!gateway) throw new Error("Delima is still connecting.");
       const roomId = await gateway.createConversation(request);
       if (
         run !== this.lifecycle ||
@@ -4306,13 +4306,13 @@ export class RelayController {
     }
 
     const suffix = ssoState().replaceAll("-", "").slice(0, 12);
-    const roomId = `!demo${suffix}:relay.local`;
+    const roomId = `!demo${suffix}:delima.local`;
     const demoNames: Readonly<Record<string, string>> = {
-      "@maya:relay.local": "Maya Chen",
-      "@theo:relay.local": "Theo Brooks",
-      "@priya:relay.local": "Priya Shah",
-      "@jordan:relay.local": "Jordan Lee",
-      "@marcus:relay.local": "Marcus Webb",
+      "@maya:delima.local": "Maya Chen",
+      "@theo:delima.local": "Theo Brooks",
+      "@priya:delima.local": "Priya Shah",
+      "@jordan:delima.local": "Jordan Lee",
+      "@marcus:delima.local": "Marcus Webb",
     };
     const name =
       request.name?.trim() ||
@@ -4326,7 +4326,7 @@ export class RelayController {
     );
     const participantCount = participantNames.length + 1;
     const completeSmallRoster = participantCount <= 10;
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const detail: ConversationViewModel = {
       id: roomId,
       name,
@@ -4370,7 +4370,7 @@ export class RelayController {
       await this.gateway?.inviteUser(roomId, clean);
       return;
     }
-    const detail = useRelayStore.getState().conversationDetails[roomId];
+    const detail = useDelimaStore.getState().conversationDetails[roomId];
     if (detail) {
       const displayName = clean.replace(/^@/, "").split(":")[0] || clean;
       const currentNames = detail.participantNames ?? [];
@@ -4380,7 +4380,7 @@ export class RelayController {
       ) + 1;
       const completeSmallRoster =
         detail.membersComplete === true && participantCount <= 10;
-      useRelayStore.getState().setConversation({
+      useDelimaStore.getState().setConversation({
         ...detail,
         participantCount,
         participantNames: completeSmallRoster
@@ -4398,7 +4398,7 @@ export class RelayController {
       await this.gateway?.acceptInvitation(roomId);
       return;
     }
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     if (state.view.mode !== "app") return;
     const detail = state.conversationDetails[roomId] ?? {
       id: roomId,
@@ -4429,7 +4429,7 @@ export class RelayController {
       await this.gateway?.declineInvitation(roomId);
       return;
     }
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const activity =
       state.view.mode === "app"
         ? state.view.activity.filter(
@@ -4441,7 +4441,7 @@ export class RelayController {
 
   private publishTrustState(state: EncryptionTrustState): void {
     this.encryptionTrustState = state;
-    useRelayStore.getState().setSettings(
+    useDelimaStore.getState().setSettings(
       this.currentSettings(this.gateway?.cryptoState === "ready" || this.demoSession),
     );
   }
@@ -4580,10 +4580,10 @@ export class RelayController {
     const pending = this.pendingSends.get(messageId);
     if (this.demoSession) {
       if (!pending) return;
-      useRelayStore.getState().updateMessage(roomId, messageId, { status: "sending" });
+      useDelimaStore.getState().updateMessage(roomId, messageId, { status: "sending" });
       const timer = setTimeout(() => {
         this.transientTimers.delete(timer);
-        useRelayStore.getState().updateMessage(roomId, messageId, {
+        useDelimaStore.getState().updateMessage(roomId, messageId, {
           status: "sent",
           canReply: true,
           canEdit: true,
@@ -4645,12 +4645,12 @@ export class RelayController {
   }
 
   private async performHistoryLoad(roomId: string): Promise<void> {
-    const current = useRelayStore.getState().conversationDetails[roomId];
+    const current = useDelimaStore.getState().conversationDetails[roomId];
     if (!current) return;
     const run = this.lifecycle;
     const gateway = this.gateway;
     const sessionId = this.session?.id;
-    useRelayStore.getState().setConversation({
+    useDelimaStore.getState().setConversation({
       ...current,
       historyState: "loading",
       historyError: undefined,
@@ -4658,7 +4658,7 @@ export class RelayController {
     if (this.demoSession) {
       const timer = setTimeout(() => {
         this.transientTimers.delete(timer);
-        const detail = useRelayStore.getState().conversationDetails[roomId];
+        const detail = useDelimaStore.getState().conversationDetails[roomId];
         if (!detail) return;
         const depth = (this.demoHistoryDepth.get(roomId) ?? 0) + 1;
         this.demoHistoryDepth.set(roomId, depth);
@@ -4666,7 +4666,7 @@ export class RelayController {
           ? [
               {
                 id: `demo-history-2023:${roomId}`,
-                senderId: "@maya:relay.local",
+                senderId: "@maya:delima.local",
                 senderName: "Maya Chen",
                 body: "This retained encrypted message is from the 2023 project archive.",
                 timestamp: Date.UTC(2023, 5, 14, 15, 30),
@@ -4676,16 +4676,16 @@ export class RelayController {
           : [
               {
                 id: `demo-history-2021:${roomId}`,
-                senderId: "@alex:relay.local",
+                senderId: "@alex:delima.local",
                 senderName: "Alex Morgan",
-                body: "Relay reached the beginning of the available secure history.",
+                body: "Delima reached the beginning of the available secure history.",
                 timestamp: Date.UTC(2021, 1, 8, 14, 0),
                 isOwn: true,
                 decryptionState: "ready" as const,
               },
             ];
         const existingIds = new Set(detail.messages.map(({ id }) => id));
-        useRelayStore.getState().setConversation({
+        useDelimaStore.getState().setConversation({
           ...detail,
           messages: [
             ...historical.filter(({ id }) => !existingIds.has(id)),
@@ -4715,9 +4715,9 @@ export class RelayController {
       this.timelines.set(roomId, safeMessages);
       this.indexTimelineMessages(roomId, safeMessages);
       this.refreshConversation(roomId);
-      const detail = useRelayStore.getState().conversationDetails[roomId];
+      const detail = useDelimaStore.getState().conversationDetails[roomId];
       if (detail) {
-        useRelayStore.getState().setConversation({
+        useDelimaStore.getState().setConversation({
           ...detail,
           historyState: page.hasMore ? "idle" : "complete",
         });
@@ -4729,9 +4729,9 @@ export class RelayController {
         gateway !== this.gateway ||
         sessionId !== this.session?.id
       ) return;
-      const detail = useRelayStore.getState().conversationDetails[roomId];
+      const detail = useDelimaStore.getState().conversationDetails[roomId];
       if (detail) {
-        useRelayStore.getState().setConversation({
+        useDelimaStore.getState().setConversation({
           ...detail,
           historyState: "error",
           historyError: "Older messages could not be loaded. Try again.",
@@ -4741,11 +4741,11 @@ export class RelayController {
   }
 
   private async retryTimeline(roomId: string): Promise<void> {
-    const detail = useRelayStore.getState().conversationDetails[roomId];
+    const detail = useDelimaStore.getState().conversationDetails[roomId];
     if (!detail) return;
-    useRelayStore.getState().setConversation({ ...detail, timelineState: "loading" });
+    useDelimaStore.getState().setConversation({ ...detail, timelineState: "loading" });
     if (this.demoSession) {
-      useRelayStore.getState().setConversation({ ...detail, timelineState: "ready" });
+      useDelimaStore.getState().setConversation({ ...detail, timelineState: "ready" });
       return;
     }
     try {
@@ -4759,9 +4759,9 @@ export class RelayController {
       );
       this.refreshConversation(roomId);
     } catch {
-      const latest = useRelayStore.getState().conversationDetails[roomId];
+      const latest = useDelimaStore.getState().conversationDetails[roomId];
       if (latest) {
-        useRelayStore.getState().setConversation({
+        useDelimaStore.getState().setConversation({
           ...latest,
           timelineState: "error",
           timelineError: "Messages are still unavailable.",
@@ -4775,9 +4775,9 @@ export class RelayController {
     messageId: string,
   ): Promise<void> {
     if (this.demoSession) {
-      const detail = useRelayStore.getState().conversationDetails[roomId];
+      const detail = useDelimaStore.getState().conversationDetails[roomId];
       if (!detail) return;
-      useRelayStore.getState().setConversation({
+      useDelimaStore.getState().setConversation({
         ...detail,
         messages: detail.messages.map((message) =>
           message.id === messageId
@@ -4821,7 +4821,7 @@ export class RelayController {
     if (!candidateEventId) return;
     const timer = setTimeout(() => {
       this.receiptTimers.delete(roomId);
-      const currentView = useRelayStore.getState().view;
+      const currentView = useDelimaStore.getState().view;
       const currentTimeline = this.timelines.get(roomId) ?? [];
       const knownReceiptEventId =
         this.lastReceipts.get(roomId) ??
@@ -4897,7 +4897,7 @@ export class RelayController {
   }
 
   private clearDemoUnread(roomId: string): void {
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     if (state.view.mode !== "app") return;
     state.setConversations(
       state.view.conversations.map((conversation) =>
@@ -4915,7 +4915,7 @@ export class RelayController {
     if (!this.sessionSyncLeader || !this.notificationEnabled || !this.session) return;
     const conversation = this.conversations.find(({ id }) => id === roomId);
     if (!conversation) return;
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     const activelyReading =
       state.view.mode === "app" &&
       state.view.activeConversationId === roomId &&
@@ -4956,14 +4956,14 @@ export class RelayController {
   private setTheme(theme: ThemePreference): void {
     saveThemePreference(theme);
     applyThemePreference(theme);
-    useRelayStore.getState().setTheme(theme);
+    useDelimaStore.getState().setTheme(theme);
   }
 
   private async requestNotifications(): Promise<void> {
     const permission = await this.notificationService.requestPermission();
     this.notificationEnabled = permission === "granted";
     saveNotificationPreference(this.notificationEnabled);
-    useRelayStore.getState().setSettings(
+    useDelimaStore.getState().setSettings(
       this.currentSettings(this.gateway?.cryptoState === "ready" || this.demoSession),
     );
   }
@@ -4972,7 +4972,7 @@ export class RelayController {
     this.notificationEnabled =
       enabled && this.notificationService.permission() === "granted";
     saveNotificationPreference(this.notificationEnabled);
-    useRelayStore.getState().setSettings(
+    useDelimaStore.getState().setSettings(
       this.currentSettings(this.gateway?.cryptoState === "ready" || this.demoSession),
     );
   }
@@ -4983,7 +4983,7 @@ export class RelayController {
       mode,
     };
     saveNotificationRules(this.notificationPreferences);
-    useRelayStore.getState().setSettings(
+    useDelimaStore.getState().setSettings(
       this.currentSettings(this.gateway?.cryptoState === "ready" || this.demoSession),
     );
   }
@@ -4994,7 +4994,7 @@ export class RelayController {
       quietHours,
     });
     saveNotificationRules(this.notificationPreferences);
-    useRelayStore.getState().setSettings(
+    useDelimaStore.getState().setSettings(
       this.currentSettings(this.gateway?.cryptoState === "ready" || this.demoSession),
     );
   }
@@ -5006,11 +5006,11 @@ export class RelayController {
     const previous = this.notificationPreferences;
     this.notificationPreferences = withRoomNotificationMode(previous, roomId, mode);
     saveNotificationRules(this.notificationPreferences);
-    useRelayStore.getState().setSettings(
+    useDelimaStore.getState().setSettings(
       this.currentSettings(this.gateway?.cryptoState === "ready" || this.demoSession),
     );
     if (this.demoSession) {
-      const state = useRelayStore.getState();
+      const state = useDelimaStore.getState();
       if (state.view.mode === "app") {
         state.setConversations(
           state.view.conversations.map((conversation) =>
@@ -5027,14 +5027,14 @@ export class RelayController {
     } catch (error) {
       this.notificationPreferences = previous;
       saveNotificationRules(previous);
-      useRelayStore.getState().setSettings(
+      useDelimaStore.getState().setSettings(
         this.currentSettings(this.gateway?.cryptoState === "ready"),
       );
       throw error;
     }
   }
 
-  private currentSettings(encryptedMessagingAvailable: boolean): RelaySettingsViewModel {
+  private currentSettings(encryptedMessagingAvailable: boolean): DelimaSettingsViewModel {
     const settings = this.withStorageNotice(defaultSettings(encryptedMessagingAvailable));
     settings.notifications.enabled =
       settings.notifications.permission === "granted" && this.notificationEnabled;
@@ -5059,7 +5059,7 @@ export class RelayController {
     this.openConversation(target.conversationId, target.eventId);
   }
 
-  private withStorageNotice(settings: RelaySettingsViewModel): RelaySettingsViewModel {
+  private withStorageNotice(settings: DelimaSettingsViewModel): DelimaSettingsViewModel {
     if (!this.storageUnavailable) return structuredClone(settings);
     return {
       ...structuredClone(settings),
@@ -5073,10 +5073,10 @@ export class RelayController {
 
   private async retryConnection(): Promise<void> {
     if (this.demoSession) {
-      useRelayStore.getState().setConnection({ state: "reconnecting", message: "Reconnecting…" });
+      useDelimaStore.getState().setConnection({ state: "reconnecting", message: "Reconnecting…" });
       const timer = setTimeout(() => {
         this.transientTimers.delete(timer);
-        useRelayStore.getState().setConnection({ state: "connected", message: "Connected" });
+        useDelimaStore.getState().setConnection({ state: "connected", message: "Connected" });
       }, 180);
       this.transientTimers.add(timer);
       return;
@@ -5086,7 +5086,7 @@ export class RelayController {
       this.showSecondaryTabNotice();
       return;
     }
-    useRelayStore.getState().setConnection({ state: "reconnecting", message: "Reconnecting…" });
+    useDelimaStore.getState().setConnection({ state: "reconnecting", message: "Reconnecting…" });
     try {
       const gateway = await this.ensureGateway();
       if (!gateway.currentSession) await gateway.restoreSession(this.session);
@@ -5095,7 +5095,7 @@ export class RelayController {
       await gateway.start({ initialTimelineLimit: 30, lazyLoadMembers: true });
     } catch (error) {
       const safe = knownError(error);
-      useRelayStore.getState().setConnection({ state: "sync-error", message: safe.message });
+      useDelimaStore.getState().setConnection({ state: "sync-error", message: safe.message });
     }
   }
 
@@ -5105,10 +5105,10 @@ export class RelayController {
   }
 
   private showSecondaryTabNotice(): void {
-    useRelayStore.getState().setConnection({
+    useDelimaStore.getState().setConnection({
       state: "reconnecting",
       isSecondaryTab: true,
-      message: "This account is active in another Relay tab. That tab handles sync and alerts; close it, then choose Try again here.",
+      message: "This account is active in another Delima tab. That tab handles sync and alerts; close it, then choose Try again here.",
     });
   }
 
@@ -5165,9 +5165,9 @@ export class RelayController {
     this.notificationService.clearSession();
     await this.tabCoordinator.release();
     this.sessionSyncLeader = true;
-    useRelayStore.getState().signOut();
+    useDelimaStore.getState().signOut();
     if (cleanupFailed) {
-      useRelayStore.getState().setAuthentication({
+      useDelimaStore.getState().setAuthentication({
         state: "error",
         error: "You’re signed out, but this browser could not remove all saved data. Clear this site’s data before using a shared device.",
       });
@@ -5215,7 +5215,7 @@ export class RelayController {
     this.pendingDeviceVerification = undefined;
     await this.tabCoordinator.release();
     this.sessionSyncLeader = true;
-    useRelayStore.getState().setAuthentication({ state: "error", error: message });
+    useDelimaStore.getState().setAuthentication({ state: "error", error: message });
   }
 
   private async teardownGateway(): Promise<void> {
@@ -5384,8 +5384,8 @@ export class RelayController {
   }
 
   private readonly handleOffline = (): void => {
-    if (useRelayStore.getState().view.mode === "app") {
-      useRelayStore.getState().setConnection({
+    if (useDelimaStore.getState().view.mode === "app") {
+      useDelimaStore.getState().setConnection({
         state: "offline",
         message: "Offline — showing saved conversations",
       });
@@ -5393,11 +5393,11 @@ export class RelayController {
   };
 
   private readonly handleOnline = (): void => {
-    if (useRelayStore.getState().view.mode !== "app") return;
+    if (useDelimaStore.getState().view.mode !== "app") return;
     if (this.demoSession) {
       void this.retryConnection();
     } else {
-      useRelayStore.getState().setConnection({
+      useDelimaStore.getState().setConnection({
         state: "reconnecting",
         message: "Connection restored. Catching up…",
       });
@@ -5405,7 +5405,7 @@ export class RelayController {
   };
 
   private readonly handleSystemTheme = (): void => {
-    if (useRelayStore.getState().view.theme === "system") {
+    if (useDelimaStore.getState().view.theme === "system") {
       applyThemePreference("system");
     }
   };

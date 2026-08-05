@@ -14,7 +14,7 @@ User value is the first filter. Reliability and architectural risk can move foun
 
 Priority meanings:
 
-- **P0 — trust and daily-use gaps:** complete before positioning Relay as a dependable general workplace client.
+- **P0 — trust and daily-use gaps:** complete before positioning Delima as a dependable general workplace client.
 - **P1 — adoption and platform depth:** start architecture discovery early; ship after the P0 contracts are stable.
 - **P2 — advanced collaboration:** valuable but large or less frequent than core messaging.
 - **P3 — expression and automation:** useful after core communication is complete.
@@ -27,7 +27,7 @@ Priority meanings:
 | 2 | Implemented baseline | P0 | **Core message relations:** replies, reactions, own-message editing, own-message redaction | H | H | H | H | L | One normalized relation model now handles canonical and optimistic identity. Threads, edit history, power-level moderation, and broader interoperability remain separate work. |
 | 3 | Implemented baseline; qualification remains | P0 | **Secure media:** Matrix-hosted files and allowlisted image previews, including encrypted attachments | H | H | H | H | L | The client has authenticated upload/download, encryption, limits, progress/cancel, and object-URL cleanup; scanning, resume, and broad media-server qualification remain. |
 | 4 | Implemented baseline; provider/server variance remains | P0 | **Workplace onboarding:** `.well-known` discovery, advertised Matrix SSO/CAS, user search, invitations, private room/direct-message creation | H | H | H | H | XL | The standards-oriented baseline is wired without provider-specific assumptions; registration, provider policy, full public-directory/alias workflows, and enterprise qualification remain. |
-| 5 | Implemented browser baseline; deployment gate remains | P0 | **Notification trust:** All/Mentions/Off, quiet hours, per-room overrides, one-tab leadership, service-worker event deep links | H | H | M | H | M | Relay now explains and applies browser-local policy, avoids duplicate tab alerts, and is ready to receive web push. A deployed Matrix push gateway/credentials and a complete Matrix push-rule editor remain unresolved. |
+| 5 | Implemented browser baseline; deployment gate remains | P0 | **Notification trust:** All/Mentions/Off, quiet hours, per-room overrides, one-tab leadership, service-worker event deep links | H | H | M | H | M | Delima now explains and applies browser-local policy, avoids duplicate tab alerts, and is ready to receive web push. A deployed Matrix push gateway/credentials and a complete Matrix push-rule editor remain unresolved. |
 | 6 | Planned | P1 | **Desktop foundation:** desktop packaging, native notifications, background synchronization, deep links, protocol-handler registration, automatic application updates | H | H | H | H | XL | These are one platform program, not independent checkboxes. A Tauri/Electron compatibility and security spike can begin now, but a distributable wrapper should follow proven credential, notification, and lifecycle contracts. |
 | 7 | Implemented baseline; progressive qualification remains | P1 | **Unified search:** people, conversations, messages, files, encrypted history, and exact-event navigation | H | M | H | H | L | A session-scoped plaintext local index serves encrypted content without uploading decrypted text; Matrix directory/plaintext search supplements discovery. Large-account performance, storage limits, and real-server variance remain release work. |
 | 8 | Partial details shell; content planned | P1 | **Conversation context:** participant details, shared-files view, pinned messages | M | M | M | H | M | The current details dialog hosts security, notifications, and invitations. Participant inventory, shared files, and pins can reuse the new onboarding/media/search primitives. |
@@ -42,13 +42,13 @@ Priority meanings:
 
 ### 1. Encrypted trust vertical slice
 
-Relay now has a guided plain-language flow covering live account posture, incoming/outgoing own-device SAS verification, non-destructive recovery setup, recovery-key/passphrase backup unlock, interruption, progress, recoverable failure, and explicit success. The client then decrypts needed historical sessions on demand while browsing instead of blocking on a full-account import. SDK crypto APIs remain behind a Relay service contract. Recovery inputs and generated/raw key bytes do not enter Zustand, URLs, diagnostics, local storage, or Relay's ordinary IndexedDB records.
+Delima now has a guided plain-language flow covering live account posture, incoming/outgoing own-device SAS verification, non-destructive recovery setup, recovery-key/passphrase backup unlock, interruption, progress, recoverable failure, and explicit success. The client then decrypts needed historical sessions on demand while browsing instead of blocking on a full-account import. SDK crypto APIs remain behind a Delima service contract. Recovery inputs and generated/raw key bytes do not enter Zustand, URLs, diagnostics, local storage, or Delima's ordinary IndexedDB records.
 
 Remaining release/qualification gate:
 
 - Tested against existing verified/unverified devices, missing keys, wrong recovery input, interrupted sync, logout, storage denial, and session replacement.
 - The UI distinguishes “keys still arriving,” “verification needed,” “recovery available,” and “history cannot be recovered” without claiming more certainty than the SDK provides.
-- Independent security review covers secret lifetime, SDK storage, screenshots/clipboard/downloads, CSP, and future desktop IPC implications. Relay must not describe the dependency stack as independently audited until that work exists.
+- Independent security review covers secret lifetime, SDK storage, screenshots/clipboard/downloads, CSP, and future desktop IPC implications. Delima must not describe the dependency stack as independently audited until that work exists.
 - A private real-Matrix matrix covers compatible/incompatible SDK methods, homeserver versions, cross-signing states, interactive-auth requirements, and backup variants.
 
 ### 2. Relation-aware message model
@@ -76,7 +76,7 @@ The baseline intentionally avoids provider-specific UI/domain assumptions. Globa
 
 ### 5. Notification rules, then desktop spike
 
-Relay now persists and explains All/Mentions/Off, browser-local recurring quiet hours, and per-room overrides separately from unread/read state. A room Off override is also sent as a Matrix room mute when supported; other modes remain local policy. A Web-Locks leader holds sync/alert authority for a restored account, and the notification service worker carries a click to its exact event. A closed browser still needs a deployment-owned Matrix push gateway and VAPID/web-push credentials; the client deliberately does not pretend that a static site can supply them.
+Delima now persists and explains All/Mentions/Off, browser-local recurring quiet hours, and per-room overrides separately from unread/read state. A room Off override is also sent as a Matrix room mute when supported; other modes remain local policy. A Web-Locks leader holds sync/alert authority for a restored account, and the notification service worker carries a click to its exact event. A closed browser still needs a deployment-owned Matrix push gateway and VAPID/web-push credentials; the client deliberately does not pretend that a static site can supply them.
 
 Next, qualify the leader/follower hand-off and deploy a real Matrix push gateway before adding native notifications. In parallel, use a throwaway desktop spike to compare Electron and Tauri for Matrix crypto/WASM, background sync, storage, notification activation, deep links, updates, memory, signing, and sandboxed IPC.
 
@@ -84,15 +84,15 @@ Do not choose the wrapper from bundle-size marketing alone. Choose it from a mea
 
 ### 6. Deep history and archived rooms
 
-Relay paginates historical events in 100-event pages with room-scoped single-flight requests and bounded decryption concurrency. The timeline automatically loads near its top, can seek to a chosen date or one/three years/the beginning with progress and cancellation, preserves the reader's exact prepend anchor, and bounds ordinary rendering to 320 messages. Homeserver-retained left rooms appear in a separate Archived scope and are deliberately read-only. Remaining qualification includes very large-room performance, homeserver retention variance, gaps/limited visibility, membership edge cases, and real encrypted histories whose keys are partially missing.
+Delima paginates historical events in 100-event pages with room-scoped single-flight requests and bounded decryption concurrency. The timeline automatically loads near its top, can seek to a chosen date or one/three years/the beginning with progress and cancellation, preserves the reader's exact prepend anchor, and bounds ordinary rendering to 320 messages. Homeserver-retained left rooms appear in a separate Archived scope and are deliberately read-only. Remaining qualification includes very large-room performance, homeserver retention variance, gaps/limited visibility, membership edge cases, and real encrypted histories whose keys are partially missing.
 
 ### 7. Search and contextual navigation
 
-Relay now presents one Teams-style search surface with **People**, **Conversations**, **Messages**, and **Files** scopes, type-ahead groups, sender/conversation/date/attachment filters, keyboard query qualifiers, ranked snippets, and exact-event navigation. Joined/archived metadata and known participants are searched locally, while compatible Matrix user and public-room directories extend discovery.
+Delima now presents one Teams-style search surface with **People**, **Conversations**, **Messages**, and **Files** scopes, type-ahead groups, sender/conversation/date/attachment filters, keyboard query qualifiers, ranked snippets, and exact-event navigation. Joined/archived metadata and known participants are searched locally, while compatible Matrix user and public-room directories extend discovery.
 
-Message, file-metadata, and link content is projected into the session-scoped `relay-message-search` IndexedDB database after normalization/decryption. The searchable plaintext is also hydrated into an in-memory token/postings index, allowing type-ahead queries to inspect a bounded candidate set instead of rescanning storage. Live events update incrementally; edits replace the stable event document; redactions and removed rooms delete indexed records. Batched hydration yields to the UI, and per-room checkpoints allow recent-first history backfill to resume without holding entire timelines in application memory.
+Message, file-metadata, and link content is projected into the session-scoped `delima-message-search` IndexedDB database after normalization/decryption. The searchable plaintext is also hydrated into an in-memory token/postings index, allowing type-ahead queries to inspect a bounded candidate set instead of rescanning storage. Live events update incrementally; edits replace the stable event document; redactions and removed rooms delete indexed records. Batched hydration yields to the UI, and per-room checkpoints allow recent-first history backfill to resume without holding entire timelines in application memory.
 
-Encrypted search remains client-only: Relay does not submit decrypted encrypted-room text to Synapse. Homeserver event search is an optional supplement only for content that is already plaintext to that server. Coverage is therefore progressive and specific to one account session/browser profile/origin/device; retained history, room visibility, available encryption keys, IndexedDB quotas, and server rate limits bound completeness. File search covers names, captions/message text, MIME metadata, and links, not binary file contents.
+Encrypted search remains client-only: Delima does not submit decrypted encrypted-room text to Synapse. Homeserver event search is an optional supplement only for content that is already plaintext to that server. Coverage is therefore progressive and specific to one account session/browser profile/origin/device; retained history, room visibility, available encryption keys, IndexedDB quotas, and server rate limits bound completeness. File search covers names, captions/message text, MIME metadata, and links, not binary file contents.
 
 Remaining release/qualification gate:
 

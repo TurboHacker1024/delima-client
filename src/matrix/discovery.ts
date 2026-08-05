@@ -62,19 +62,19 @@ async function fetchWellKnown(
     );
     if (response.status === 404) return {};
     if (!response.ok) {
-      return { warning: "Server discovery was unavailable. Relay used the account domain directly." };
+      return { warning: "Server discovery was unavailable. Delima used the account domain directly." };
     }
     const text = await response.text();
     if (text.length > 128_000) {
-      return { warning: "Server discovery returned an invalid response. Relay used the account domain directly." };
+      return { warning: "Server discovery returned an invalid response. Delima used the account domain directly." };
     }
     const parsed = JSON.parse(text) as unknown;
     if (!parsed || typeof parsed !== "object") {
-      return { warning: "Server discovery returned an invalid response. Relay used the account domain directly." };
+      return { warning: "Server discovery returned an invalid response. Delima used the account domain directly." };
     }
     return { config: parsed as WellKnownResponse };
   } catch {
-    return { warning: "Server discovery could not be completed. Relay used the account domain directly." };
+    return { warning: "Server discovery could not be completed. Delima used the account domain directly." };
   } finally {
     clearTimeout(timer);
   }
@@ -125,7 +125,7 @@ export async function discoverMatrixLogin(
         serverUrl = requireServerUrl(discoveredUrl);
         source = "well-known";
       } catch {
-        warning = "Server discovery returned an unsafe address. Relay used the account domain directly.";
+        warning = "Server discovery returned an unsafe address. Delima used the account domain directly.";
       }
     }
     identityServerUrl = safeIdentityServer(

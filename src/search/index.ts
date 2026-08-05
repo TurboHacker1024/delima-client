@@ -6,7 +6,7 @@ export {
 } from "./database";
 export {
   openMessageSearchIndex,
-  RelayMessageSearchIndex,
+  DelimaMessageSearchIndex,
   SearchIndexClosedError,
   SearchIndexValidationError,
 } from "./message-search-index";

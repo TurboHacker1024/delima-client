@@ -100,7 +100,7 @@ describe("MatrixSdkGateway Stage 2 integration", () => {
     expect(anonymous.loginRequest).toHaveBeenCalledWith({
       type: "m.login.token",
       token: "one-time-token",
-      initial_device_display_name: "Relay Web",
+      initial_device_display_name: "Delima Web",
     });
     expect(anonymous.stopClient).toHaveBeenCalledTimes(1);
     expect(create.mock.calls).toEqual([

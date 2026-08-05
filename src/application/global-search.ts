@@ -262,16 +262,16 @@ export function mergeUniqueSearchResults(
 export function encodeGlobalSearchCursor(
   cursor: GlobalSearchCursor,
 ): string {
-  return `relay-search-v1:${encodeURIComponent(JSON.stringify(cursor))}`;
+  return `delima-search-v1:${encodeURIComponent(JSON.stringify(cursor))}`;
 }
 
 export function decodeGlobalSearchCursor(
   value: string | undefined,
 ): GlobalSearchCursor {
-  if (!value?.startsWith("relay-search-v1:")) return {};
+  if (!value?.startsWith("delima-search-v1:")) return {};
   try {
     const parsed = JSON.parse(
-      decodeURIComponent(value.slice("relay-search-v1:".length)),
+      decodeURIComponent(value.slice("delima-search-v1:".length)),
     ) as Record<string, unknown>;
     return {
       ...(typeof parsed.localOffset === "number" &&

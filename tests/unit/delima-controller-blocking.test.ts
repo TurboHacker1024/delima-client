@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RelayController } from "@/src/application/relay-controller";
-import { useRelayStore } from "@/src/application/relay-store";
+import { DelimaController } from "@/src/application/delima-controller";
+import { useDelimaStore } from "@/src/application/delima-store";
 import type {
   AppSession,
   Conversation,
   TimelineMessage,
 } from "@/src/domain/models";
-import type { RelayStorage } from "@/src/storage";
+import type { DelimaStorage } from "@/src/storage";
 
 const BLOCKED_USER_ID = "@blocked:example.test";
 
@@ -21,7 +21,7 @@ const session: AppSession = {
 };
 
 interface ControllerInternals {
-  storage: RelayStorage | null;
+  storage: DelimaStorage | null;
   session: AppSession | null;
   conversations: Conversation[];
   timelines: Map<string, TimelineMessage[]>;
@@ -64,9 +64,9 @@ function deferred<T>(): {
   return { promise, resolve };
 }
 
-describe("RelayController blocked-user cache coordination", () => {
+describe("DelimaController blocked-user cache coordination", () => {
   beforeEach(() => {
-    useRelayStore.getState().signOut("system");
+    useDelimaStore.getState().signOut("system");
   });
 
   it("does not let a deferred stale cache overwrite a cross-tab final unblock", async () => {
@@ -86,8 +86,8 @@ describe("RelayController blocked-user cache coordination", () => {
       scrubBlockedUsers,
       putConversations: vi.fn(async () => undefined),
       close: vi.fn(),
-    } as unknown as RelayStorage;
-    const controller = new RelayController();
+    } as unknown as DelimaStorage;
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     internal.storage = storage;
     internal.session = session;

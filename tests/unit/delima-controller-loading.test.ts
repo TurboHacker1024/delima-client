@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RelayController } from "@/src/application/relay-controller";
-import { useRelayStore } from "@/src/application/relay-store";
+import { DelimaController } from "@/src/application/delima-controller";
+import { useDelimaStore } from "@/src/application/delima-store";
 import type {
   ConnectionState,
   Conversation,
@@ -12,7 +12,7 @@ import type {
   MatrixSession,
   TimelinePage,
 } from "@/src/services/matrix-service";
-import type { RelayStorage } from "@/src/storage";
+import type { DelimaStorage } from "@/src/storage";
 
 const ROOM_A = "!alpha:example.test";
 const ROOM_B = "!bravo:example.test";
@@ -30,7 +30,7 @@ const session: MatrixSession = {
 
 interface ControllerInternals {
   gateway: MatrixGateway | null;
-  storage: RelayStorage | null;
+  storage: DelimaStorage | null;
   session: MatrixSession | null;
   conversations: Conversation[];
   timelines: Map<string, TimelineMessage[]>;
@@ -141,9 +141,9 @@ function startController(
   gateway: MatrixGateway,
   conversations: readonly Conversation[],
   activeConversationId = conversations[0]?.id,
-  storage: RelayStorage | null = null,
-): { controller: RelayController; internal: ControllerInternals } {
-  const controller = new RelayController();
+  storage: DelimaStorage | null = null,
+): { controller: DelimaController; internal: ControllerInternals } {
+  const controller = new DelimaController();
   const internal = controller as unknown as ControllerInternals;
   internal.gateway = gateway;
   internal.storage = storage;
@@ -164,9 +164,9 @@ function deferred<T>(): {
   return { promise, resolve };
 }
 
-describe("RelayController prepared-room loading", () => {
+describe("DelimaController prepared-room loading", () => {
   beforeEach(() => {
-    useRelayStore.getState().signOut("system");
+    useDelimaStore.getState().signOut("system");
   });
 
   it("hydrates summaries after authoritative sync and members for active/opened rooms with a bounded threshold", async () => {
@@ -311,7 +311,7 @@ describe("RelayController prepared-room loading", () => {
     await vi.waitFor(() => expect(mocks.paginate).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => {
       expect(
-        useRelayStore.getState().conversationDetails[ROOM_A]?.historyState,
+        useDelimaStore.getState().conversationDetails[ROOM_A]?.historyState,
       ).toBe("complete");
     });
   });
@@ -350,7 +350,7 @@ describe("RelayController prepared-room loading", () => {
     firstPage.resolve({ roomId: ROOM_A, messages: [], hasMore: true });
 
     await vi.waitFor(() => {
-      const view = useRelayStore.getState().view;
+      const view = useDelimaStore.getState().view;
       expect(view.mode === "app" ? view.activeConversationId : undefined).toBe(
         ROOM_B,
       );
@@ -375,7 +375,7 @@ describe("RelayController prepared-room loading", () => {
       setMetadata: vi.fn(async () => undefined),
       putTimeline,
       deleteTimeline,
-    } as unknown as RelayStorage;
+    } as unknown as DelimaStorage;
     const secureRoom = conversation(ROOM_A, "Secure Alpha", {
       isEncrypted: true,
       encryptionState: "encrypted",
@@ -398,7 +398,7 @@ describe("RelayController prepared-room loading", () => {
   });
 
   it("does not let a deferred timeline read cross an account boundary", async () => {
-    const oldCache = deferred<Awaited<ReturnType<RelayStorage["getTimeline"]>>>();
+    const oldCache = deferred<Awaited<ReturnType<DelimaStorage["getTimeline"]>>>();
     const newSession: MatrixSession = {
       ...session,
       id: "next-loading-session",
@@ -424,7 +424,7 @@ describe("RelayController prepared-room loading", () => {
       putTimeline: vi.fn(async () => undefined),
       deleteTimeline: vi.fn(async () => undefined),
       putConversations: vi.fn(async () => undefined),
-    } as unknown as RelayStorage;
+    } as unknown as DelimaStorage;
     const mocks = gatewayMocks({ getTimeline: () => [] });
     const room = conversation(ROOM_A, "Alpha");
     const { controller, internal } = startController(
@@ -469,7 +469,7 @@ describe("RelayController prepared-room loading", () => {
   });
 
   it("ignores a deferred timeline read after logout", async () => {
-    const cached = deferred<Awaited<ReturnType<RelayStorage["getTimeline"]>>>();
+    const cached = deferred<Awaited<ReturnType<DelimaStorage["getTimeline"]>>>();
     const getTimeline = vi.fn(() => cached.promise);
     const storage = {
       getTimeline,
@@ -478,7 +478,7 @@ describe("RelayController prepared-room loading", () => {
       deleteTimeline: vi.fn(async () => undefined),
       putConversations: vi.fn(async () => undefined),
       clearSession: vi.fn(async () => undefined),
-    } as unknown as RelayStorage;
+    } as unknown as DelimaStorage;
     const mocks = gatewayMocks({ getTimeline: () => [] });
     const { controller, internal } = startController(
       mocks.gateway,
@@ -503,6 +503,6 @@ describe("RelayController prepared-room loading", () => {
     await Promise.resolve();
 
     expect(internal.timelines.has(ROOM_A)).toBe(false);
-    expect(useRelayStore.getState().view.mode).toBe("auth");
+    expect(useDelimaStore.getState().view.mode).toBe("auth");
   });
 });

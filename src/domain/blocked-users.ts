@@ -3,7 +3,7 @@ import type { Conversation, TimelineMessage } from "./models";
 const MATRIX_USER_ID = /^@[^\s:]+:[^\s]+$/u;
 
 /**
- * Matrix calls this feature "ignoring". Relay presents it as blocking and
+ * Matrix calls this feature "ignoring". Delima presents it as blocking and
  * keeps the normalized IDs in a set so every hot-path privacy check is O(1).
  */
 export function normalizeBlockedUserIds(
@@ -49,7 +49,7 @@ function filteredReaction(
 /**
  * Defense-in-depth filtering for cache/application boundaries. Matrix adapter
  * projections already omit blocked senders; this also scrubs older persisted
- * rows created before Relay understood m.ignored_user_list.
+ * rows created before Delima understood m.ignored_user_list.
  */
 export function filterBlockedTimeline(
   messages: readonly TimelineMessage[],

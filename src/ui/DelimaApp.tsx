@@ -38,21 +38,21 @@ import { TopBar } from "./TopBar";
 import type {
   ConnectionViewModel,
   ConversationViewModel,
-  RelayActions,
-  RelayAppProps,
-  RelaySection,
-  RelaySignedInViewModel,
+  DelimaActions,
+  DelimaAppProps,
+  DelimaSection,
+  DelimaSignedInViewModel,
 } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 const MIN_PANE_WIDTH = 248;
 const MAX_PANE_WIDTH = 440;
 const DEFAULT_PANE_WIDTH = 328;
 
-export function RelayApp({ view, actions, brandName = "Relay" }: RelayAppProps) {
+export function DelimaApp({ view, actions, brandName = "Delima" }: DelimaAppProps) {
   return (
-    <RelayErrorBoundary>
-      <div className={styles.relayRoot} data-theme={view.theme}>
+    <DelimaErrorBoundary>
+      <div className={styles.delimaRoot} data-theme={view.theme}>
         {view.mode === "auth" ? (
           <LoginView
             brandName={brandName}
@@ -65,7 +65,7 @@ export function RelayApp({ view, actions, brandName = "Relay" }: RelayAppProps) 
           <SignedInShell brandName={brandName} view={view} actions={actions} />
         )}
       </div>
-    </RelayErrorBoundary>
+    </DelimaErrorBoundary>
   );
 }
 
@@ -75,8 +75,8 @@ function SignedInShell({
   actions,
 }: {
   brandName: string;
-  view: RelaySignedInViewModel;
-  actions: RelayActions;
+  view: DelimaSignedInViewModel;
+  actions: DelimaActions;
 }) {
   const [mobilePane, setMobilePane] = useState<"list" | "conversation">(
     view.activeConversation ? "conversation" : "list",
@@ -121,7 +121,7 @@ function SignedInShell({
     actions.onOpenConversation(conversationId, messageId);
   }, [actions, view.section]);
 
-  const navigate = useCallback((section: RelaySection) => {
+  const navigate = useCallback((section: DelimaSection) => {
     if (section === "chat") setMobilePane("list");
     actions.onNavigate(section);
   }, [actions]);
@@ -293,7 +293,7 @@ function ConversationView({
 }: {
   conversation: ConversationViewModel;
   connection: ConnectionViewModel;
-  actions: RelayActions;
+  actions: DelimaActions;
   timelinePositionStore: Map<string, TimelineScrollSnapshot>;
   onBack(): void;
   onOpenDetails(): void;
@@ -393,7 +393,7 @@ function ConversationView({
       ) : conversation.isBlockedDirect ? (
         <div className={`${styles.archivedComposer} ${styles.blockedComposer}`} role="note"><UserX aria-hidden="true" /><span><strong>You blocked this person</strong><small>Sending and message actions are unavailable. Manage blocked people in Settings.</small></span></div>
       ) : conversation.isBlockVerificationPending ? (
-        <div className={`${styles.archivedComposer} ${styles.blockedComposer}`} role="note"><ShieldAlert aria-hidden="true" /><span><strong>Checking blocked people</strong><small>Sending is paused until Relay verifies who is in this conversation.</small></span></div>
+        <div className={`${styles.archivedComposer} ${styles.blockedComposer}`} role="note"><ShieldAlert aria-hidden="true" /><span><strong>Checking blocked people</strong><small>Sending is paused until Delima verifies who is in this conversation.</small></span></div>
       ) : (
         <Composer
           key={conversation.id}
@@ -423,7 +423,7 @@ function BlockedConversationNotice({
     return (
       <div className={styles.privacyNotice} role="status">
         <ShieldAlert aria-hidden="true" />
-        <span><strong>{conversation.isBlockVerificationPending ? "Checking this person against your blocked list." : "This room’s full member list is still loading."}</strong><small>{conversation.isBlockVerificationPending ? "Sending stays paused until Relay verifies the participant." : "Relay keeps typing and read receipts private because it cannot yet verify whether a blocked person is here. A blocked room member could still see messages you send."}</small></span>
+        <span><strong>{conversation.isBlockVerificationPending ? "Checking this person against your blocked list." : "This room’s full member list is still loading."}</strong><small>{conversation.isBlockVerificationPending ? "Sending stays paused until Delima verifies the participant." : "Delima keeps typing and read receipts private because it cannot yet verify whether a blocked person is here. A blocked room member could still see messages you send."}</small></span>
       </div>
     );
   }
@@ -431,7 +431,7 @@ function BlockedConversationNotice({
     return (
       <div className={`${styles.privacyNotice} ${styles.privacyNoticeBlocked}`} role="status">
         <UserX aria-hidden="true" />
-        <span><strong>You blocked this person.</strong><small>Their messages and activity are hidden in Relay.</small></span>
+        <span><strong>You blocked this person.</strong><small>Their messages and activity are hidden in Delima.</small></span>
       </div>
     );
   }
@@ -461,7 +461,7 @@ function ConnectionNotice({ connection, onRetry }: { connection: ConnectionViewM
 }
 
 function connectionTitle(connection: ConnectionViewModel): string {
-  if (connection.isSecondaryTab) return "Another Relay tab is active";
+  if (connection.isSecondaryTab) return "Another Delima tab is active";
   if (connection.state === "offline") return "You’re offline";
   if (connection.state === "reconnecting") return "Reconnecting";
   if (connection.state === "session-expired") return "Your session has expired";
@@ -486,14 +486,14 @@ function clampPaneWidth(width: number): number {
   return Math.min(MAX_PANE_WIDTH, Math.max(MIN_PANE_WIDTH, Math.round(width)));
 }
 
-interface RelayErrorBoundaryState {
+interface DelimaErrorBoundaryState {
   failed: boolean;
 }
 
-export class RelayErrorBoundary extends Component<{ children: ReactNode }, RelayErrorBoundaryState> {
-  state: RelayErrorBoundaryState = { failed: false };
+export class DelimaErrorBoundary extends Component<{ children: ReactNode }, DelimaErrorBoundaryState> {
+  state: DelimaErrorBoundaryState = { failed: false };
 
-  static getDerivedStateFromError(): RelayErrorBoundaryState {
+  static getDerivedStateFromError(): DelimaErrorBoundaryState {
     return { failed: true };
   }
 
@@ -508,9 +508,9 @@ export class RelayErrorBoundary extends Component<{ children: ReactNode }, Relay
     return (
       <main className={styles.fatalError} role="alert">
         <AlertTriangle aria-hidden="true" />
-        <h1>Relay needs to restart this view</h1>
+        <h1>Delima needs to restart this view</h1>
         <p>Your saved conversations and drafts have not been removed.</p>
-        <button type="button" onClick={() => window.location.reload()}>Reload Relay</button>
+        <button type="button" onClick={() => window.location.reload()}>Reload Delima</button>
       </main>
     );
   }

@@ -35,11 +35,11 @@ select,
 }
 
 ::selection {
-  color: var(--relay-selection-text, #152419);
-  background: var(--relay-selection, #b8dfc1);
+  color: var(--delima-selection-text, #152419);
+  background: var(--delima-selection, #b8dfc1);
 }
 
-.relay-fatal-error {
+.delima-fatal-error {
   display: grid;
   min-height: 100dvh;
   padding: 2rem;
@@ -48,7 +48,7 @@ select,
   place-items: center;
 }
 
-.relay-fatal-error > div {
+.delima-fatal-error > div {
   width: min(100%, 32rem);
   padding: 2rem;
   border: 1px solid #31454b;
@@ -57,17 +57,17 @@ select,
   box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 25%);
 }
 
-.relay-fatal-error h1 {
+.delima-fatal-error h1 {
   margin: 0.35rem 0 0.75rem;
   font-size: clamp(1.6rem, 5vw, 2.25rem);
   line-height: 1.1;
 }
 
-.relay-fatal-error p {
+.delima-fatal-error p {
   color: #b8c7c2;
 }
 
-.relay-fatal-error__eyebrow {
+.delima-fatal-error__eyebrow {
   margin: 0;
   color: #a8e6cf !important;
   font-size: 0.75rem;
@@ -76,7 +76,7 @@ select,
   text-transform: uppercase;
 }
 
-.relay-fatal-error button {
+.delima-fatal-error button {
   margin-top: 0.75rem;
   padding: 0.7rem 1rem;
   border: 0;

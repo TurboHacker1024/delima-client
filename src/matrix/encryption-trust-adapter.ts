@@ -181,7 +181,7 @@ function hasAnyLocalCrossSigningKey(status: CrossSigningStatus): boolean {
 /**
  * Setup is safe only when there is no identity, or when the complete existing
  * identity is already cached locally. Anything partial could make the SDK
- * generate replacement keys, so Relay leaves it untouched.
+ * generate replacement keys, so Delima leaves it untouched.
  */
 function isSafeSetupIdentity(status: CrossSigningStatus): boolean {
   if (status.privateKeysInSecretStorage) return false;

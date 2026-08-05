@@ -287,7 +287,7 @@ const ISSUE_MESSAGES: Readonly<Record<EncryptionTrustIssueCode, string>> = {
   "verification-cancelled": "Device verification was cancelled.",
   "verification-timeout": "Device verification timed out. Start it again.",
   "recovery-not-configured": "Secure recovery has not been set up for this account.",
-  "recovery-already-configured": "Secure recovery already exists. Unlock it instead; Relay did not replace it.",
+  "recovery-already-configured": "Secure recovery already exists. Unlock it instead; Delima did not replace it.",
   "backup-untrusted": "The server key backup could not be trusted.",
   interrupted: "The encryption operation was interrupted.",
   unknown: "The encryption operation could not be completed. Try again.",

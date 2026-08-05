@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RelayController } from "@/src/application/relay-controller";
-import { useRelayStore } from "@/src/application/relay-store";
+import { DelimaController } from "@/src/application/delima-controller";
+import { useDelimaStore } from "@/src/application/delima-store";
 import type { Conversation, TimelineMessage } from "@/src/domain/models";
 import type {
   MatrixGatewayEvent,
   MatrixSession,
 } from "@/src/services/matrix-service";
-import type { RelayStorage } from "@/src/storage";
+import type { DelimaStorage } from "@/src/storage";
 
 const session: MatrixSession = {
   id: "ordering-session",
@@ -20,7 +20,7 @@ const session: MatrixSession = {
 
 interface ControllerInternals {
   session: MatrixSession | null;
-  storage: RelayStorage | null;
+  storage: DelimaStorage | null;
   conversations: Conversation[];
   startDomainWorkspace(
     activeSession: MatrixSession,
@@ -66,8 +66,8 @@ function conversation(
 
 function startController(
   conversations: readonly Conversation[],
-): { controller: RelayController; internal: ControllerInternals } {
-  const controller = new RelayController();
+): { controller: DelimaController; internal: ControllerInternals } {
+  const controller = new DelimaController();
   const internal = controller as unknown as ControllerInternals;
   internal.session = session;
   internal.conversations = [...conversations];
@@ -76,15 +76,15 @@ function startController(
 }
 
 function storedOrder(): string[] {
-  const view = useRelayStore.getState().view;
+  const view = useDelimaStore.getState().view;
   return view.mode === "app"
     ? view.conversations.map(({ id }) => id)
     : [];
 }
 
-describe("RelayController conversation ordering", () => {
+describe("DelimaController conversation ordering", () => {
   beforeEach(() => {
-    useRelayStore.getState().signOut("system");
+    useDelimaStore.getState().signOut("system");
   });
 
   afterEach(() => {
@@ -161,7 +161,7 @@ describe("RelayController conversation ordering", () => {
       conversation("!alpha", "Alpha", 500),
       conversation("!bravo", "Bravo", 400),
     ]);
-    const untouchedDetail = useRelayStore.getState().conversationDetails["!alpha"];
+    const untouchedDetail = useDelimaStore.getState().conversationDetails["!alpha"];
 
     internal.handleGatewayEvent({
       type: "conversation",
@@ -175,7 +175,7 @@ describe("RelayController conversation ordering", () => {
       "!alpha",
     ]);
     expect(storedOrder()).toEqual(["!bravo", "!alpha"]);
-    expect(useRelayStore.getState().conversationDetails["!alpha"]).toBe(
+    expect(useDelimaStore.getState().conversationDetails["!alpha"]).toBe(
       untouchedDetail,
     );
   });
@@ -237,7 +237,7 @@ describe("RelayController conversation ordering", () => {
         void conversations;
       },
     );
-    internal.storage = { putConversations } as unknown as RelayStorage;
+    internal.storage = { putConversations } as unknown as DelimaStorage;
 
     rooms.forEach((room, index) => {
       internal.handleGatewayEvent({
@@ -278,7 +278,7 @@ describe("RelayController conversation ordering", () => {
     internal.storage = {
       putConversations,
       clearSession,
-    } as unknown as RelayStorage;
+    } as unknown as DelimaStorage;
     internal.handleGatewayEvent({
       type: "conversation",
       conversation: conversation("!room", "Room", 2),

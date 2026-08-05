@@ -412,7 +412,7 @@ function directUserIdFromAccountData(
 /**
  * Matrix stores a direct-message photo on the other member's profile, not on
  * the room itself. Room.getAvatarUrl therefore correctly returns nothing for
- * many DMs; Relay deliberately supplies the participant photo in that case.
+ * many DMs; Delima deliberately supplies the participant photo in that case.
  * Group conversations stay neutral unless their room has an explicit avatar.
  */
 function directRoomAvatar(
@@ -529,7 +529,7 @@ function latestVisibleEventIsRead(
   if (!latestEventId) return false;
 
   const latestEvent = events.find((event) => event.getId() === latestEventId);
-  // A receipt for a thread only proves that thread was read. Relay does not
+  // A receipt for a thread only proves that thread was read. Delima does not
   // currently expose per-thread counts, so never use it to repair the main
   // room's notification count.
   if (latestEvent?.threadRootId && latestEvent.isThreadRoot !== true) {
@@ -681,7 +681,7 @@ function privacyUnreadCounts(
       read = read || room.hasUserReadEvent?.(currentUserId, eventId) === true;
     } catch {
       // Unknown ordering is treated as read so blocked server counters cannot
-      // manufacture an unread badge Relay cannot attribute safely.
+      // manufacture an unread badge Delima cannot attribute safely.
     }
     if (read) continue;
     let highlighted = false;

@@ -11,7 +11,7 @@ const openIndexes: MessageSearchIndex[] = [];
 const databaseNames = new Set<string>();
 
 function uniqueDatabaseName(): string {
-  const name = `relay-search-test-${crypto.randomUUID()}`;
+  const name = `delima-search-test-${crypto.randomUUID()}`;
   databaseNames.add(name);
   return name;
 }
@@ -49,8 +49,8 @@ function document(
   return {
     id: "event-1",
     eventId: "$event-1",
-    roomId: "!room-a:relay.test",
-    senderId: "@adam:relay.test",
+    roomId: "!room-a:delima.test",
+    senderId: "@adam:delima.test",
     senderName: "Adam",
     roomName: "Product Planning",
     body: "Quarterly planning notes",
@@ -71,7 +71,7 @@ afterEach(async () => {
   databaseNames.clear();
 });
 
-describe("RelayMessageSearchIndex", () => {
+describe("DelimaMessageSearchIndex", () => {
   it("ranks exact content highly and supports fast prefix matching", async () => {
     const index = await openMemoryIndex();
     await index.upsertDocuments([
@@ -118,9 +118,9 @@ describe("RelayMessageSearchIndex", () => {
       }),
       document({
         id: "file",
-        roomId: "!room-b:relay.test",
+        roomId: "!room-b:delima.test",
         roomName: "Engineering",
-        senderId: "@jordan:relay.test",
+        senderId: "@jordan:delima.test",
         senderName: "Jordan",
         body: "launch design",
         timestamp: 200,
@@ -130,22 +130,22 @@ describe("RelayMessageSearchIndex", () => {
       }),
       document({
         id: "link",
-        roomId: "!room-b:relay.test",
+        roomId: "!room-b:delima.test",
         roomName: "Engineering",
-        senderId: "@jordan:relay.test",
+        senderId: "@jordan:delima.test",
         senderName: "Jordan",
         body: "launch dashboard",
         timestamp: 300,
         kind: "link",
-        url: "https://relay.test/launch",
+        url: "https://delima.test/launch",
       }),
     ]);
 
     expect(
       index.search({
         text: "launch",
-        roomId: "!room-b:relay.test",
-        senderId: "@jordan:relay.test",
+        roomId: "!room-b:delima.test",
+        senderId: "@jordan:delima.test",
         since: 150,
         until: 250,
         kind: "file",
@@ -156,7 +156,7 @@ describe("RelayMessageSearchIndex", () => {
     expect(
       index.search({
         text: "launch",
-        roomId: ["!room-a:relay.test", "!room-b:relay.test"],
+        roomId: ["!room-a:delima.test", "!room-b:delima.test"],
         kind: ["file", "link"],
         hasAttachment: false,
       }).hits.map(({ document: hit }) => hit.id),
@@ -165,7 +165,7 @@ describe("RelayMessageSearchIndex", () => {
     expect(
       index.search({
         text: "launch",
-        excludedSenderIds: "@jordan:relay.test",
+        excludedSenderIds: "@jordan:delima.test",
       }).hits.map(({ document: hit }) => hit.id),
     ).toEqual(["message"]);
   });
@@ -181,13 +181,13 @@ describe("RelayMessageSearchIndex", () => {
       }),
       document({
         id: "mxid-match",
-        senderId: "@maya:relay.test",
+        senderId: "@maya:delima.test",
         senderName: "Former contractor",
         body: "Historical launch follow-up",
       }),
       document({
         id: "other",
-        senderId: "@other:relay.test",
+        senderId: "@other:delima.test",
         senderName: "Other Person",
         body: "Historical launch notes",
       }),
@@ -206,7 +206,7 @@ describe("RelayMessageSearchIndex", () => {
     expect(
       index.search({
         text: "historical",
-        sender: "@maya:relay.test",
+        sender: "@maya:delima.test",
       }).hits.map(({ document: hit }) => hit.id),
     ).toEqual(["mxid-match"]);
     expect(
@@ -315,7 +315,7 @@ describe("RelayMessageSearchIndex", () => {
       document({ id: "persisted", body: "durable encrypted history" }),
     ]);
     await first.setRoomCheckpoint({
-      roomId: "!room-a:relay.test",
+      roomId: "!room-a:delima.test",
       nextBatchToken: "pagination-token",
       oldestIndexedTimestamp: 1_600_000_000_000,
       scannedEventCount: 18,
@@ -333,7 +333,7 @@ describe("RelayMessageSearchIndex", () => {
       body: "durable encrypted history",
     });
     expect(
-      await second.getRoomCheckpoint("!room-a:relay.test"),
+      await second.getRoomCheckpoint("!room-a:delima.test"),
     ).toMatchObject({
       nextBatchToken: "pagination-token",
       newestEventId: "$event-1",
@@ -361,7 +361,7 @@ describe("RelayMessageSearchIndex", () => {
       document({
         id: "legacy-without-event",
         eventId: undefined,
-        roomId: "!legacy:relay.test",
+        roomId: "!legacy:delima.test",
         roomName: "Legacy room",
         timestamp: 200,
       }),
@@ -375,26 +375,26 @@ describe("RelayMessageSearchIndex", () => {
     ]);
 
     expect(
-      await first.getRoomCheckpoint("!room-a:relay.test"),
+      await first.getRoomCheckpoint("!room-a:delima.test"),
     ).toMatchObject({
       newestIndexedTimestamp: 300,
       newestEventId: "$newest",
     });
     expect(
-      (await first.getRoomCheckpoint("!legacy:relay.test"))?.newestEventId,
+      (await first.getRoomCheckpoint("!legacy:delima.test"))?.newestEventId,
     ).toBeUndefined();
     first.close();
 
     const second = await openPersistentIndex("session-a", databaseName);
     await second.ready();
     expect(
-      await second.getRoomCheckpoint("!room-a:relay.test"),
+      await second.getRoomCheckpoint("!room-a:delima.test"),
     ).toMatchObject({
       newestIndexedTimestamp: 300,
       newestEventId: "$newest",
     });
     expect(
-      (await second.getRoomCheckpoint("!legacy:relay.test"))?.newestEventId,
+      (await second.getRoomCheckpoint("!legacy:delima.test"))?.newestEventId,
     ).toBeUndefined();
   });
 
@@ -425,13 +425,13 @@ describe("RelayMessageSearchIndex", () => {
       document({ id: "a-2", body: "another message", timestamp: 200 }),
       document({
         id: "b-1",
-        roomId: "!room-b:relay.test",
+        roomId: "!room-b:delima.test",
         roomName: "Another room",
         body: "unrelated room content",
       }),
     ]);
     await index.setRoomCheckpoint({
-      roomId: "!room-a:relay.test",
+      roomId: "!room-a:delima.test",
       nextBatchToken: null,
       oldestIndexedTimestamp: 100,
       complete: true,
@@ -445,19 +445,19 @@ describe("RelayMessageSearchIndex", () => {
       completedRoomCount: 1,
     });
     expect(
-      coverage.rooms.find(({ roomId }) => roomId === "!room-a:relay.test"),
+      coverage.rooms.find(({ roomId }) => roomId === "!room-a:delima.test"),
     ).toMatchObject({
       indexedDocumentCount: 2,
       complete: true,
     });
 
-    const removed = await index.removeRoom("!room-a:relay.test");
+    const removed = await index.removeRoom("!room-a:delima.test");
     expect(removed).toMatchObject({
       removed: 2,
       indexedDocumentCount: 1,
     });
     expect(index.search("planning").totalHits).toBe(0);
-    expect(await index.getRoomCheckpoint("!room-a:relay.test")).toBeUndefined();
+    expect(await index.getRoomCheckpoint("!room-a:delima.test")).toBeUndefined();
   });
 
   it("removes one or many senders without affecting another session", async () => {
@@ -466,29 +466,29 @@ describe("RelayMessageSearchIndex", () => {
     const accountB = await openPersistentIndex("account-b", databaseName);
     await Promise.all([accountA.ready(), accountB.ready()]);
     await accountA.upsertDocuments([
-      document({ id: "blocked-a", senderId: "@blocked-a:relay.test" }),
-      document({ id: "blocked-b", senderId: "@blocked-b:relay.test" }),
-      document({ id: "allowed", senderId: "@allowed:relay.test" }),
+      document({ id: "blocked-a", senderId: "@blocked-a:delima.test" }),
+      document({ id: "blocked-b", senderId: "@blocked-b:delima.test" }),
+      document({ id: "allowed", senderId: "@allowed:delima.test" }),
     ]);
     await accountB.upsertDocuments([
       document({
         id: "blocked-a",
-        senderId: "@blocked-a:relay.test",
+        senderId: "@blocked-a:delima.test",
         body: "other account remains",
       }),
     ]);
 
-    expect(await accountA.removeSender("@blocked-a:relay.test")).toMatchObject({
+    expect(await accountA.removeSender("@blocked-a:delima.test")).toMatchObject({
       removed: 1,
       indexedDocumentCount: 2,
     });
     expect(
       await accountA.removeSenders([
-        "@blocked-b:relay.test",
-        "@blocked-b:relay.test",
+        "@blocked-b:delima.test",
+        "@blocked-b:delima.test",
       ]),
     ).toMatchObject({ removed: 1, indexedDocumentCount: 1 });
-    expect(accountA.search({ excludedSenderIds: "@allowed:relay.test" })).toMatchObject({
+    expect(accountA.search({ excludedSenderIds: "@allowed:delima.test" })).toMatchObject({
       hits: [],
       totalHits: 0,
     });
@@ -501,7 +501,7 @@ describe("RelayMessageSearchIndex", () => {
       "allowed",
     ]);
     expect(
-      (await reopened.getRoomCheckpoint("!room-a:relay.test"))
+      (await reopened.getRoomCheckpoint("!room-a:delima.test"))
         ?.indexedDocumentCount,
     ).toBe(1);
   });
@@ -673,13 +673,13 @@ async function createVersionOneSearchDatabase(name: string): Promise<void> {
         ...document({
           id: "legacy-event",
           body: "legacy blocked plaintext",
-          senderId: "@blocked:relay.test",
+          senderId: "@blocked:delima.test",
         }),
         sessionId: "legacy-session",
         normalizedBody: "legacy blocked plaintext",
         normalizedAttachmentName: "",
         normalizedUrl: "",
-        normalizedSenderId: "blocked relay test",
+        normalizedSenderId: "blocked delima test",
         normalizedSenderDisplayName: "adam",
         normalizedSenderName: "adam",
         normalizedRoomName: "product planning",
@@ -688,7 +688,7 @@ async function createVersionOneSearchDatabase(name: string): Promise<void> {
       });
       checkpoints.put({
         sessionId: "legacy-session",
-        roomId: "!room-a:relay.test",
+        roomId: "!room-a:delima.test",
         indexedDocumentCount: 1,
         scannedEventCount: 1,
         decryptionFailureCount: 0,

@@ -80,7 +80,7 @@ export interface Conversation {
   readonly membership: ConversationMembership;
   readonly isEncrypted: boolean;
   /**
-   * Persistence certainty, kept separate from the UI boolean. Plaintext Relay
+   * Persistence certainty, kept separate from the UI boolean. Plaintext Delima
    * caches are allowed only when both room state and crypto explicitly agree
    * on `unencrypted`; missing values from older records are fail-closed.
    */

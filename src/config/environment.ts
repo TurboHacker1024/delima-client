@@ -1,4 +1,4 @@
-export interface RelayEnvironment {
+export interface DelimaEnvironment {
   defaultServerAddress?: string;
   demoModeEnabled: boolean;
 }
@@ -17,11 +17,11 @@ function optionalHttpsOrigin(value: string | undefined): string | undefined {
   }
 }
 
-export const relayEnvironment: RelayEnvironment = {
+export const delimaEnvironment: DelimaEnvironment = {
   defaultServerAddress: optionalHttpsOrigin(
-    process.env.NEXT_PUBLIC_RELAY_DEFAULT_SERVER,
+    process.env.NEXT_PUBLIC_DELIMA_DEFAULT_SERVER,
   ),
   demoModeEnabled:
     process.env.NODE_ENV !== "production" &&
-    process.env.NEXT_PUBLIC_RELAY_ENABLE_DEMO === "true",
+    process.env.NEXT_PUBLIC_DELIMA_ENABLE_DEMO === "true",
 };

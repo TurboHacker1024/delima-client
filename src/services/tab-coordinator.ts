@@ -15,12 +15,12 @@ export type BlockedUsersTabListener = (
 ) => void;
 
 /**
- * Keeps one Relay tab responsible for a Matrix session. This sits in front of
+ * Keeps one Delima tab responsible for a Matrix session. This sits in front of
  * the SDK's crypto-store lock: it gives the second tab a clear, read-only
  * experience instead of letting it start a duplicate sync and then fail crypto
  * initialization. Older browsers retain the SDK's storage lock as a fallback.
  */
-export class RelayTabCoordinator {
+export class DelimaTabCoordinator {
   private readonly locks: LockManager | undefined;
   private scope: string | undefined;
   private lease: LockLease | null = null;
@@ -88,7 +88,7 @@ export class RelayTabCoordinator {
       return this.leadership;
     }
 
-    const lease = await acquireLease(this.locks, `relay:session-sync:${sessionId}`);
+    const lease = await acquireLease(this.locks, `delima:session-sync:${sessionId}`);
     if (!lease) {
       this.leadership = "follower";
       return this.leadership;
@@ -117,7 +117,7 @@ function safeBroadcastChannel(): BroadcastChannel | null {
   try {
     return typeof window !== "undefined" &&
       typeof window.BroadcastChannel === "function"
-      ? new window.BroadcastChannel("relay:account-privacy:v1")
+      ? new window.BroadcastChannel("delima:account-privacy:v1")
       : null;
   } catch {
     return null;

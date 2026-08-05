@@ -1,16 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RelayApp } from "../../src/ui";
+import { DelimaApp } from "../../src/ui";
 import type {
   GlobalSearchRequest,
   GlobalSearchResponseViewModel,
-  RelayActions,
-  RelaySignedInViewModel,
+  DelimaActions,
+  DelimaSignedInViewModel,
 } from "../../src/ui";
 
 afterEach(cleanup);
 
-function actions(overrides: Partial<RelayActions> = {}): RelayActions {
+function actions(overrides: Partial<DelimaActions> = {}): DelimaActions {
   return {
     onLogin: vi.fn(),
     onLogout: vi.fn(),
@@ -24,7 +24,7 @@ function actions(overrides: Partial<RelayActions> = {}): RelayActions {
   };
 }
 
-function searchView(): RelaySignedInViewModel {
+function searchView(): DelimaSignedInViewModel {
   return {
     mode: "app",
     section: "chat",
@@ -95,7 +95,7 @@ describe("Global search UI", () => {
       },
     );
     render(
-      <RelayApp
+      <DelimaApp
         view={searchView()}
         actions={actions({ onGlobalSearch })}
       />,
@@ -142,7 +142,7 @@ describe("Global search UI", () => {
         }),
     );
     render(
-      <RelayApp
+      <DelimaApp
         view={searchView()}
         actions={actions({ onGlobalSearch })}
       />,
@@ -221,7 +221,7 @@ describe("Global search UI", () => {
       },
     );
     render(
-      <RelayApp
+      <DelimaApp
         view={searchView()}
         actions={actions({
           onGlobalSearch,
@@ -235,7 +235,7 @@ describe("Global search UI", () => {
     fireEvent.change(search, { target: { value: "budget" } });
     fireEvent.keyDown(search, { key: "Enter" });
 
-    const dialog = screen.getByRole("dialog", { name: "Search Relay" });
+    const dialog = screen.getByRole("dialog", { name: "Search Delima" });
     expect(within(dialog).getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "All",
       "Messages",
@@ -295,7 +295,7 @@ describe("Global search UI", () => {
   it("uses arrow keys to select a quick result and falls back to opening its conversation", () => {
     const onOpenConversation = vi.fn();
     render(
-      <RelayApp
+      <DelimaApp
         view={searchView()}
         actions={actions({ onOpenConversation })}
       />,
@@ -306,7 +306,7 @@ describe("Global search UI", () => {
     fireEvent.keyDown(search, { key: "ArrowDown" });
     expect(search).toHaveAttribute(
       "aria-activedescendant",
-      "relay-search-result-0",
+      "delima-search-result-0",
     );
     fireEvent.keyDown(search, { key: "Enter" });
 
@@ -322,7 +322,7 @@ describe("Global search UI", () => {
         }),
     );
     render(
-      <RelayApp
+      <DelimaApp
         view={searchView()}
         actions={actions({ onOpenGlobalSearchResult })}
       />,
@@ -332,7 +332,7 @@ describe("Global search UI", () => {
     fireEvent.change(search, { target: { value: "Morgan" } });
     fireEvent.keyDown(search, { key: "Enter" });
 
-    const dialog = screen.getByRole("dialog", { name: "Search Relay" });
+    const dialog = screen.getByRole("dialog", { name: "Search Delima" });
     const result = within(dialog).getByRole("button", {
       name: /Morgan Lee.*Morgan shared the alpha launch plan/i,
     });
@@ -343,21 +343,21 @@ describe("Global search UI", () => {
     expect(result).toBeDisabled();
     expect(result).toHaveAttribute("aria-busy", "true");
     expect(within(dialog).getByRole("button", { name: "Close search" })).toBeDisabled();
-    expect(screen.getByRole("dialog", { name: "Search Relay" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Search Delima" })).toBeInTheDocument();
 
     await act(async () => finishOpening?.());
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Search Relay" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "Search Delima" })).toBeNull(),
     );
   });
 
   it("restores an actionable search surface when opening a result fails", async () => {
     const onOpenGlobalSearchResult = vi
-      .fn<NonNullable<RelayActions["onOpenGlobalSearchResult"]>>()
+      .fn<NonNullable<DelimaActions["onOpenGlobalSearchResult"]>>()
       .mockRejectedValueOnce(new Error("event context unavailable"))
       .mockResolvedValueOnce(undefined);
     render(
-      <RelayApp
+      <DelimaApp
         view={searchView()}
         actions={actions({ onOpenGlobalSearchResult })}
       />,
@@ -367,7 +367,7 @@ describe("Global search UI", () => {
     fireEvent.change(search, { target: { value: "Morgan" } });
     fireEvent.keyDown(search, { key: "Enter" });
 
-    const dialog = screen.getByRole("dialog", { name: "Search Relay" });
+    const dialog = screen.getByRole("dialog", { name: "Search Delima" });
     fireEvent.click(
       within(dialog).getByRole("button", {
         name: /Morgan Lee.*Morgan shared the alpha launch plan/i,
@@ -375,27 +375,27 @@ describe("Global search UI", () => {
     );
 
     const failure = await within(dialog).findByRole("alert");
-    expect(screen.getByRole("dialog", { name: "Search Relay" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("searchbox", { name: "Search Relay" })).toHaveValue(
+    expect(screen.getByRole("dialog", { name: "Search Delima" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("searchbox", { name: "Search Delima" })).toHaveValue(
       "Morgan",
     );
     expect(failure).toHaveTextContent("The result may have moved");
 
     fireEvent.click(within(failure).getByRole("button", { name: "Try again" }));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Search Relay" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "Search Delima" })).toBeNull(),
     );
     expect(onOpenGlobalSearchResult).toHaveBeenCalledTimes(2);
   });
 
   it("links tabs to their panels and supports roving tab keyboard navigation", () => {
-    render(<RelayApp view={searchView()} actions={actions()} />);
+    render(<DelimaApp view={searchView()} actions={actions()} />);
 
     const search = screen.getByRole("combobox", { name: "Search" });
     fireEvent.change(search, { target: { value: "Morgan" } });
     fireEvent.keyDown(search, { key: "Enter" });
 
-    const dialog = screen.getByRole("dialog", { name: "Search Relay" });
+    const dialog = screen.getByRole("dialog", { name: "Search Delima" });
     const allTab = within(dialog).getByRole("tab", { name: "All" });
     const messagesTab = within(dialog).getByRole("tab", { name: "Messages" });
     const filesTab = within(dialog).getByRole("tab", { name: "Files" });

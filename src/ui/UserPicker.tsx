@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { AlertCircle, LoaderCircle, Plus, Search, UserRound } from "lucide-react";
 import { Avatar } from "./Avatar";
 import type { UserDirectoryItemViewModel } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface UserPickerProps {
   label: string;

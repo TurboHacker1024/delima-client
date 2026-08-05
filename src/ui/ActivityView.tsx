@@ -16,7 +16,7 @@ import {
 import { useState } from "react";
 import { formatConversationTime } from "./format";
 import type { ActivityItemViewModel } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface ActivityViewProps {
   items: readonly ActivityItemViewModel[];

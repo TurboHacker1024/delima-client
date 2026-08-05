@@ -55,11 +55,11 @@ describe("secure media policy", () => {
   });
 
   it("round-trips encrypted attachment bytes and detects tampering", async () => {
-    const plain = new TextEncoder().encode("Relay attachment test").buffer;
+    const plain = new TextEncoder().encode("Delima attachment test").buffer;
     const encrypted = await encryptAttachmentPayload(plain);
     const info = { ...encrypted.info, url: "mxc://example.org/media" };
     const restored = await decryptAttachmentPayload(encrypted.data, info);
-    expect(new TextDecoder().decode(restored)).toBe("Relay attachment test");
+    expect(new TextDecoder().decode(restored)).toBe("Delima attachment test");
 
     const tampered = encrypted.data.slice(0);
     new Uint8Array(tampered)[0] ^= 1;

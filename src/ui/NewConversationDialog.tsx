@@ -9,7 +9,7 @@ import type {
   CreateConversationViewRequest,
   UserDirectoryItemViewModel,
 } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface NewConversationDialogProps {
   onClose(): void;

@@ -100,9 +100,9 @@ describe("BrowserNotificationService", () => {
     const service = new BrowserNotificationService({ onOpen });
 
     await expect(service.prepareBackgroundDelivery()).resolves.toBe("unconfigured");
-    expect(register).toHaveBeenCalledWith("/relay-notifications-sw.js", { scope: "/" });
+    expect(register).toHaveBeenCalledWith("/delima-notifications-sw.js", { scope: "/" });
     onMessage?.({ data: {
-      type: "relay:notification-open",
+      type: "delima:notification-open",
       conversationId: "!room:example.com",
       eventId: "$event-1",
     } } as MessageEvent<unknown>);

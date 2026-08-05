@@ -103,7 +103,7 @@ function sameProjectionRevision(
   );
 }
 
-/** Only fields that affect Relay's normalized models are retained. Nested
+/** Only fields that affect Delima's normalized models are retained. Nested
  * objects are compared by identity, matching the SDK's immutable event-content
  * contract without copying plaintext bodies, ciphertext, or attachment keys. */
 function contentProjectionRevision(
@@ -220,13 +220,13 @@ function eventProjectionRevision(
 export function createTransactionId(): string {
   try {
     if (typeof globalThis.crypto?.randomUUID === "function") {
-      return `relay.${globalThis.crypto.randomUUID()}`;
+      return `delima.${globalThis.crypto.randomUUID()}`;
     }
   } catch {
     // A monotonic suffix below still keeps transactions unique in this process.
   }
   transactionSequence += 1;
-  return `relay.${Date.now().toString(36)}.${transactionSequence.toString(36)}`;
+  return `delima.${Date.now().toString(36)}.${transactionSequence.toString(36)}`;
 }
 
 export function normalizeClientEvent(
@@ -1196,7 +1196,7 @@ export async function searchMatrixPublicRooms(
     throwIfAborted(request.signal);
     const rooms = (response.chunk ?? []).flatMap((entry) => {
       const roomId = trimmedString(entry.room_id, 1_024);
-      // Spaces remain out of Relay's conversation search until that product
+      // Spaces remain out of Delima's conversation search until that product
       // surface is intentionally enabled.
       if (!roomId || entry.room_type === "m.space") return [];
       const canonicalAlias = trimmedString(entry.canonical_alias, 255);
@@ -1579,7 +1579,7 @@ async function encryptionEnabledForRoom(
   } catch {
     throw new MatrixGatewayError(
       "crypto-unavailable",
-      "Relay could not confirm this conversation's encryption state.",
+      "Delima could not confirm this conversation's encryption state.",
       true,
     );
   }

@@ -2,7 +2,7 @@
 
 import { memo, useState } from "react";
 import { initials } from "./format";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface AvatarProps {
   name: string;

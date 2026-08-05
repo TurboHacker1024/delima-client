@@ -42,7 +42,7 @@ function endOfLocalDay(value: string): number | undefined {
 }
 
 /**
- * Parses the small set of Teams-style query qualifiers Relay supports while
+ * Parses the small set of Teams-style query qualifiers Delima supports while
  * preserving unknown or invalid qualifiers as ordinary searchable text.
  */
 export function parseGlobalSearchQuery(

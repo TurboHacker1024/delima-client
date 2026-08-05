@@ -37,7 +37,7 @@ import { Avatar } from "./Avatar";
 import { formatDateSeparator, formatTime, isSafeLink, isSameCalendarDay } from "./format";
 import type { ConversationViewModel, MessageSegment, MessageViewModel } from "./types";
 import { useModalFocus } from "./useModalFocus";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface TimelineProps {
   conversation: ConversationViewModel;
@@ -1000,7 +1000,7 @@ function GoToDateDialog({
             <button type="button" onClick={() => chooseYearsAgo(3)}>3 years ago</button>
             <button type="button" onClick={onGoToBeginning}>Beginning</button>
           </div>
-          <p className={styles.historyDateHelp}>Relay loads older pages only as needed. You can cancel while it searches.</p>
+          <p className={styles.historyDateHelp}>Delima loads older pages only as needed. You can cancel while it searches.</p>
           {error ? <p className={styles.dialogError} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}
         </div>
         <footer className={styles.dialogFooter}>
@@ -1135,7 +1135,7 @@ function MessageRow({
         if (event.key === "Tab" && !event.shiftKey) {
           const composer = event.currentTarget
             .closest("main")
-            ?.querySelector<HTMLTextAreaElement>("[data-relay-composer]");
+            ?.querySelector<HTMLTextAreaElement>("[data-delima-composer]");
           if (composer) {
             event.preventDefault();
             composer.focus();

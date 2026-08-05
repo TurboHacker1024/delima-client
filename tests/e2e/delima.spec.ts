@@ -4,7 +4,7 @@ const DEMO_SERVER = "https://matrix.example.com";
 const DEMO_USERNAME = "alex";
 const DEMO_PASSWORD = "demo-password";
 
-async function openRelay(page: Page): Promise<void> {
+async function openDelima(page: Page): Promise<void> {
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: /Welcome back|Chat/ }),
@@ -12,7 +12,7 @@ async function openRelay(page: Page): Promise<void> {
 }
 
 async function signIn(page: Page): Promise<void> {
-  await openRelay(page);
+  await openDelima(page);
   await page.getByLabel("Server address").fill(DEMO_SERVER);
   await page.getByLabel("Username or account address").fill(DEMO_USERNAME);
   await page.getByLabel("Password").fill(DEMO_PASSWORD);
@@ -33,10 +33,10 @@ function composer(page: Page, conversationName: string) {
   });
 }
 
-async function relayStoreCounts(page: Page): Promise<Record<string, number>> {
+async function delimaStoreCounts(page: Page): Promise<Record<string, number>> {
   return page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("relay-matrix-client");
+      const request = indexedDB.open("delima-matrix-client");
       request.onerror = () => reject(request.error);
       request.onsuccess = () => resolve(request.result);
     });
@@ -67,7 +67,7 @@ test("authentication restores a controlled session and loads its conversations",
   page,
 }) => {
   await test.step("1. Login validates the server address and signs in successfully", async () => {
-    await openRelay(page);
+    await openDelima(page);
     await page.getByLabel("Server address").fill("http://matrix.example.com");
     await page.getByLabel("Username or account address").fill(DEMO_USERNAME);
     await page.getByLabel("Password").fill(DEMO_PASSWORD);
@@ -156,7 +156,7 @@ test("messages reconcile, failed sends retry, and drafts survive navigation", as
   await test.step("8. Reloading restores both the active conversation and its draft", async () => {
     const draft = "Draft kept while switching conversations";
     await expect
-      .poll(async () => (await relayStoreCounts(page)).drafts)
+      .poll(async () => (await delimaStoreCounts(page)).drafts)
       .toBeGreaterThanOrEqual(1);
     await page.reload();
 
@@ -290,14 +290,14 @@ test("keyboard navigation, global search, and appearance settings work end to en
       })
       .click();
 
-    const dialog = page.getByRole("dialog", { name: "Search Relay" });
+    const dialog = page.getByRole("dialog", { name: "Search Delima" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("tab", { name: "Files" }).click();
     await dialog
       .locator("label")
       .filter({ hasText: /^In/u })
       .locator("select")
-      .selectOption("!operations:relay.local");
+      .selectOption("!operations:delima.local");
     const attachmentFilter = dialog
       .locator("label")
       .filter({ hasText: "Has attachment" });
@@ -339,10 +339,10 @@ test("logout removes the local account session and account-scoped data", async (
   await conversationOption(page, "Jordan Lee").click();
   await composer(page, "Jordan Lee").fill("Remove this local draft on logout");
   await expect
-    .poll(async () => (await relayStoreCounts(page)).drafts)
+    .poll(async () => (await delimaStoreCounts(page)).drafts)
     .toBeGreaterThanOrEqual(1);
 
-  const beforeLogout = await relayStoreCounts(page);
+  const beforeLogout = await delimaStoreCounts(page);
   expect(beforeLogout.sessions).toBe(1);
   expect(beforeLogout.drafts).toBeGreaterThanOrEqual(1);
 
@@ -354,7 +354,7 @@ test("logout removes the local account session and account-scoped data", async (
 
   await test.step("16. Local-session cleanup removes account data and prevents restoration", async () => {
     await expect
-      .poll(() => relayStoreCounts(page))
+      .poll(() => delimaStoreCounts(page))
       .toMatchObject({
         sessions: 0,
         drafts: 0,
@@ -492,7 +492,7 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
       },
     });
   });
-  await openRelay(page);
+  await openDelima(page);
   expect(await page.evaluate(() => Notification.permission)).toBe("granted");
   await page.getByLabel("Server address").fill(DEMO_SERVER);
   await page.getByLabel("Username or account address").fill(DEMO_USERNAME);
@@ -534,7 +534,7 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
   ).toBeDisabled();
   const downloadPromise = page.waitForEvent("download");
   await recoveryDialog.getByRole("button", { name: "Save as file" }).click();
-  expect((await downloadPromise).suggestedFilename()).toMatch(/relay-recovery-key/i);
+  expect((await downloadPromise).suggestedFilename()).toMatch(/delima-recovery-key/i);
   await recoveryDialog
     .getByRole("checkbox", { name: /I saved this recovery key/u })
     .check();
@@ -559,10 +559,10 @@ test("long encrypted history can seek to the beginning without manual paging", a
   await signIn(page);
 
   const firstHistoricalPage = page.locator(
-    '[data-message-id="demo-history-2023:!design:relay.local"]',
+    '[data-message-id="demo-history-2023:!design:delima.local"]',
   );
   const oldestMessage = page.locator(
-    '[data-message-id="demo-history-2021:!design:relay.local"]',
+    '[data-message-id="demo-history-2021:!design:delima.local"]',
   );
   await expect(firstHistoricalPage).toHaveCount(0);
   await expect(oldestMessage).toHaveCount(0);
@@ -576,7 +576,7 @@ test("long encrypted history can seek to the beginning without manual paging", a
     page.getByRole("status").filter({ hasText: "Finding the beginning" }),
   ).toBeVisible();
   await expect(oldestMessage).toContainText(
-    "Relay reached the beginning of the available secure history.",
+    "Delima reached the beginning of the available secure history.",
   );
   await expect(firstHistoricalPage).toContainText(
     "This retained encrypted message is from the 2023 project archive.",
@@ -620,11 +620,11 @@ test("blocking hides a person across chats and locks their direct conversation",
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Matrix account address" })
-    .fill("@jordan:relay.local");
+    .fill("@jordan:delima.local");
   await page.getByRole("button", { name: "Block", exact: true }).click();
   await expect(
     page.getByRole("list", { name: "Blocked Matrix accounts" }),
-  ).toContainText("@jordan:relay.local");
+  ).toContainText("@jordan:delima.local");
 
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await conversationOption(page, "Jordan Lee").click();
@@ -641,10 +641,10 @@ test("blocking hides a person across chats and locks their direct conversation",
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page
-    .getByRole("button", { name: "Unblock @jordan:relay.local" })
+    .getByRole("button", { name: "Unblock @jordan:delima.local" })
     .click();
   await expect(
-    page.getByRole("button", { name: "Unblock @jordan:relay.local" }),
+    page.getByRole("button", { name: "Unblock @jordan:delima.local" }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await conversationOption(page, "Jordan Lee").click();

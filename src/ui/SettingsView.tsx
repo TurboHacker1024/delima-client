@@ -22,15 +22,15 @@ import {
 import type { EncryptionTrustState } from "@/src/domain/encryption-trust";
 import type { NotificationMode, QuietHours } from "@/src/domain/notification-rules";
 import type {
-  RelaySettingsViewModel,
+  DelimaSettingsViewModel,
   ThemePreference,
   VerificationSasViewModel,
 } from "./types";
 import { useModalFocus } from "./useModalFocus";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface SettingsViewProps {
-  settings: RelaySettingsViewModel;
+  settings: DelimaSettingsViewModel;
   theme: ThemePreference;
   currentUserId?: string;
   onThemeChange(theme: ThemePreference): void;
@@ -153,7 +153,7 @@ export function SettingsView({
       setBlockedAccountAddress("");
     } catch {
       setBlockedUserError(
-        "Relay is keeping this account hidden here, but Matrix couldn’t save the block. Try again to sync it to your other sessions.",
+        "Delima is keeping this account hidden here, but Matrix couldn’t save the block. Try again to sync it to your other sessions.",
       );
     } finally {
       setBlockedUserAction(undefined);
@@ -220,7 +220,7 @@ export function SettingsView({
         }),
       );
     } catch {
-      setSecurityError("Secure recovery couldn’t be set up. No recovery secret was saved by Relay.");
+      setSecurityError("Secure recovery couldn’t be set up. No recovery secret was saved by Delima.");
     } finally {
       setSecurityAction(undefined);
       setRecoveryKey(undefined);
@@ -294,10 +294,10 @@ export function SettingsView({
 
   function downloadRecoveryKey() {
     if (!recoveryKey) return;
-    const url = URL.createObjectURL(new Blob([`Relay secure recovery key\n\n${recoveryKey}\n\nStore this somewhere safe and private.\n`], { type: "text/plain" }));
+    const url = URL.createObjectURL(new Blob([`Delima secure recovery key\n\n${recoveryKey}\n\nStore this somewhere safe and private.\n`], { type: "text/plain" }));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "relay-recovery-key.txt";
+    anchor.download = "delima-recovery-key.txt";
     anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
@@ -335,7 +335,7 @@ export function SettingsView({
         <div>
           <span className={styles.eyebrow}>Preferences</span>
           <h1 id="settings-title">Settings</h1>
-          <p>Choose how Relay looks, alerts you, and protects your privacy.</p>
+          <p>Choose how Delima looks, alerts you, and protects your privacy.</p>
         </div>
       </header>
       <div className={`${styles.sectionScroll} ${styles.settingsScroll}`}>
@@ -348,7 +348,7 @@ export function SettingsView({
             <legend className={styles.srOnly}>Theme</legend>
             {themeOptions.map(({ value, label, description, Icon }) => (
               <label className={styles.themeChoice} key={value}>
-                <input type="radio" name="relay-theme" value={value} checked={theme === value} onChange={() => onThemeChange(value)} />
+                <input type="radio" name="delima-theme" value={value} checked={theme === value} onChange={() => onThemeChange(value)} />
                 <span className={styles.themeIcon}><Icon aria-hidden="true" /></span>
                 <span><strong>{label}</strong><small>{description}</small></span>
                 {theme === value ? <Check className={styles.choiceCheck} aria-hidden="true" /> : null}
@@ -364,17 +364,17 @@ export function SettingsView({
           </div>
           <div className={styles.settingsBody}>
             {!notifications.supported ? (
-              <div className={styles.settingNotice}><strong>Browser notifications aren’t available</strong><p>You’ll still see unread activity while Relay is open.</p></div>
+              <div className={styles.settingNotice}><strong>Browser notifications aren’t available</strong><p>You’ll still see unread activity while Delima is open.</p></div>
             ) : notifications.permission === "default" ? (
               <div className={styles.settingAction}>
-                <div><strong>Get notified about new activity</strong><p>{notifications.description ?? "Relay will ask this browser for permission only after you choose to continue."}</p></div>
+                <div><strong>Get notified about new activity</strong><p>{notifications.description ?? "Delima will ask this browser for permission only after you choose to continue."}</p></div>
                 {onRequestNotificationPermission ? <button type="button" disabled={requestingNotifications} onClick={() => void requestNotifications()}>{requestingNotifications ? "Requesting…" : "Set up notifications"}</button> : null}
               </div>
             ) : notifications.permission === "denied" ? (
               <div className={styles.settingNotice} role="status"><strong>Notifications are blocked</strong><p>Update this site’s permission in your browser settings.</p></div>
             ) : onNotificationsEnabledChange ? (
               <label className={styles.toggleRow}>
-                <span><strong>Conversation notifications</strong><small>Show browser alerts while Relay is open.</small></span>
+                <span><strong>Conversation notifications</strong><small>Show browser alerts while Delima is open.</small></span>
                 <input type="checkbox" role="switch" checked={notifications.enabled} onChange={(event) => onNotificationsEnabledChange(event.currentTarget.checked)} />
               </label>
             ) : null}
@@ -410,9 +410,9 @@ export function SettingsView({
             {notifications.error ? <p className={styles.settingError} role="alert">{notifications.error}</p> : null}
             {notificationRequestError ? <p className={styles.settingError} role="alert">{notificationRequestError}</p> : null}
             {notifications.backgroundDelivery === "unconfigured" ? (
-              <p className={styles.limitation}>Relay is ready to receive background push, but this deployment still needs a Matrix push gateway and web-push credentials before alerts can arrive after the browser closes.</p>
+              <p className={styles.limitation}>Delima is ready to receive background push, but this deployment still needs a Matrix push gateway and web-push credentials before alerts can arrive after the browser closes.</p>
             ) : notifications.backgroundDelivery === "unsupported" ? (
-              <p className={styles.limitation}>This browser can’t install Relay’s background-notification receiver. Alerts work while Relay is open.</p>
+              <p className={styles.limitation}>This browser can’t install Delima’s background-notification receiver. Alerts work while Delima is open.</p>
             ) : (
               <p className={styles.limitation}>Background delivery is ready. Your browser may still suppress alerts under its system notification rules.</p>
             )}
@@ -462,7 +462,7 @@ export function SettingsView({
               <UserX aria-hidden="true" />
               <span>
                 <h3>Blocked people</h3>
-                <p>Hide someone’s messages and activity across Relay.</p>
+                <p>Hide someone’s messages and activity across Delima.</p>
               </span>
             </div>
             {onSetUserBlocked ? (
@@ -473,10 +473,10 @@ export function SettingsView({
                   void blockAccount();
                 }}
               >
-                <label htmlFor="relay-block-account">Matrix account address</label>
+                <label htmlFor="delima-block-account">Matrix account address</label>
                 <span>
                   <input
-                    id="relay-block-account"
+                    id="delima-block-account"
                     type="text"
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -531,7 +531,7 @@ export function SettingsView({
             {blockedUserError ? <p className={styles.blockedPeopleError} role="alert"><AlertCircle aria-hidden="true" />{blockedUserError}</p> : null}
             <div className={styles.blockingNotice}>
               <ShieldAlert aria-hidden="true" />
-              <p><strong>Blocking changes what you see.</strong> Relay hides their messages and activity, appears offline while anyone is blocked, and uses private read receipts in shared rooms. Blocking does not remove someone from shared rooms, where other members may still see your profile, membership, and messages you send.</p>
+              <p><strong>Blocking changes what you see.</strong> Delima hides their messages and activity, appears offline while anyone is blocked, and uses private read receipts in shared rooms. Blocking does not remove someone from shared rooms, where other members may still see your profile, membership, and messages you send.</p>
             </div>
           </div>
         </section>
@@ -594,21 +594,21 @@ function SasDialog({ sas, returnFocusRef, onResolve }: { sas: VerificationSasVie
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef, () => onResolve("cancel"), returnFocusRef);
 
-  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="sas-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><Smartphone aria-hidden="true" /></span><div><h2 id="sas-title">Compare security codes</h2><p>Check the other verified device. Both screens must show the same code in the same order.</p></div><button type="button" onClick={() => onResolve("cancel")} aria-label="Cancel verification"><X aria-hidden="true" /></button></header><div className={styles.dialogBody}>{sas.emoji?.length ? <div className={styles.sasEmoji}>{sas.emoji.map((emoji, index) => <span key={`${emoji.name}-${index}`}><b>{emoji.symbol}</b><small>{emoji.name}</small></span>)}</div> : null}{sas.decimal ? <div className={styles.sasDecimal} aria-label={`Security code ${sas.decimal.join(" ")}`}>{sas.decimal.map((value) => <strong key={value}>{value}</strong>)}</div> : null}<div className={styles.verificationWarning}><ShieldCheck aria-hidden="true" /><p>Only choose “They match” after comparing with the other device. Relay will never ask you to send this code to someone.</p></div></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={() => onResolve("mismatch")}>They don’t match</button><button type="button" className={styles.primaryButton} onClick={() => onResolve("match")}><Check aria-hidden="true" />They match</button></footer></div></div>;
+  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="sas-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><Smartphone aria-hidden="true" /></span><div><h2 id="sas-title">Compare security codes</h2><p>Check the other verified device. Both screens must show the same code in the same order.</p></div><button type="button" onClick={() => onResolve("cancel")} aria-label="Cancel verification"><X aria-hidden="true" /></button></header><div className={styles.dialogBody}>{sas.emoji?.length ? <div className={styles.sasEmoji}>{sas.emoji.map((emoji, index) => <span key={`${emoji.name}-${index}`}><b>{emoji.symbol}</b><small>{emoji.name}</small></span>)}</div> : null}{sas.decimal ? <div className={styles.sasDecimal} aria-label={`Security code ${sas.decimal.join(" ")}`}>{sas.decimal.map((value) => <strong key={value}>{value}</strong>)}</div> : null}<div className={styles.verificationWarning}><ShieldCheck aria-hidden="true" /><p>Only choose “They match” after comparing with the other device. Delima will never ask you to send this code to someone.</p></div></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={() => onResolve("mismatch")}>They don’t match</button><button type="button" className={styles.primaryButton} onClick={() => onResolve("match")}><Check aria-hidden="true" />They match</button></footer></div></div>;
 }
 
 function RecoveryKeyDialog({ recoveryKey, saved, copied, onSavedChange, onCopy, onDownload, returnFocusRef, onResolve }: { recoveryKey: string; saved: boolean; copied: boolean; onSavedChange(value: boolean): void; onCopy(): void; onDownload(): void; returnFocusRef: RefObject<HTMLElement | null>; onResolve(decision: "confirmed-saved" | "cancelled"): void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef, () => onResolve("cancelled"), returnFocusRef);
 
-  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="recovery-key-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><KeyRound aria-hidden="true" /></span><div><h2 id="recovery-key-title">Save your recovery key</h2><p>This is the only time Relay will display it. Keep it somewhere private and separate from this device.</p></div><button type="button" onClick={() => onResolve("cancelled")} aria-label="Cancel setup"><X aria-hidden="true" /></button></header><div className={styles.dialogBody}><output className={styles.recoveryKey} aria-label="Recovery key">{recoveryKey}</output><div className={styles.recoveryKeyActions}><button type="button" onClick={onCopy}>{copied ? <Check aria-hidden="true" /> : <Clipboard aria-hidden="true" />}{copied ? "Copied" : "Copy"}</button><button type="button" onClick={onDownload}><Download aria-hidden="true" />Save as file</button></div><label className={styles.confirmSaved}><input type="checkbox" checked={saved} onChange={(event) => onSavedChange(event.currentTarget.checked)} /><span><strong>I saved this recovery key</strong><small>I understand it cannot be shown again.</small></span></label></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={() => onResolve("cancelled")}>Cancel</button><button type="button" className={styles.primaryButton} disabled={!saved} onClick={() => onResolve("confirmed-saved")}><ShieldCheck aria-hidden="true" />Finish setup</button></footer></div></div>;
+  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="recovery-key-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><KeyRound aria-hidden="true" /></span><div><h2 id="recovery-key-title">Save your recovery key</h2><p>This is the only time Delima will display it. Keep it somewhere private and separate from this device.</p></div><button type="button" onClick={() => onResolve("cancelled")} aria-label="Cancel setup"><X aria-hidden="true" /></button></header><div className={styles.dialogBody}><output className={styles.recoveryKey} aria-label="Recovery key">{recoveryKey}</output><div className={styles.recoveryKeyActions}><button type="button" onClick={onCopy}>{copied ? <Check aria-hidden="true" /> : <Clipboard aria-hidden="true" />}{copied ? "Copied" : "Copy"}</button><button type="button" onClick={onDownload}><Download aria-hidden="true" />Save as file</button></div><label className={styles.confirmSaved}><input type="checkbox" checked={saved} onChange={(event) => onSavedChange(event.currentTarget.checked)} /><span><strong>I saved this recovery key</strong><small>I understand it cannot be shown again.</small></span></label></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={() => onResolve("cancelled")}>Cancel</button><button type="button" className={styles.primaryButton} disabled={!saved} onClick={() => onResolve("confirmed-saved")}><ShieldCheck aria-hidden="true" />Finish setup</button></footer></div></div>;
 }
 
 function AccountPasswordDialog({ password, onPasswordChange, onResolve, returnFocusRef }: { password: string; onPasswordChange(value: string): void; onResolve(password: string | null): void; returnFocusRef: RefObject<HTMLElement | null> }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef, () => onResolve(null), returnFocusRef);
 
-  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="account-password-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><ShieldCheck aria-hidden="true" /></span><div><h2 id="account-password-title">Confirm it’s you</h2><p>Your homeserver requires your Matrix password before it can publish this device’s identity.</p></div><button type="button" onClick={() => onResolve(null)} aria-label="Cancel password confirmation"><X aria-hidden="true" /></button></header><form className={styles.dialogForm} onSubmit={(event) => { event.preventDefault(); if (password) onResolve(password); }}><div className={styles.dialogBody}><div className={styles.dialogFields}><label htmlFor="relay-account-password">Matrix password</label><input id="relay-account-password" type="password" autoFocus data-modal-initial-focus autoComplete="current-password" value={password} onChange={(event) => onPasswordChange(event.currentTarget.value)} /></div><p className={styles.secretNotice}><LockKeyhole aria-hidden="true" />Used only for this homeserver confirmation and cleared immediately afterward.</p></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={() => onResolve(null)}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={!password}>Continue</button></footer></form></div></div>;
+  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="account-password-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><ShieldCheck aria-hidden="true" /></span><div><h2 id="account-password-title">Confirm it’s you</h2><p>Your homeserver requires your Matrix password before it can publish this device’s identity.</p></div><button type="button" onClick={() => onResolve(null)} aria-label="Cancel password confirmation"><X aria-hidden="true" /></button></header><form className={styles.dialogForm} onSubmit={(event) => { event.preventDefault(); if (password) onResolve(password); }}><div className={styles.dialogBody}><div className={styles.dialogFields}><label htmlFor="delima-account-password">Matrix password</label><input id="delima-account-password" type="password" autoFocus data-modal-initial-focus autoComplete="current-password" value={password} onChange={(event) => onPasswordChange(event.currentTarget.value)} /></div><p className={styles.secretNotice}><LockKeyhole aria-hidden="true" />Used only for this homeserver confirmation and cleared immediately afterward.</p></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={() => onResolve(null)}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={!password}>Continue</button></footer></form></div></div>;
 }
 
 function RecoveryDialog({ kind, secret, busy, error, methods, purpose, onKindChange, onSecretChange, onCancel, onSubmit, returnFocusRef }: { kind: "recovery-key" | "passphrase"; secret: string; busy: boolean; error?: string; methods: readonly ("recovery-key" | "passphrase")[]; purpose: "unlock-history" | "finish-backup"; onKindChange(kind: "recovery-key" | "passphrase"): void; onSecretChange(value: string): void; onCancel(): void; onSubmit(): void; returnFocusRef: RefObject<HTMLElement | null> }) {
@@ -616,7 +616,7 @@ function RecoveryDialog({ kind, secret, busy, error, methods, purpose, onKindCha
   useModalFocus(dialogRef, () => { if (!busy) onCancel(); }, returnFocusRef);
 
   const finishingBackup = purpose === "finish-backup";
-  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="recover-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><LockKeyhole aria-hidden="true" /></span><div><h2 id="recover-title">{finishingBackup ? "Finish key backup" : "Unlock secure history"}</h2><p>{finishingBackup ? "Unlock secure recovery so Relay can create a trusted room-key backup without replacing your recovery key." : "Relay will unlock the backup key, then fetch only the message keys needed as you browse."}</p></div><button type="button" onClick={onCancel} disabled={busy} aria-label="Close"><X aria-hidden="true" /></button></header><div className={styles.dialogBody}>{methods.length > 1 ? <fieldset className={styles.compactChoices} disabled={busy}><legend>Recovery method</legend>{methods.includes("recovery-key") ? <label><input type="radio" checked={kind === "recovery-key"} onChange={() => onKindChange("recovery-key")} /><span><strong>Recovery key</strong><small>The key saved during setup</small></span></label> : null}{methods.includes("passphrase") ? <label><input type="radio" checked={kind === "passphrase"} onChange={() => onKindChange("passphrase")} /><span><strong>Passphrase</strong><small>Your secure storage passphrase</small></span></label> : null}</fieldset> : null}<div className={styles.dialogFields}><label htmlFor="relay-recovery-secret">{kind === "recovery-key" ? "Recovery key" : "Recovery passphrase"}</label>{kind === "passphrase" ? <input id="relay-recovery-secret" type="password" autoFocus data-modal-initial-focus autoComplete="off" disabled={busy} value={secret} onChange={(event) => onSecretChange(event.currentTarget.value)} placeholder="Enter your passphrase" /> : <textarea id="relay-recovery-secret" autoFocus data-modal-initial-focus autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={busy} value={secret} onChange={(event) => onSecretChange(event.currentTarget.value)} placeholder="Enter your recovery key" />}</div>{error ? <p className={styles.recoveryError} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}<p className={styles.secretNotice}><LockKeyhole aria-hidden="true" />Your secret is used only to unlock the matching backup key and is cleared immediately afterward.</p></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={onCancel} disabled={busy}>Cancel</button><button type="button" className={styles.primaryButton} onClick={onSubmit} disabled={busy || !secret.trim()}>{busy ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <KeyRound aria-hidden="true" />}{busy ? "Unlocking…" : finishingBackup ? "Finish key backup" : "Unlock history"}</button></footer></div></div>;
+  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="recover-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><LockKeyhole aria-hidden="true" /></span><div><h2 id="recover-title">{finishingBackup ? "Finish key backup" : "Unlock secure history"}</h2><p>{finishingBackup ? "Unlock secure recovery so Delima can create a trusted room-key backup without replacing your recovery key." : "Delima will unlock the backup key, then fetch only the message keys needed as you browse."}</p></div><button type="button" onClick={onCancel} disabled={busy} aria-label="Close"><X aria-hidden="true" /></button></header><div className={styles.dialogBody}>{methods.length > 1 ? <fieldset className={styles.compactChoices} disabled={busy}><legend>Recovery method</legend>{methods.includes("recovery-key") ? <label><input type="radio" checked={kind === "recovery-key"} onChange={() => onKindChange("recovery-key")} /><span><strong>Recovery key</strong><small>The key saved during setup</small></span></label> : null}{methods.includes("passphrase") ? <label><input type="radio" checked={kind === "passphrase"} onChange={() => onKindChange("passphrase")} /><span><strong>Passphrase</strong><small>Your secure storage passphrase</small></span></label> : null}</fieldset> : null}<div className={styles.dialogFields}><label htmlFor="delima-recovery-secret">{kind === "recovery-key" ? "Recovery key" : "Recovery passphrase"}</label>{kind === "passphrase" ? <input id="delima-recovery-secret" type="password" autoFocus data-modal-initial-focus autoComplete="off" disabled={busy} value={secret} onChange={(event) => onSecretChange(event.currentTarget.value)} placeholder="Enter your passphrase" /> : <textarea id="delima-recovery-secret" autoFocus data-modal-initial-focus autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={busy} value={secret} onChange={(event) => onSecretChange(event.currentTarget.value)} placeholder="Enter your recovery key" />}</div>{error ? <p className={styles.recoveryError} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}<p className={styles.secretNotice}><LockKeyhole aria-hidden="true" />Your secret is used only to unlock the matching backup key and is cleared immediately afterward.</p></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={onCancel} disabled={busy}>Cancel</button><button type="button" className={styles.primaryButton} onClick={onSubmit} disabled={busy || !secret.trim()}>{busy ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <KeyRound aria-hidden="true" />}{busy ? "Unlocking…" : finishingBackup ? "Finish key backup" : "Unlock history"}</button></footer></div></div>;
 }
 
 function minutesToTime(minutes: number): string {

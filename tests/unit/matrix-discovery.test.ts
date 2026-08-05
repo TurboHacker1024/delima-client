@@ -133,7 +133,7 @@ describe("Matrix login discovery", () => {
       serverUrl: "https://example.org",
       source: "direct",
       warning:
-        "Server discovery returned an unsafe address. Relay used the account domain directly.",
+        "Server discovery returned an unsafe address. Delima used the account domain directly.",
     });
     expect(result).not.toHaveProperty("identityServerUrl");
   });
@@ -153,7 +153,7 @@ describe("Matrix login discovery", () => {
       serverUrl: "https://example.org",
       source: "direct",
       warning:
-        "Server discovery could not be completed. Relay used the account domain directly.",
+        "Server discovery could not be completed. Delima used the account domain directly.",
     });
   });
 
@@ -182,14 +182,14 @@ describe("Matrix login discovery", () => {
       createMatrixSsoUrl(
         {
           serverUrl: "https://matrix.example.org",
-          redirectUrl: "https://relay.example.org/?sso=1",
+          redirectUrl: "https://delima.example.org/?sso=1",
           providerId: "work",
         },
         factory,
       ),
     ).resolves.toBe("https://matrix.example.org/sso/start");
     expect(getSsoLoginUrl).toHaveBeenCalledWith(
-      "https://relay.example.org/?sso=1",
+      "https://delima.example.org/?sso=1",
       "sso",
       "work",
     );
@@ -198,7 +198,7 @@ describe("Matrix login discovery", () => {
       createMatrixSsoUrl(
         {
           serverUrl: "https://matrix.example.org",
-          redirectUrl: "http://relay.example.org/",
+          redirectUrl: "http://delima.example.org/",
         },
         factory,
       ),
@@ -233,7 +233,7 @@ describe("Matrix login discovery", () => {
       createMatrixSsoUrl(
         {
           serverUrl: "https://matrix.example.org",
-          redirectUrl: "https://relay.example.org/return",
+          redirectUrl: "https://delima.example.org/return",
         },
         factory,
       ),

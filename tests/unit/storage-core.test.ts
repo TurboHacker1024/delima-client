@@ -6,24 +6,24 @@ import type {
   TimelineMessage,
 } from "../../src/domain";
 import {
-  RELAY_DATABASE_VERSION,
+  DELIMA_DATABASE_VERSION,
   StorageOperationError,
-  deleteRelayStorageDatabase,
-  openRelayStorage,
-  type RelayStorage,
+  deleteDelimaStorageDatabase,
+  openDelimaStorage,
+  type DelimaStorage,
 } from "../../src/storage";
 
 const databaseNames: string[] = [];
-const openStores: RelayStorage[] = [];
+const openStores: DelimaStorage[] = [];
 
 function databaseName(label: string): string {
-  const name = `relay-test-${label}-${crypto.randomUUID()}`;
+  const name = `delima-test-${label}-${crypto.randomUUID()}`;
   databaseNames.push(name);
   return name;
 }
 
-async function openStore(name: string): Promise<RelayStorage> {
-  const storage = await openRelayStorage({ databaseName: name });
+async function openStore(name: string): Promise<DelimaStorage> {
+  const storage = await openDelimaStorage({ databaseName: name });
   openStores.push(storage);
   return storage;
 }
@@ -31,7 +31,7 @@ async function openStore(name: string): Promise<RelayStorage> {
 afterEach(async () => {
   openStores.splice(0).forEach((storage) => storage.close());
   await Promise.all(
-    databaseNames.splice(0).map((name) => deleteRelayStorageDatabase(name)),
+    databaseNames.splice(0).map((name) => deleteDelimaStorageDatabase(name)),
   );
 });
 
@@ -422,7 +422,7 @@ describe("database migrations", () => {
     await createVersionTwoDatabase(name);
 
     const storage = await openStore(name);
-    expect(storage.database.version).toBe(RELAY_DATABASE_VERSION);
+    expect(storage.database.version).toBe(DELIMA_DATABASE_VERSION);
     expect(storage.database.objectStoreNames.contains("metadata")).toBe(true);
     expect(await storage.getSession("legacy")).toMatchObject({
       id: "legacy",
@@ -442,7 +442,7 @@ describe("database migrations", () => {
     await createVersionSixDatabase(name);
 
     const storage = await openStore(name);
-    expect(storage.database.version).toBe(RELAY_DATABASE_VERSION);
+    expect(storage.database.version).toBe(DELIMA_DATABASE_VERSION);
     expect(await storage.getSession("legacy")).toBeDefined();
     expect(await storage.getDraft("legacy", "!room")).toBe("keep draft");
     expect(await storage.getConversations("legacy")).toEqual([]);

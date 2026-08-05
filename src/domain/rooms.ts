@@ -14,7 +14,7 @@ export interface ConversationSortOptions {
 }
 
 /**
- * Merges the SDK's pre-sync room cache into Relay's restored summaries without
+ * Merges the SDK's pre-sync room cache into Delima's restored summaries without
  * treating a partial SDK snapshot as authoritative. The SDK cache can contain
  * fewer rooms, lazily loaded member data, or no recent timeline at all while
  * the prepared sync is still being assembled.

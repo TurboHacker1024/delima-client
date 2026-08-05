@@ -3,7 +3,7 @@ import type {
   ConversationListItemViewModel,
   ConversationViewModel,
   ProfileViewModel,
-  RelaySettingsViewModel,
+  DelimaSettingsViewModel,
 } from "@/src/ui/types";
 
 export interface DemoWorkspace {
@@ -11,7 +11,7 @@ export interface DemoWorkspace {
   conversations: ConversationListItemViewModel[];
   conversationDetails: Record<string, ConversationViewModel>;
   activity: ActivityItemViewModel[];
-  settings: RelaySettingsViewModel;
+  settings: DelimaSettingsViewModel;
 }
 
 export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
@@ -21,7 +21,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
 
   const conversations: ConversationListItemViewModel[] = [
     {
-      id: "!design:relay.local",
+      id: "!design:delima.local",
       name: "Product design",
       kind: "group",
       participantNames: ["Maya Chen", "Theo Brooks", "Jordan Lee"],
@@ -32,7 +32,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       isEncrypted: true,
     },
     {
-      id: "!operations:relay.local",
+      id: "!operations:delima.local",
       name: "Operations",
       kind: "group",
       participantNames: ["Priya Shah", "Marcus Webb"],
@@ -41,7 +41,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       unreadCount: 4,
     },
     {
-      id: "!jordan:relay.local",
+      id: "!jordan:delima.local",
       name: "Jordan Lee",
       kind: "direct",
       participantNames: ["Jordan Lee"],
@@ -51,7 +51,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       presence: "available",
     },
     {
-      id: "!launch:relay.local",
+      id: "!launch:delima.local",
       name: "Launch readiness",
       kind: "group",
       participantNames: ["Maya Chen", "Priya Shah", "Theo Brooks"],
@@ -60,7 +60,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       hasDraft: true,
     },
     {
-      id: "!retrospective:relay.local",
+      id: "!retrospective:delima.local",
       name: "Release retrospective",
       kind: "group",
       participantNames: ["Maya Chen", "Priya Shah", "Theo Brooks"],
@@ -72,8 +72,8 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
   ];
 
   const conversationDetails: Record<string, ConversationViewModel> = {
-    "!design:relay.local": {
-      id: "!design:relay.local",
+    "!design:delima.local": {
+      id: "!design:delima.local",
       name: "Product design",
       participantCount: 4,
       participantNames: ["Maya Chen", "Theo Brooks", "Jordan Lee"],
@@ -87,7 +87,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       messages: [
         {
           id: "$design-1",
-          senderId: "@maya:relay.local",
+          senderId: "@maya:delima.local",
           senderName: "Maya Chen",
           body: "Morning — the composer review is ready when you are.",
           timestamp: now - 72 * minute,
@@ -96,7 +96,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
         {
           id: "$design-2",
-          senderId: "@maya:relay.local",
+          senderId: "@maya:delima.local",
           senderName: "Maya Chen",
           body: "I kept the controls quiet and made the send state more explicit.",
           timestamp: now - 70 * minute,
@@ -105,7 +105,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
         {
           id: "$design-3",
-          senderId: "@alex:relay.local",
+          senderId: "@alex:delima.local",
           senderName: "Alex Morgan",
           body: "Nice. The restrained hierarchy reads much better now.",
           timestamp: now - 64 * minute,
@@ -117,7 +117,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
         {
           id: "$design-4",
-          senderId: "@theo:relay.local",
+          senderId: "@theo:delima.local",
           senderName: "Theo Brooks",
           body: "Alex, could you check the keyboard path before handoff?",
           timestamp: now - 12 * minute,
@@ -133,7 +133,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
         {
           id: "$design-5",
-          senderId: "@theo:relay.local",
+          senderId: "@theo:delima.local",
           senderName: "Theo Brooks",
           body: "I added the final keyboard notes.",
           segments: [
@@ -147,14 +147,14 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
             {
               key: "👍",
               count: 2,
-              senderIds: ["@maya:relay.local", "@alex:relay.local"],
+              senderIds: ["@maya:delima.local", "@alex:delima.local"],
               hasCurrentUser: true,
               isPending: false,
             },
             {
               key: "🎉",
               count: 1,
-              senderIds: ["@jordan:relay.local"],
+              senderIds: ["@jordan:delima.local"],
               hasCurrentUser: false,
               isPending: false,
             },
@@ -164,8 +164,8 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
       ],
     },
-    "!operations:relay.local": {
-      id: "!operations:relay.local",
+    "!operations:delima.local": {
+      id: "!operations:delima.local",
       name: "Operations",
       participantCount: 8,
       participantNames: [
@@ -185,7 +185,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       messages: [
         {
           id: "$ops-1",
-          senderId: "@priya:relay.local",
+          senderId: "@priya:delima.local",
           senderName: "Priya Shah",
           body: "The incident review starts at 2:30. I’ve added the updated checklist.",
           timestamp: now - 46 * minute,
@@ -194,7 +194,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
         {
           id: "$ops-2",
-          senderId: "@priya:relay.local",
+          senderId: "@priya:delima.local",
           senderName: "Priya Shah",
           body: "Updated incident checklist",
           timestamp: now - 44 * minute,
@@ -210,8 +210,8 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       ],
       firstUnreadMessageId: "$ops-1",
     },
-    "!jordan:relay.local": {
-      id: "!jordan:relay.local",
+    "!jordan:delima.local": {
+      id: "!jordan:delima.local",
       name: "Jordan Lee",
       participantCount: 2,
       participantNames: ["Jordan Lee"],
@@ -220,7 +220,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       statusText: "Available",
       presence: "available",
       participantPresence: [{
-        userId: "@jordan:relay.local",
+        userId: "@jordan:delima.local",
         name: "Jordan Lee",
         state: "available",
         statusMessage: "Available",
@@ -231,13 +231,13 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       messages: [
         {
           id: "$jordan-1",
-          senderId: "@alex:relay.local",
+          senderId: "@alex:delima.local",
           senderName: "Alex Morgan",
           body: "Can we move our check-in to tomorrow morning?",
           timestamp: now - 4 * hour,
           isOwn: true,
           readBy: [{
-            userId: "@jordan:relay.local",
+            userId: "@jordan:delima.local",
             name: "Jordan Lee",
           }],
           canReply: true,
@@ -247,7 +247,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
         {
           id: "$jordan-2",
-          senderId: "@jordan:relay.local",
+          senderId: "@jordan:delima.local",
           senderName: "Jordan Lee",
           body: "That works for me — thank you.",
           timestamp: now - 3 * hour,
@@ -256,8 +256,8 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
       ],
     },
-    "!launch:relay.local": {
-      id: "!launch:relay.local",
+    "!launch:delima.local": {
+      id: "!launch:delima.local",
       name: "Launch readiness",
       participantCount: 11,
       participantNames: ["Maya Chen", "Priya Shah", "Theo Brooks"],
@@ -270,7 +270,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       messages: [
         {
           id: "$launch-1",
-          senderId: "@priya:relay.local",
+          senderId: "@priya:delima.local",
           senderName: "Priya Shah",
           body: "Please add any final launch risks before tomorrow’s review.",
           timestamp: now - day,
@@ -279,8 +279,8 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
       ],
     },
-    "!retrospective:relay.local": {
-      id: "!retrospective:relay.local",
+    "!retrospective:delima.local": {
+      id: "!retrospective:delima.local",
       name: "Release retrospective",
       participantCount: 3,
       participantNames: ["Maya Chen", "Priya Shah", "Theo Brooks"],
@@ -294,14 +294,14 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
       messages: [
         {
           id: "$retrospective-1",
-          senderId: "@maya:relay.local",
+          senderId: "@maya:delima.local",
           senderName: "Maya Chen",
           body: "The release went smoothly. I captured the decisions and owners for the next cycle.",
           timestamp: now - 641 * day,
         },
         {
           id: "$retrospective-2",
-          senderId: "@alex:relay.local",
+          senderId: "@alex:delima.local",
           senderName: "Alex Morgan",
           body: "Thanks, everyone — the follow-ups are documented.",
           timestamp: now - 640 * day,
@@ -309,8 +309,8 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         },
       ],
     },
-    "!research:relay.local": {
-      id: "!research:relay.local",
+    "!research:delima.local": {
+      id: "!research:delima.local",
       name: "Customer research",
       participantCount: 6,
       participantNames: [
@@ -333,7 +333,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
   return {
     profile: {
       displayName: "Alex Morgan",
-      accountAddress: "@alex:relay.local",
+      accountAddress: "@alex:delima.local",
       presenceLabel: "Available",
     },
     conversations,
@@ -345,7 +345,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         title: "Theo mentioned you",
         description: "Product design · Keyboard review",
         timestamp: now - 12 * minute,
-        conversationId: "!design:relay.local",
+        conversationId: "!design:delima.local",
         messageId: "$design-4",
         isUnread: true,
       },
@@ -355,7 +355,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         title: "4 unread messages",
         description: "Operations",
         timestamp: now - 46 * minute,
-        conversationId: "!operations:relay.local",
+        conversationId: "!operations:delima.local",
         messageId: "$ops-1",
         isUnread: true,
       },
@@ -365,7 +365,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         title: "Conversation invitation",
         description: "Customer research · Invited by Maya Chen",
         timestamp: now - 2 * hour,
-        conversationId: "!research:relay.local",
+        conversationId: "!research:delima.local",
         isUnread: true,
       },
     ],
@@ -377,7 +377,7 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
         enabled:
           typeof Notification !== "undefined" && Notification.permission === "granted",
         description:
-          "Relay can alert you while this browser is open. Browser notifications cannot be guaranteed after it closes.",
+          "Delima can alert you while this browser is open. Browser notifications cannot be guaranteed after it closes.",
         mode: "all",
         quietHours: {
           enabled: false,

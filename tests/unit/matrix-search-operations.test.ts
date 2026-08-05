@@ -105,7 +105,7 @@ describe("Matrix search operations", () => {
                 type: "m.room.message",
                 content: {
                   msgtype: "m.text",
-                  body: "Planning notes https://relay.example/docs.",
+                  body: "Planning notes https://delima.example/docs.",
                 },
               },
               context: {
@@ -159,9 +159,9 @@ describe("Matrix search operations", () => {
         eventId: "$result",
         senderId: "@alice:example.test",
         senderName: "Alice",
-        body: "Planning notes https://relay.example/docs.",
+        body: "Planning notes https://delima.example/docs.",
         kind: "link",
-        linkUrl: "https://relay.example/docs",
+        linkUrl: "https://delima.example/docs",
         rank: 0.92,
         encrypted: false,
         context: {
@@ -494,7 +494,7 @@ describe("Matrix search operations", () => {
           type: "m.room.message",
           content: {
             msgtype: "m.text",
-            body: "Secure notes https://relay.example/secure",
+            body: "Secure notes https://delima.example/secure",
           },
         });
       }

@@ -6,14 +6,14 @@ import {
 } from "idb";
 import { normalizeServerUrl } from "../domain/server-url";
 import {
-  DEFAULT_RELAY_DATABASE_NAME,
-  RELAY_DATABASE_VERSION,
+  DEFAULT_DELIMA_DATABASE_NAME,
+  DELIMA_DATABASE_VERSION,
   type DraftRecord,
-  type RelayDatabaseSchema,
+  type DelimaDatabaseSchema,
   type StoredSessionRecord,
 } from "./schema";
 
-export interface OpenRelayDatabaseOptions {
+export interface OpenDelimaDatabaseOptions {
   readonly databaseName?: string;
   readonly onBlocked?: () => void;
   readonly onTerminated?: () => void;
@@ -28,8 +28,8 @@ type LegacyDraftRecord = Partial<DraftRecord> & {
   readonly accountId?: unknown;
 };
 
-type RelayUpgradeTransaction = IDBPTransaction<
-  RelayDatabaseSchema,
+type DelimaUpgradeTransaction = IDBPTransaction<
+  DelimaDatabaseSchema,
   ("sessions" | "drafts" | "conversations" | "timelines" | "metadata")[],
   "versionchange"
 >;
@@ -79,7 +79,7 @@ function migrateSessionRecord(value: LegacySessionRecord): StoredSessionRecord |
 }
 
 function migrateSessions(
-  transaction: RelayUpgradeTransaction,
+  transaction: DelimaUpgradeTransaction,
 ): void {
   const store = transaction.objectStore("sessions");
   void store.openCursor().then(function advance(cursor): Promise<void> | void {
@@ -92,7 +92,7 @@ function migrateSessions(
 }
 
 function migrateDrafts(
-  transaction: RelayUpgradeTransaction,
+  transaction: DelimaUpgradeTransaction,
 ): void {
   const store = transaction.objectStore("drafts");
   void store.openCursor().then(function advance(cursor): Promise<void> | void {
@@ -129,7 +129,7 @@ function migrateDrafts(
 }
 
 function migrateBlockedUserCachePolicy(
-  transaction: RelayUpgradeTransaction,
+  transaction: DelimaUpgradeTransaction,
 ): void {
   // Older summaries have no reliable last-sender provenance and the upgrade
   // transaction cannot read Matrix account data. Clear only reconstructible
@@ -140,8 +140,8 @@ function migrateBlockedUserCachePolicy(
 }
 
 function ensureIndexes(
-  database: IDBPDatabase<RelayDatabaseSchema>,
-  transaction: RelayUpgradeTransaction,
+  database: IDBPDatabase<DelimaDatabaseSchema>,
+  transaction: DelimaUpgradeTransaction,
 ): void {
   if (database.objectStoreNames.contains("sessions")) {
     const store = transaction.objectStore("sessions");
@@ -184,14 +184,14 @@ function ensureIndexes(
   }
 }
 
-export async function openRelayDatabase(
-  options: OpenRelayDatabaseOptions = {},
-): Promise<IDBPDatabase<RelayDatabaseSchema>> {
+export async function openDelimaDatabase(
+  options: OpenDelimaDatabaseOptions = {},
+): Promise<IDBPDatabase<DelimaDatabaseSchema>> {
   if (typeof indexedDB === "undefined") {
-    throw new RelayDatabaseUnavailableError();
+    throw new DelimaDatabaseUnavailableError();
   }
-  const databaseName = options.databaseName ?? DEFAULT_RELAY_DATABASE_NAME;
-  return openDB<RelayDatabaseSchema>(databaseName, RELAY_DATABASE_VERSION, {
+  const databaseName = options.databaseName ?? DEFAULT_DELIMA_DATABASE_NAME;
+  return openDB<DelimaDatabaseSchema>(databaseName, DELIMA_DATABASE_VERSION, {
     upgrade(database, oldVersion, _newVersion, transaction) {
       if (oldVersion < 1) {
         const sessions = database.createObjectStore("sessions", {
@@ -246,16 +246,16 @@ export async function openRelayDatabase(
   });
 }
 
-export async function deleteRelayStorageDatabase(
-  databaseName = DEFAULT_RELAY_DATABASE_NAME,
+export async function deleteDelimaStorageDatabase(
+  databaseName = DEFAULT_DELIMA_DATABASE_NAME,
   onBlocked?: () => void,
 ): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   await deleteDB(databaseName, { blocked: () => onBlocked?.() });
 }
 
-export class RelayDatabaseUnavailableError extends Error {
-  readonly name = "RelayDatabaseUnavailableError";
+export class DelimaDatabaseUnavailableError extends Error {
+  readonly name = "DelimaDatabaseUnavailableError";
 
   constructor() {
     super("Local storage is unavailable in this browser.");

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { RelayController } from "@/src/application/relay-controller";
-import { useRelayStore } from "@/src/application/relay-store";
+import { DelimaController } from "@/src/application/delima-controller";
+import { useDelimaStore } from "@/src/application/delima-store";
 import type { Conversation, TimelineMessage } from "@/src/domain/models";
-import type { RelayStorage } from "@/src/storage";
-import type { RelaySettingsViewModel } from "@/src/ui/types";
+import type { DelimaStorage } from "@/src/storage";
+import type { DelimaSettingsViewModel } from "@/src/ui/types";
 import type {
   MatrixGateway,
   MatrixGatewayEvent,
@@ -28,13 +28,13 @@ const session: MatrixSession = {
 
 interface ControllerInternals {
   gateway: MatrixGateway | null;
-  storage: RelayStorage | null;
+  storage: DelimaStorage | null;
   session: MatrixSession | null;
   conversations: Conversation[];
   timelines: Map<string, TimelineMessage[]>;
-  pendingDeviceVerification?: RelaySettingsViewModel["security"]["pendingDeviceVerification"];
+  pendingDeviceVerification?: DelimaSettingsViewModel["security"]["pendingDeviceVerification"];
   handleGatewayEvent(event: MatrixGatewayEvent): void;
-  currentSettings(encryptedMessagingAvailable: boolean): RelaySettingsViewModel;
+  currentSettings(encryptedMessagingAvailable: boolean): DelimaSettingsViewModel;
 }
 
 function deferred<T>(): {
@@ -74,7 +74,7 @@ function message(
 }
 
 function install(
-  controller: RelayController,
+  controller: DelimaController,
   gateway: MatrixGateway,
   target: TimelineMessage,
 ): ControllerInternals {
@@ -105,14 +105,14 @@ function sent(eventId: string): SendMessageResult {
   return { eventId, transactionId: `txn:${eventId}` };
 }
 
-describe("RelayController optimistic relation concurrency", () => {
+describe("DelimaController optimistic relation concurrency", () => {
   beforeEach(() => {
-    useRelayStore.getState().signOut("system");
+    useDelimaStore.getState().signOut("system");
   });
 
   it("rolls back only edit fields while retaining concurrent relations and messages", async () => {
     const edit = deferred<SendMessageResult>();
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = install(
       controller,
       { editMessage: vi.fn(() => edit.promise) } as unknown as MatrixGateway,
@@ -165,7 +165,7 @@ describe("RelayController optimistic relation concurrency", () => {
 
   it("does not overwrite a concurrent canonical edit when the local edit fails", async () => {
     const edit = deferred<SendMessageResult>();
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = install(
       controller,
       { editMessage: vi.fn(() => edit.promise) } as unknown as MatrixGateway,
@@ -198,7 +198,7 @@ describe("RelayController optimistic relation concurrency", () => {
 
   it("rolls back only deletion fields while retaining concurrent relations and messages", async () => {
     const redact = deferred<SendMessageResult>();
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const originalAttachment = {
       kind: "file" as const,
       name: "notes.txt",
@@ -266,7 +266,7 @@ describe("RelayController optimistic relation concurrency", () => {
 
   it("merges a successful reaction add into the latest contributors and canonical identities", async () => {
     const sendReaction = deferred<SendMessageResult>();
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = install(
       controller,
       {
@@ -343,7 +343,7 @@ describe("RelayController optimistic relation concurrency", () => {
 
   it("removes only the optimistic user contribution when a reaction add fails", async () => {
     const sendReaction = deferred<SendMessageResult>();
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = install(
       controller,
       {
@@ -417,7 +417,7 @@ describe("RelayController optimistic relation concurrency", () => {
 
   it("preserves a newer own canonical reaction when an older removal succeeds", async () => {
     const redact = deferred<SendMessageResult>();
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = install(
       controller,
       { redactMessage: vi.fn(() => redact.promise) } as unknown as MatrixGateway,
@@ -488,7 +488,7 @@ describe("RelayController optimistic relation concurrency", () => {
 
   it("restores only the targeted own reaction when its removal fails", async () => {
     const redact = deferred<SendMessageResult>();
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = install(
       controller,
       { redactMessage: vi.fn(() => redact.promise) } as unknown as MatrixGateway,
@@ -561,13 +561,13 @@ describe("RelayController optimistic relation concurrency", () => {
   });
 });
 
-describe("RelayController incoming device verification", () => {
+describe("DelimaController incoming device verification", () => {
   beforeEach(() => {
-    useRelayStore.getState().signOut("system");
+    useDelimaStore.getState().signOut("system");
   });
 
   it("projects pending request metadata into settings and removes it on clear", () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     internal.session = session;
     internal.gateway = { cryptoState: "ready" } as unknown as MatrixGateway;
@@ -590,15 +590,15 @@ describe("RelayController incoming device verification", () => {
   });
 });
 
-describe("RelayController encrypted timeline cache policy", () => {
+describe("DelimaController encrypted timeline cache policy", () => {
   beforeEach(() => {
-    useRelayStore.getState().signOut("system");
+    useDelimaStore.getState().signOut("system");
   });
 
   it("never caches an optimistic body after a room enables encryption", async () => {
     const putTimeline = vi.fn(async () => undefined);
     const deleteTimeline = vi.fn(async () => undefined);
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     internal.session = session;
     internal.gateway = {
@@ -609,7 +609,7 @@ describe("RelayController encrypted timeline cache policy", () => {
       putTimeline,
       deleteTimeline,
       deleteDraft: vi.fn(async () => undefined),
-    } as unknown as RelayStorage;
+    } as unknown as DelimaStorage;
 
     const baseConversation: Conversation = {
       id: ROOM_ID,
@@ -650,14 +650,14 @@ describe("RelayController encrypted timeline cache policy", () => {
     const putConversations = vi.fn(async () => undefined);
     const putTimeline = vi.fn(async () => undefined);
     const deleteTimeline = vi.fn(async () => undefined);
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as ControllerInternals;
     internal.session = session;
     internal.storage = {
       putConversations,
       putTimeline,
       deleteTimeline,
-    } as unknown as RelayStorage;
+    } as unknown as DelimaStorage;
     const unresolved: Conversation = {
       id: ROOM_ID,
       name: "Resolving security",

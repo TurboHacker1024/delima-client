@@ -34,7 +34,7 @@ import type {
   GlobalSearchResultViewModel,
   SearchScope,
 } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 const REMOTE_SEARCH_MIN_LENGTH = 2;
 const SEARCH_DEBOUNCE_MS = 180;
@@ -206,7 +206,7 @@ export function GlobalSearch({
         setOpeningResultKey(undefined);
         setResultOpenFailure({
           result,
-          message: `Relay couldn’t open ${result.title}. The result may have moved or may not be available yet.`,
+          message: `Delima couldn’t open ${result.title}. The result may have moved or may not be available yet.`,
         });
         setFullOpen(openedFromFullSearch);
         setQuickOpen(!openedFromFullSearch);
@@ -303,20 +303,20 @@ export function GlobalSearch({
         data-open={quickOpen && Boolean(trimmedQuery)}
       >
         <Search aria-hidden="true" />
-        <label className={styles.srOnly} htmlFor="relay-global-search">
+        <label className={styles.srOnly} htmlFor="delima-global-search">
           Search
         </label>
         <input
           ref={searchRef}
-          id="relay-global-search"
+          id="delima-global-search"
           type="search"
           role="combobox"
           aria-expanded={quickOpen && Boolean(trimmedQuery)}
-          aria-controls="relay-search-results"
+          aria-controls="delima-search-results"
           aria-autocomplete="list"
           aria-activedescendant={
             quickOpen && safeActiveQuickResult >= 0
-              ? `relay-search-result-${safeActiveQuickResult}`
+              ? `delima-search-result-${safeActiveQuickResult}`
               : undefined
           }
           placeholder="Search"
@@ -471,7 +471,7 @@ function QuickSearchResults({
   return (
     <div className={styles.searchResults}>
       <div
-        id="relay-search-results"
+        id="delima-search-results"
         role="listbox"
         aria-label="Search suggestions"
         className={styles.quickSearchList}
@@ -480,10 +480,10 @@ function QuickSearchResults({
           <section
             className={styles.quickSearchGroup}
             role="group"
-            aria-labelledby={`relay-quick-${group.id}`}
+            aria-labelledby={`delima-quick-${group.id}`}
             key={group.id}
           >
-            <h2 id={`relay-quick-${group.id}`}>{group.label}</h2>
+            <h2 id={`delima-quick-${group.id}`}>{group.label}</h2>
             {group.results.map((result) => {
               const currentIndex = optionIndex++;
               return (
@@ -491,7 +491,7 @@ function QuickSearchResults({
                   key={`${result.kind}:${result.id}`}
                   result={result}
                   query={query}
-                  id={`relay-search-result-${currentIndex}`}
+                  id={`delima-search-result-${currentIndex}`}
                   role="option"
                   aria-selected={currentIndex === activeResult}
                   compact
@@ -662,7 +662,7 @@ function FullSearchDialog({
       >
         <header className={styles.fullSearchHeader}>
           <div>
-            <h2 id={titleId}>Search Relay</h2>
+            <h2 id={titleId}>Search Delima</h2>
             <p>Find people, conversations, messages, and files.</p>
           </div>
           <button
@@ -675,7 +675,7 @@ function FullSearchDialog({
           </button>
           <label className={styles.fullSearchInput}>
             <Search aria-hidden="true" />
-            <span className={styles.srOnly}>Search Relay</span>
+            <span className={styles.srOnly}>Search Delima</span>
             <input
               data-modal-initial-focus
               type="search"
@@ -818,13 +818,13 @@ function FullSearchDialog({
 
           {!query.trim() ? (
             <SearchEmptyState
-              title="Search everything in Relay"
+              title="Search everything in Delima"
               detail="Enter a name, conversation, message, or filename."
             />
           ) : loading && !results.length ? (
             <SearchEmptyState
               loading
-              title="Searching Relay"
+              title="Searching Delima"
               detail="Looking across messages, people, conversations, and files."
             />
           ) : !results.length ? (

@@ -1,4 +1,4 @@
-.relayRoot {
+.delimaRoot {
   --r-canvas: #f3f5f4;
   --r-surface: #ffffff;
   --r-surface-raised: #ffffff;
@@ -46,7 +46,7 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.relayRoot[data-theme="dark"] {
+.delimaRoot[data-theme="dark"] {
   --r-canvas: #151b19;
   --r-surface: #1d2522;
   --r-surface-raised: #25302c;
@@ -79,7 +79,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .relayRoot[data-theme="system"] {
+  .delimaRoot[data-theme="system"] {
     --r-canvas: #151b19;
     --r-surface: #1d2522;
     --r-surface-raised: #25302c;
@@ -112,24 +112,24 @@
   }
 }
 
-.relayRoot *,
-.relayRoot *::before,
-.relayRoot *::after {
+.delimaRoot *,
+.delimaRoot *::before,
+.delimaRoot *::after {
   box-sizing: border-box;
 }
 
-.relayRoot button,
-.relayRoot input,
-.relayRoot textarea {
+.delimaRoot button,
+.delimaRoot input,
+.delimaRoot textarea {
   color: inherit;
   font: inherit;
 }
 
-.relayRoot button {
+.delimaRoot button {
   -webkit-tap-highlight-color: transparent;
 }
 
-.relayRoot :focus-visible {
+.delimaRoot :focus-visible {
   outline: 3px solid var(--r-focus);
   outline-offset: 2px;
 }
@@ -1840,7 +1840,7 @@ button.activityItem:hover { background: var(--r-surface-hover); }
 }
 
 @media (max-width: 820px) {
-  .relayRoot { --r-rail-width: 58px; }
+  .delimaRoot { --r-rail-width: 58px; }
   .chatBody,
   .sectionBody { grid-template-columns: var(--r-rail-width) minmax(0, 1fr); }
   .conversationListCell,
@@ -1912,7 +1912,7 @@ button.activityItem:hover { background: var(--r-surface-hover); }
 }
 
 @media (max-width: 430px) {
-  .relayRoot { --r-rail-width: 52px; }
+  .delimaRoot { --r-rail-width: 52px; }
   .navigationRail { padding-inline: 4px; }
   .navigationRail button { min-height: 48px; }
   .navigationRail button > span:last-child { display: none; }
@@ -1953,9 +1953,9 @@ button.activityItem:hover { background: var(--r-surface-hover); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .relayRoot *,
-  .relayRoot *::before,
-  .relayRoot *::after {
+  .delimaRoot *,
+  .delimaRoot *::before,
+  .delimaRoot *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.001ms !important;
     animation-duration: 0.001ms !important;

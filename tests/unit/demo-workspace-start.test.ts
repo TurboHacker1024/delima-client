@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RelayController } from "@/src/application/relay-controller";
-import { useRelayStore } from "@/src/application/relay-store";
+import { DelimaController } from "@/src/application/delima-controller";
+import { useDelimaStore } from "@/src/application/delima-store";
 import type { MatrixSession } from "@/src/services/matrix-service";
 
 const demoSession: MatrixSession = {
   id: "demo:alex",
   serverUrl: "https://matrix.example.com",
-  userId: "@alex:relay.local",
-  deviceId: "RELAYDEMO",
+  userId: "@alex:delima.local",
+  deviceId: "DELIMADEMO",
   accessToken: "demo-token",
   createdAt: 1,
   lastUsedAt: 1,
@@ -20,70 +20,70 @@ interface DemoControllerInternals {
 }
 
 afterEach(() => {
-  useRelayStore.getState().signOut();
+  useDelimaStore.getState().signOut();
 });
 
 describe("controlled demo workspace", () => {
   it("starts after presence and Teams-style receipt projection are added", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     await expect(
       (controller as unknown as { startDemoWorkspace(session: unknown): Promise<void> })
         .startDemoWorkspace(demoSession),
     ).resolves.toBeUndefined();
 
-    const view = useRelayStore.getState().view;
+    const view = useDelimaStore.getState().view;
     expect(view).toMatchObject({ mode: "app" });
     if (view.mode !== "app") throw new Error("Expected demo workspace");
     expect(view.conversations.find((conversation) => conversation.name === "Jordan Lee")).toMatchObject({
       presence: "available",
     });
     expect(
-      useRelayStore.getState().conversationDetails["!jordan:relay.local"]?.messages[0]?.readBy,
-    ).toEqual([{ userId: "@jordan:relay.local", name: "Jordan Lee" }]);
+      useDelimaStore.getState().conversationDetails["!jordan:delima.local"]?.messages[0]?.readBy,
+    ).toEqual([{ userId: "@jordan:delima.local", name: "Jordan Lee" }]);
     expect(
       view.activity.find(
         (item) =>
           item.kind === "invitation" &&
-          item.conversationId === "!research:relay.local",
+          item.conversationId === "!research:delima.local",
       ),
     ).toBeDefined();
     controller.dispose();
   });
 
   it("keeps the full demo workspace when a person is blocked or unblocked", async () => {
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as DemoControllerInternals;
     internal.session = demoSession;
     internal.initializeSearchIndex = vi.fn(async () => undefined);
     await internal.startDemoWorkspace(demoSession);
 
-    const initialView = useRelayStore.getState().view;
+    const initialView = useDelimaStore.getState().view;
     if (initialView.mode !== "app") throw new Error("Expected demo workspace");
     const initialConversationIds = initialView.conversations
       .map(({ id }) => id)
       .sort();
     expect(initialConversationIds.length).toBeGreaterThan(1);
 
-    await controller.actions.onSetUserBlocked!("@jordan:relay.local", true);
+    await controller.actions.onSetUserBlocked!("@jordan:delima.local", true);
 
-    const blockedView = useRelayStore.getState().view;
+    const blockedView = useDelimaStore.getState().view;
     if (blockedView.mode !== "app") throw new Error("Expected demo workspace");
     expect(blockedView.conversations.map(({ id }) => id).sort()).toEqual(
       initialConversationIds,
     );
     expect(blockedView.settings.security.blockedUserIds).toEqual([
-      "@jordan:relay.local",
+      "@jordan:delima.local",
     ]);
     expect(
-      useRelayStore.getState().conversationDetails["!jordan:relay.local"],
+      useDelimaStore.getState().conversationDetails["!jordan:delima.local"],
     ).toMatchObject({
-      blockedParticipantIds: ["@jordan:relay.local"],
+      blockedParticipantIds: ["@jordan:delima.local"],
       isBlockedDirect: true,
     });
 
-    await controller.actions.onSetUserBlocked!("@jordan:relay.local", false);
+    await controller.actions.onSetUserBlocked!("@jordan:delima.local", false);
 
-    const unblockedView = useRelayStore.getState().view;
+    const unblockedView = useDelimaStore.getState().view;
     if (unblockedView.mode !== "app") throw new Error("Expected demo workspace");
     expect(unblockedView.conversations.map(({ id }) => id).sort()).toEqual(
       initialConversationIds,

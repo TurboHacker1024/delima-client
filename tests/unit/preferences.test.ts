@@ -21,7 +21,7 @@ describe("local preferences", () => {
   });
 
   it("falls back to system for malformed values", () => {
-    localStorage.setItem("relay:preference:theme", "matrix-rainbow");
+    localStorage.setItem("delima:preference:theme", "matrix-rainbow");
     expect(loadThemePreference()).toBe("system");
   });
 

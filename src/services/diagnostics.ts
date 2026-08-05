@@ -34,7 +34,7 @@ export class DevelopmentDiagnostics {
     const safeEvent = Object.fromEntries(
       Object.entries(event).filter(([key]) => !FORBIDDEN_KEYS.test(key)),
     );
-    console.debug("[Relay diagnostics]", safeEvent);
+    console.debug("[Delima diagnostics]", safeEvent);
   }
 }
 

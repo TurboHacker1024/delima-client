@@ -1074,7 +1074,7 @@ describe("MatrixEncryptionTrustAdapter", () => {
     const generated = {
       privateKey,
       encodedPrivateKey: "ABCD EFGH IJKL",
-      keyInfo: { name: "Relay recovery" },
+      keyInfo: { name: "Delima recovery" },
     };
     const bootstrapSecretStorage = vi.fn(async (options) => {
       await options.createSecretStorageKey?.();

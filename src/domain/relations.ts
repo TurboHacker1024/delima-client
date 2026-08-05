@@ -25,7 +25,7 @@ export function stripMatrixFormattedReplyFallback(
 }
 
 /**
- * Relay-owned relation records. Matrix event/content parsing stays in the
+ * Delima-owned relation records. Matrix event/content parsing stays in the
  * adapter; application, storage, and UI code consume this serializable shape.
  */
 interface MessageRelationBase {

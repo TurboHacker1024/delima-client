@@ -1,4 +1,4 @@
-export type RelaySection = "activity" | "chat" | "settings";
+export type DelimaSection = "activity" | "chat" | "settings";
 
 export type ThemePreference = "light" | "dark" | "system";
 
@@ -15,7 +15,7 @@ export interface ConnectionViewModel {
   /** A plain-language explanation. Never pass tokens or private message content. */
   message?: string;
   retryingInSeconds?: number;
-  /** A different Relay tab owns the Matrix sync for this account. */
+  /** A different Delima tab owns the Matrix sync for this account. */
   isSecondaryTab?: boolean;
 }
 
@@ -124,7 +124,7 @@ export interface ConversationViewModel {
   typingParticipants?: readonly ParticipantPresenceViewModel[];
   /** Exact Matrix IDs whose visible room membership intersects the account block list. */
   blockedParticipantIds?: readonly string[];
-  /** Relay could not verify the full shared-room roster against the block list. */
+  /** Delima could not verify the full shared-room roster against the block list. */
   blockedMembershipUnknown?: boolean;
   /** Blocking makes a joined one-to-one conversation non-interactive. */
   isBlockedDirect?: boolean;
@@ -191,7 +191,7 @@ export interface SecuritySettingsViewModel {
   blockedUserIds?: readonly string[];
 }
 
-export interface RelaySettingsViewModel {
+export interface DelimaSettingsViewModel {
   notifications: NotificationSettingsViewModel;
   security: SecuritySettingsViewModel;
 }
@@ -210,15 +210,15 @@ export interface AuthenticationViewModel {
   errorDetails?: string;
 }
 
-export interface RelaySignedOutViewModel {
+export interface DelimaSignedOutViewModel {
   mode: "auth";
   authentication: AuthenticationViewModel;
   theme: ThemePreference;
 }
 
-export interface RelaySignedInViewModel {
+export interface DelimaSignedInViewModel {
   mode: "app";
-  section: RelaySection;
+  section: DelimaSection;
   theme: ThemePreference;
   connection: ConnectionViewModel;
   profile: ProfileViewModel;
@@ -226,13 +226,13 @@ export interface RelaySignedInViewModel {
   activeConversationId?: string;
   activeConversation?: ConversationViewModel;
   activity: readonly ActivityItemViewModel[];
-  settings: RelaySettingsViewModel;
+  settings: DelimaSettingsViewModel;
   isConversationListLoading?: boolean;
   conversationListError?: string;
   preferredConversationPaneWidth?: number;
 }
 
-export type RelayViewModel = RelaySignedOutViewModel | RelaySignedInViewModel;
+export type DelimaViewModel = DelimaSignedOutViewModel | DelimaSignedInViewModel;
 
 export interface LoginRequest {
   serverAddress: string;
@@ -333,7 +333,7 @@ export interface VerificationSasViewModel {
   decimal?: readonly [number, number, number];
 }
 
-export interface RelayActions {
+export interface DelimaActions {
   onLogin(request: LoginRequest): void | Promise<void>;
   onDiscoverLogin?(input: {
     accountAddress?: string;
@@ -341,7 +341,7 @@ export interface RelayActions {
   }): Promise<LoginDiscoveryViewModel>;
   onStartSso?(discovery: LoginDiscoveryViewModel, providerId?: string): Promise<void>;
   onLogout(): void | Promise<void>;
-  onNavigate(section: RelaySection): void;
+  onNavigate(section: DelimaSection): void;
   onOpenConversation(conversationId: string, messageId?: string): void;
   onDraftChange(conversationId: string, value: string): void;
   onSendMessage(
@@ -412,9 +412,9 @@ export interface RelayActions {
   onOpenHelp?(): void;
 }
 
-export interface RelayAppProps {
-  view: RelayViewModel;
-  actions: RelayActions;
+export interface DelimaAppProps {
+  view: DelimaViewModel;
+  actions: DelimaActions;
   brandName?: string;
 }
 import type { EncryptionTrustState } from "../domain/encryption-trust";

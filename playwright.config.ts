@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const requestedPort = process.env.RELAY_E2E_PORT;
+const requestedPort = process.env.DELIMA_E2E_PORT;
 const port =
   requestedPort && /^\d{2,5}$/u.test(requestedPort)
     ? Number(requestedPort)
@@ -24,7 +24,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `NEXT_PUBLIC_RELAY_ENABLE_DEMO=true npm run dev -- --port ${port}`,
+    command: `NEXT_PUBLIC_DELIMA_ENABLE_DEMO=true npm run dev -- --port ${port}`,
     url: baseURL,
     reuseExistingServer: !process.env.CI && !requestedPort,
     timeout: 120_000,

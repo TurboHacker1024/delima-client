@@ -74,7 +74,7 @@ export class BrowserNotificationService {
 
   /**
    * Install the receiver and click hand-off for standards-based web push. A
-   * Matrix pusher/web-push gateway still has to be configured by the Relay
+   * Matrix pusher/web-push gateway still has to be configured by the Delima
    * deployment before it can deliver a payload after this page is closed.
    */
   public async prepareBackgroundDelivery(): Promise<BackgroundDeliveryState> {
@@ -83,7 +83,7 @@ export class BrowserNotificationService {
       return this.backgroundDelivery;
     }
     try {
-      await navigator.serviceWorker.register("/relay-notifications-sw.js", { scope: "/" });
+      await navigator.serviceWorker.register("/delima-notifications-sw.js", { scope: "/" });
       if (!this.serviceWorkerBound) {
         navigator.serviceWorker.addEventListener("message", (event: MessageEvent<unknown>) => {
           const target = notificationTarget(event.data);
@@ -108,11 +108,11 @@ export class BrowserNotificationService {
   public takeLaunchTarget(): NotificationTarget | undefined {
     if (typeof window === "undefined") return undefined;
     const url = new URL(window.location.href);
-    const conversationId = url.searchParams.get("relay_room");
-    const eventId = url.searchParams.get("relay_event");
+    const conversationId = url.searchParams.get("delima_room");
+    const eventId = url.searchParams.get("delima_event");
     if (!conversationId || !eventId) return undefined;
-    url.searchParams.delete("relay_room");
-    url.searchParams.delete("relay_event");
+    url.searchParams.delete("delima_room");
+    url.searchParams.delete("delima_event");
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
     return { conversationId, eventId };
   }
@@ -140,7 +140,7 @@ export class BrowserNotificationService {
 
     const notification = new Notification(candidate.conversationName, {
       body: candidate.preview,
-      tag: `relay:${candidate.eventId}`,
+      tag: `delima:${candidate.eventId}`,
     });
     this.delivered.add(candidate.eventId);
     const senderNotifications =
@@ -182,14 +182,14 @@ export class BrowserNotificationService {
   private logDecision(eventId: string, reason: NotificationDecision["reason"]): void {
     if (!this.isDevelopment) return;
     // Event IDs are opaque and message contents are never included.
-    console.debug("[Relay notifications]", { eventId, reason });
+    console.debug("[Delima notifications]", { eventId, reason });
   }
 }
 
 function notificationTarget(value: unknown): NotificationTarget | undefined {
   if (!value || typeof value !== "object") return undefined;
   const record = value as Record<string, unknown>;
-  if (record.type !== "relay:notification-open") return undefined;
+  if (record.type !== "delima:notification-open") return undefined;
   return typeof record.conversationId === "string" && typeof record.eventId === "string"
     ? { conversationId: record.conversationId, eventId: record.eventId }
     : undefined;

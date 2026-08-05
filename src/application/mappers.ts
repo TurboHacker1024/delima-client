@@ -23,7 +23,7 @@ import type {
   ConversationViewModel,
   MessageViewModel,
   ProfileViewModel,
-  RelaySettingsViewModel,
+  DelimaSettingsViewModel,
 } from "@/src/ui/types";
 import { formattedBodyToSegments } from "./formatting";
 
@@ -190,14 +190,14 @@ function decryptionExplanation(
     case "MEGOLM_KEY_WITHHELD":
       return "The sending device withheld this message key.";
     case "SENDER_IDENTITY_PREVIOUSLY_VERIFIED":
-      return "The sender’s verified identity changed, so Relay did not decrypt this message.";
+      return "The sender’s verified identity changed, so Delima did not decrypt this message.";
     case "UNSIGNED_SENDER_DEVICE":
     case "UNKNOWN_SENDER_DEVICE":
-      return "Relay could not verify the device that sent this message.";
+      return "Delima could not verify the device that sent this message.";
     case "OLM_UNKNOWN_MESSAGE_INDEX":
       return "The available session key starts after this message.";
     default:
-      return "The message key is not available yet. Relay will retry when a device or backup provides it.";
+      return "The message key is not available yet. Delima will retry when a device or backup provides it.";
   }
 }
 
@@ -347,7 +347,7 @@ export function buildActivity(
       id: `connection:${connection.state}`,
       kind: "connection",
       title: connection.message ?? "Connection needs attention",
-      description: "Relay will keep trying when it is safe to do so.",
+      description: "Delima will keep trying when it is safe to do so.",
       timestamp: Date.now(),
     });
   }
@@ -409,7 +409,7 @@ export function profileFromSession(
 
 export function defaultSettings(
   encryptedMessagingAvailable: boolean,
-): RelaySettingsViewModel {
+): DelimaSettingsViewModel {
   const supported = typeof Notification !== "undefined";
   const permission = supported ? Notification.permission : "denied";
   return {
@@ -418,7 +418,7 @@ export function defaultSettings(
       permission,
       enabled: permission === "granted",
       description:
-        "Relay can alert you while this browser is open. Background delivery is available when your Relay deployment has a configured push gateway.",
+        "Delima can alert you while this browser is open. Background delivery is available when your Delima deployment has a configured push gateway.",
       backgroundDelivery:
         typeof navigator !== "undefined" && "serviceWorker" in navigator
           ? "unconfigured"

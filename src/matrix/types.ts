@@ -141,7 +141,7 @@ export interface MatrixSearchRecord {
   readonly source: MatrixSearchRecordSource;
   /** Synapse relevance score. Local-history records do not have one. */
   readonly rank?: number;
-  /** True when Relay decrypted this record locally before indexing it. */
+  /** True when Delima decrypted this record locally before indexing it. */
   readonly encrypted: boolean;
   readonly linkUrl?: string;
   readonly attachmentName?: string;

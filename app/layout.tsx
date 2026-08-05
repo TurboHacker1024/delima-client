@@ -13,14 +13,14 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const title = "Relay — secure workplace conversations";
+const title = "Delima — secure workplace conversations";
 const description =
   "A fast Matrix client with encrypted messages, recoverable history, and a familiar workplace chat experience.";
 
 const baseMetadata: Metadata = {
   title,
   description,
-  applicationName: "Relay",
+  applicationName: "Delima",
   referrer: "strict-origin-when-cross-origin",
 };
 
@@ -58,7 +58,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       type: "website",
       url: origin,
-      siteName: "Relay",
+      siteName: "Delima",
       title,
       description,
       images: [

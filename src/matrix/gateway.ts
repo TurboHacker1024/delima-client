@@ -117,7 +117,7 @@ interface MatrixClientSyncInternals {
 /**
  * matrix-js-sdk 41.9.0's MatrixClient.syncLeftRooms() creates an internal
  * derived promise without a rejection handler. Calling SyncApi directly keeps
- * the same SDK parsing/store behavior while ensuring Relay owns the only
+ * the same SDK parsing/store behavior while ensuring Delima owns the only
  * promise chain. The fallback exists for narrow test doubles only.
  */
 async function syncArchivedRoomsWithoutUnhandledRejection(
@@ -143,7 +143,7 @@ interface MatrixCryptoStoreLease {
 
 interface AvatarResolution {
   readonly url?: string;
-  /** True when Relay verified and materialized the image into a blob URL. */
+  /** True when Delima verified and materialized the image into a blob URL. */
   readonly materialized: boolean;
 }
 
@@ -175,7 +175,7 @@ async function awaitGatewayAbortable<T>(
 function cryptoLeaseError(): MatrixGatewayError {
   return new MatrixGatewayError(
     "crypto-unavailable",
-    "Relay encryption is already open for this account in another tab. Close that tab and try again.",
+    "Delima encryption is already open for this account in another tab. Close that tab and try again.",
     true,
   );
 }
@@ -208,7 +208,7 @@ export async function acquireMatrixCryptoStoreLease(
   const hold = new Promise<void>((resolve) => {
     releaseHold = resolve;
   });
-  const lockName = `relay:matrix-crypto:${storageNamespace}`;
+  const lockName = `delima:matrix-crypto:${storageNamespace}`;
   let request: Promise<void>;
   try {
     request = locks.request<void>(
@@ -488,7 +488,7 @@ export class MatrixSdkGateway implements MatrixGateway {
         lazyLoadMembers: options.lazyLoadMembers ?? true,
         pendingEventOrdering: "chronological",
         // Presence cannot be hidden from one Matrix account. When anyone is
-        // blocked, Relay appears offline globally instead of leaking a live
+        // blocked, Delima appears offline globally instead of leaking a live
         // presence signal to a blocked member of a shared room.
         disablePresence:
           !this.ignoredUsersAuthoritative || this.ignoredUserIds.size > 0,
@@ -681,7 +681,7 @@ export class MatrixSdkGateway implements MatrixGateway {
   /**
    * Initial sync normally supplies a recent timeline window for every room.
    * Homeserver/SDK caches can occasionally leave a room with only state or
-   * relation events, though, which gives Relay neither a preview nor a stable
+   * relation events, though, which gives Delima neither a preview nor a stable
    * activity timestamp. Repair only those unresolved rooms, with bounded
    * concurrency, until the first displayable event or the true beginning.
    */
@@ -1892,7 +1892,7 @@ export class MatrixSdkGateway implements MatrixGateway {
             this.confirmedUnencryptedRoomIds.add(room.roomId);
           }
         } catch {
-          // Unknown is deliberately fail-closed for Relay's plaintext cache.
+          // Unknown is deliberately fail-closed for Delima's plaintext cache.
           this.confirmedUnencryptedRoomIds.delete(room.roomId);
         }
       }
@@ -2178,7 +2178,7 @@ export class MatrixSdkGateway implements MatrixGateway {
     throw new MatrixGatewayError(
       "privacy-blocked",
       conversation.blockedMembershipUnknown
-        ? "Relay is still checking this conversation against your blocked list."
+        ? "Delima is still checking this conversation against your blocked list."
         : "Unblock this person before sending them a message.",
       true,
     );

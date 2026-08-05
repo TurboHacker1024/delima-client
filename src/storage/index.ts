@@ -1,3 +1,3 @@
 export * from "./database";
-export * from "./relay-storage";
+export * from "./delima-storage";
 export * from "./schema";

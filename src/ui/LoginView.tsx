@@ -16,7 +16,7 @@ import type {
   LoginDiscoveryViewModel,
   LoginRequest,
 } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface LoginViewProps {
   brandName: string;

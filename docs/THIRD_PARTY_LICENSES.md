@@ -2,17 +2,17 @@
 
 This inventory is based on `package.json`, `package-lock.json`, and the installed package manifests for the locked versions. SPDX identifiers are reported as declared by each package; this document is informational and is not legal advice or a substitute for the license texts shipped with a release.
 
-## Relay source license
+## Delima source license
 
-Relay is currently marked `private` in `package.json`, has no `license` field, and this repository has no root `LICENSE` file. No open-source license for Relay's own application source should be inferred from its dependencies. If the project is distributed or opened to third parties, choose a project license (or proprietary terms), add its complete text, and add a matching SPDX identifier to `package.json`.
+Delima is currently marked `private` in `package.json`, has no `license` field, and this repository has no root `LICENSE` file. No open-source license for Delima's own application source should be inferred from its dependencies. If the project is distributed or opened to third parties, choose a project license (or proprietary terms), add its complete text, and add a matching SPDX identifier to `package.json`.
 
-Third-party components remain governed by their own licenses regardless of Relay's eventual license.
+Third-party components remain governed by their own licenses regardless of Delima's eventual license.
 
 ## Direct runtime dependencies
 
 These dependencies can contribute code or assets to the browser/worker application.
 
-| Package | Declared → locked | Declared license | Use in Relay | Project/source |
+| Package | Declared → locked | Declared license | Use in Delima | Project/source |
 | --- | --- | --- | --- | --- |
 | `dompurify` | `^3.4.12` → `3.4.12` | `(MPL-2.0 OR Apache-2.0)` | Sanitizes untrusted Matrix formatted bodies before they become inert UI segments. | [DOMPurify](https://github.com/cure53/DOMPurify) |
 | `idb` | `^8.0.3` → `8.0.3` | `ISC` | Promise-based IndexedDB database, migrations, and transactions. | [idb](https://github.com/jakearchibald/idb) |
@@ -24,7 +24,7 @@ These dependencies can contribute code or assets to the browser/worker applicati
 | `react-dom` | `19.2.7` → `19.2.7` | `MIT` | Browser DOM rendering and hydration. | [React](https://react.dev) |
 | `zustand` | `^5.0.14` → `5.0.14` | `MIT` | Current application/view-model state. | [Zustand](https://github.com/pmndrs/zustand) |
 
-`matrix-js-sdk` transitively installs `@matrix-org/matrix-sdk-crypto-wasm` `18.3.1`, declared `Apache-2.0`, including a browser-loadable WebAssembly crypto runtime. It must be included in the shipped artifact's notices even though Relay does not list it directly.
+`matrix-js-sdk` transitively installs `@matrix-org/matrix-sdk-crypto-wasm` `18.3.1`, declared `Apache-2.0`, including a browser-loadable WebAssembly crypto runtime. It must be included in the shipped artifact's notices even though Delima does not list it directly.
 
 ## Direct development and build dependencies
 
@@ -56,7 +56,7 @@ Source/project links for these packages are available in their installed manifes
 
 ## Transitive security override
 
-`package.json` pins transitive `postcss` to `8.5.20` through npm `overrides`. Next `16.2.10`'s stable dependency path otherwise resolves an older affected PostCSS release; upstream characterizes the relevant exposure as build-time-only for standard Next users, but Relay keeps the audited patched pin as defense in depth. PostCSS `8.5.20` declares the `MIT` license.
+`package.json` pins transitive `postcss` to `8.5.20` through npm `overrides`. Next `16.2.10`'s stable dependency path otherwise resolves an older affected PostCSS release; upstream characterizes the relevant exposure as build-time-only for standard Next users, but Delima keeps the audited patched pin as defense in depth. PostCSS `8.5.20` declares the `MIT` license.
 
 With the current lockfile, both `npm audit --omit=dev` and full `npm audit` report zero vulnerabilities. Audit results describe this exact dependency graph and can change as the advisory database changes.
 
@@ -96,7 +96,7 @@ Common SPDX license texts are available from the SPDX License List: [MIT](https:
 - **libvips binaries:** optional `sharp` paths include platform-specific `@img/sharp-libvips-*` packages declared `LGPL-3.0-or-later` and `@img/sharp-*` packages with combined Apache/LGPL/MIT expressions. They are reachable through Next and Cloudflare/Miniflare tooling. A server or future desktop binary redistribution requires an LGPL compliance review and corresponding notices/source-offer strategy where applicable.
 - **Compatibility data:** `caniuse-lite` declares `CC-BY-4.0`; attribution requirements must be preserved if that data is redistributed in an applicable form.
 - **Crypto WASM:** `@matrix-org/matrix-sdk-crypto-wasm` is part of encrypted-room support and may be emitted as a separate WASM artifact. Preserve Apache-2.0 notices with it.
-- **Playwright browsers:** browser binaries downloaded by `npx playwright install` have their own upstream third-party notices and are outside npm lock metadata. They are test infrastructure and should not be bundled into Relay distributions unintentionally.
+- **Playwright browsers:** browser binaries downloaded by `npx playwright install` have their own upstream third-party notices and are outside npm lock metadata. They are test infrastructure and should not be bundled into Delima distributions unintentionally.
 - **Fonts:** `app/layout.tsx` uses `next/font/google` for Geist variants. A production build normally self-hosts generated font assets; font license/notices are outside this npm-only count and must be captured from the exact emitted font files before distribution.
 - **Platform artifacts:** Cloudflare `workerd`, image tooling, and future Electron/Tauri/native packages can have binary-level notices that a JavaScript lockfile scanner misses.
 

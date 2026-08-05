@@ -28,7 +28,7 @@ export function ignoredUserIdsForClient(
   return serverIgnoredUserIdsForClient(client);
 }
 
-/** Reads the SDK/account-data value even when Relay has a local in-flight override. */
+/** Reads the SDK/account-data value even when Delima has a local in-flight override. */
 export function serverIgnoredUserIdsForClient(
   client: MatrixSdkClient,
 ): ReadonlySet<string> {

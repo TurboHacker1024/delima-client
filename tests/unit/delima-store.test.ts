@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { useRelayStore } from "@/src/application/relay-store";
+import { useDelimaStore } from "@/src/application/delima-store";
 
 const settings = {
   notifications: {
@@ -14,10 +14,10 @@ const settings = {
   },
 };
 
-describe("relay application store", () => {
+describe("delima application store", () => {
   beforeEach(() => {
-    useRelayStore.getState().signOut("system");
-    useRelayStore.getState().startWorkspace({
+    useDelimaStore.getState().signOut("system");
+    useDelimaStore.getState().startWorkspace({
       profile: { displayName: "Alex", accountAddress: "@alex:example.org" },
       conversations: [
         { id: "one", name: "One" },
@@ -32,12 +32,12 @@ describe("relay application store", () => {
   });
 
   it("preserves one draft per conversation while switching", () => {
-    useRelayStore.getState().setDraft("one", "First draft");
-    useRelayStore.getState().openConversation("two");
-    useRelayStore.getState().setDraft("two", "Second draft");
-    useRelayStore.getState().openConversation("one");
+    useDelimaStore.getState().setDraft("one", "First draft");
+    useDelimaStore.getState().openConversation("two");
+    useDelimaStore.getState().setDraft("two", "Second draft");
+    useDelimaStore.getState().openConversation("one");
 
-    const state = useRelayStore.getState();
+    const state = useDelimaStore.getState();
     expect(state.view.mode).toBe("app");
     if (state.view.mode !== "app") return;
     expect(state.view.activeConversation?.draft).toBe("First draft");
@@ -53,19 +53,19 @@ describe("relay application store", () => {
       timestamp: 1,
       status: "sending" as const,
     };
-    useRelayStore.getState().appendMessage("one", message);
-    useRelayStore.getState().appendMessage("one", message);
+    useDelimaStore.getState().appendMessage("one", message);
+    useDelimaStore.getState().appendMessage("one", message);
 
-    expect(useRelayStore.getState().conversationDetails.one?.messages).toHaveLength(1);
+    expect(useDelimaStore.getState().conversationDetails.one?.messages).toHaveLength(1);
   });
 
   it("updates one conversation without reordering or rebuilding unrelated details", () => {
-    const before = useRelayStore.getState();
+    const before = useDelimaStore.getState();
     const untouchedSummary =
       before.view.mode === "app" ? before.view.conversations[1] : undefined;
     const untouchedDetail = before.conversationDetails.two;
 
-    useRelayStore.getState().upsertConversationData(
+    useDelimaStore.getState().upsertConversationData(
       { id: "one", name: "One", preview: "Newest message" },
       {
         id: "one",
@@ -83,7 +83,7 @@ describe("relay application store", () => {
       [],
     );
 
-    const after = useRelayStore.getState();
+    const after = useDelimaStore.getState();
     expect(after.view.mode).toBe("app");
     if (after.view.mode !== "app") return;
     expect(after.view.conversations.map(({ id }) => id)).toEqual(["one", "two"]);

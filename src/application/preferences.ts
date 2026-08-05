@@ -1,7 +1,7 @@
 import type { ThemePreference } from "@/src/ui/types";
 
-const THEME_KEY = "relay:preference:theme";
-const PANE_WIDTH_KEY = "relay:preference:conversation-pane-width";
+const THEME_KEY = "delima:preference:theme";
+const PANE_WIDTH_KEY = "delima:preference:conversation-pane-width";
 const MIN_PANE_WIDTH = 264;
 const MAX_PANE_WIDTH = 460;
 

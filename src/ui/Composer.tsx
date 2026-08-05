@@ -4,7 +4,7 @@ import { KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useS
 import { AlertCircle, File, Image as ImageIcon, LoaderCircle, Paperclip, Reply, Send, WifiOff, X } from "lucide-react";
 import { formatFileSize, isSafeInlineImage, validateAttachment } from "@/src/domain/media";
 import type { ConnectionState, ConversationViewModel, MessageViewModel } from "./types";
-import styles from "./RelayApp.module.css";
+import styles from "./DelimaApp.module.css";
 
 interface ComposerProps {
   conversation: ConversationViewModel;
@@ -166,7 +166,7 @@ export function Composer({
       {isSecondaryTab ? (
         <div className={styles.composerNotice} id={hintId} role="status">
           <WifiOff aria-hidden="true" />
-          <span>Sending is available in the Relay tab that is syncing this account.</span>
+          <span>Sending is available in the Delima tab that is syncing this account.</span>
         </div>
       ) : null}
       {error ? (
@@ -217,7 +217,7 @@ export function Composer({
         <label className={styles.srOnly} htmlFor={`composer-${conversation.id}`}>Message {conversation.name}</label>
         <textarea
           ref={textareaRef}
-          data-relay-composer
+          data-delima-composer
           id={`composer-${conversation.id}`}
           rows={1}
           value={draft}

@@ -2,13 +2,13 @@
 
 import { KeyboardEvent, useRef } from "react";
 import { Activity, MessageCircle, Settings } from "lucide-react";
-import type { RelaySection } from "./types";
-import styles from "./RelayApp.module.css";
+import type { DelimaSection } from "./types";
+import styles from "./DelimaApp.module.css";
 
 interface NavigationRailProps {
-  selected: RelaySection;
+  selected: DelimaSection;
   activityCount: number;
-  onNavigate(section: RelaySection): void;
+  onNavigate(section: DelimaSection): void;
 }
 
 const destinations = [

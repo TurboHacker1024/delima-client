@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createDemoWorkspace } from "../../src/application/demo-workspace";
-import { RelayController } from "../../src/application/relay-controller";
-import { useRelayStore } from "../../src/application/relay-store";
+import { DelimaController } from "../../src/application/delima-controller";
+import { useDelimaStore } from "../../src/application/delima-store";
 import type { MatrixSession } from "../../src/services/matrix-service";
 
 interface DemoControllerInternals {
@@ -11,16 +11,16 @@ interface DemoControllerInternals {
 
 const demoSession: MatrixSession = {
   id: "demo:participant-test",
-  serverUrl: "https://demo.relay.local",
-  userId: "@alex:relay.local",
-  deviceId: "RELAYDEMO",
+  serverUrl: "https://demo.delima.local",
+  userId: "@alex:delima.local",
+  deviceId: "DELIMADEMO",
   accessToken: "demo-token",
   createdAt: 1,
   lastUsedAt: 1,
 };
 
 afterEach(() => {
-  useRelayStore.getState().signOut("light");
+  useDelimaStore.getState().signOut("light");
 });
 
 describe("demo participant metadata", () => {
@@ -38,7 +38,7 @@ describe("demo participant metadata", () => {
     }
 
     expect(
-      fixture.conversationDetails["!launch:relay.local"],
+      fixture.conversationDetails["!launch:delima.local"],
     ).toMatchObject({
       participantCount: 11,
       membersComplete: false,
@@ -47,11 +47,11 @@ describe("demo participant metadata", () => {
 
   it("keeps newly created and invited demo-room roster metadata coherent", async () => {
     const fixture = createDemoWorkspace(1_000_000);
-    useRelayStore.getState().startWorkspace({
+    useDelimaStore.getState().startWorkspace({
       ...fixture,
       connection: { state: "connected" },
     });
-    const controller = new RelayController();
+    const controller = new DelimaController();
     const internal = controller as unknown as DemoControllerInternals;
     internal.session = demoSession;
     internal.demoSession = true;
@@ -60,16 +60,16 @@ describe("demo participant metadata", () => {
       direct: false,
       encrypted: true,
       inviteUserIds: [
-        "@maya:relay.local",
-        "@theo:relay.local",
-        "@priya:relay.local",
-        "@jordan:relay.local",
-        "@marcus:relay.local",
+        "@maya:delima.local",
+        "@theo:delima.local",
+        "@priya:delima.local",
+        "@jordan:delima.local",
+        "@marcus:delima.local",
       ],
       name: "Small demo team",
     });
 
-    expect(useRelayStore.getState().conversationDetails[roomId]).toMatchObject({
+    expect(useDelimaStore.getState().conversationDetails[roomId]).toMatchObject({
       participantCount: 6,
       participantNames: [
         "Maya Chen",
@@ -82,9 +82,9 @@ describe("demo participant metadata", () => {
       participantSummary: "6 participants",
     });
 
-    await controller.actions.onInviteUser!(roomId, "@taylor:relay.local");
+    await controller.actions.onInviteUser!(roomId, "@taylor:delima.local");
 
-    expect(useRelayStore.getState().conversationDetails[roomId]).toMatchObject({
+    expect(useDelimaStore.getState().conversationDetails[roomId]).toMatchObject({
       participantCount: 7,
       participantNames: [
         "Maya Chen",

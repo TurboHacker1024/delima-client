@@ -20,7 +20,7 @@ export function matrixStorageNamespace(
   userId?: string,
   deviceId?: string,
 ): string {
-  return `relay-${namespaceHash(`${baseUrl}\u0000${userId ?? "anonymous"}\u0000${deviceId ?? "none"}`)}`;
+  return `delima-${namespaceHash(`${baseUrl}\u0000${userId ?? "anonymous"}\u0000${deviceId ?? "none"}`)}`;
 }
 
 function browserIndexedDb(): IDBFactory | undefined {
@@ -71,7 +71,7 @@ export class OfficialMatrixClientFactory implements MatrixClientFactory {
       baseUrl: options.baseUrl,
       timelineSupport: true,
       useAuthorizationHeader: true,
-      // Relay currently presents SAS only. Advertising QR methods without a QR
+      // Delima currently presents SAS only. Advertising QR methods without a QR
       // surface can strand both devices in an unfinishable verification.
       verificationMethods: ["m.sas.v1"],
       // The broker intentionally accepts a narrower structural description and
