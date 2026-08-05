@@ -1,6 +1,7 @@
 "use client";
 
 import { KeyboardEvent, memo, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import {
   AlertCircle,
   Archive,
@@ -126,7 +127,7 @@ export const ConversationList = memo(function ConversationList({
 
         {!loading && !error && conversations.length === 0 ? (
           <div className={styles.emptyList}>
-            <span className={styles.emptyGlyph} aria-hidden="true">R</span>
+            <Image className={styles.emptyGlyph} src="/delima-orb-256.png" alt="" width={48} height={48} aria-hidden="true" unoptimized />
             <h2>No conversations yet</h2>
             <p>When you join a conversation, it will appear here.</p>
             {onNewConversation ? <button type="button" onClick={onNewConversation}>Start a conversation</button> : null}

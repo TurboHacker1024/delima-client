@@ -161,11 +161,7 @@
   flex: 0 0 30px;
   place-items: center;
   border-radius: var(--r-radius-sm);
-  color: var(--r-accent-contrast);
-  background: var(--r-accent);
-  font-size: 15px;
-  font-weight: 760;
-  letter-spacing: -0.03em;
+  object-fit: contain;
 }
 
 .emptyGlyph {
@@ -176,6 +172,7 @@
   border-radius: 50%;
   color: var(--r-accent);
   background: var(--r-accent-soft);
+  object-fit: contain;
   font-size: 17px;
   font-weight: 750;
 }

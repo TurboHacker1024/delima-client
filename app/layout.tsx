@@ -22,6 +22,13 @@ const baseMetadata: Metadata = {
   description,
   applicationName: "Delima",
   referrer: "strict-origin-when-cross-origin",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/delima-orb-256.png", type: "image/png", sizes: "256x256" },
+    ],
+    apple: [{ url: "/delima-orb-emerald.png", sizes: "1024x1024", type: "image/png" }],
+  },
 };
 
 function requestOrigin(requestHeaders: Headers): URL {

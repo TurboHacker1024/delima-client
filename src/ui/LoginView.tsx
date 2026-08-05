@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useId, useRef, useState } from "react";
+import Image from "next/image";
 import {
   AlertCircle,
   Building2,
@@ -312,7 +313,7 @@ function serverLabel(value: string): string {
 function Brand({ brandName }: { brandName: string }) {
   return (
     <div className={styles.authBrand} aria-label={brandName}>
-      <span className={styles.brandMark} aria-hidden="true">{brandName.trim().charAt(0).toLocaleUpperCase() || "R"}</span>
+      <Image className={styles.brandMark} src="/delima-orb-256.png" alt="" width={30} height={30} priority unoptimized />
       <span>{brandName}</span>
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   AlertTriangle,
   ChevronDown,
@@ -135,7 +136,7 @@ export function TopBar({
   return (
     <header className={styles.topBar}>
       <div className={styles.topBrand} aria-label={brandName}>
-        <span className={styles.brandMark} aria-hidden="true">{brandName.trim().charAt(0).toLocaleUpperCase() || "R"}</span>
+        <Image className={styles.brandMark} src="/delima-orb-256.png" alt="" width={30} height={30} priority unoptimized />
         <strong>{brandName}</strong>
       </div>
 

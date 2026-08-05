@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import Image from "next/image";
 import {
   AlertCircle,
   ArrowDown,
@@ -829,7 +830,7 @@ function TimelineConversation({
 
           {conversation.timelineState !== "loading" && conversation.timelineState !== "error" && conversation.historyState === "complete" && messages.length === 0 ? (
             <div className={styles.timelineState}>
-              <span className={styles.emptyGlyph} aria-hidden="true">R</span>
+              <Image className={styles.emptyGlyph} src="/delima-orb-256.png" alt="" width={48} height={48} aria-hidden="true" unoptimized />
               <h2>{conversation.isBlockedDirect ? "Messages from this person are hidden" : conversation.isReadOnly ? "No retained messages" : "Start the conversation"}</h2>
               <p>
                 {conversation.isBlockedDirect
@@ -843,7 +844,7 @@ function TimelineConversation({
 
           {conversation.timelineState === "ready" && conversation.historyState === "idle" && messages.length === 0 ? (
             <div className={styles.timelineState} role="status">
-              <span className={styles.emptyGlyph} aria-hidden="true">R</span>
+              <Image className={styles.emptyGlyph} src="/delima-orb-256.png" alt="" width={48} height={48} aria-hidden="true" unoptimized />
               <h2>{conversation.isBlockedDirect ? "Messages from this person are hidden" : "No recent messages loaded"}</h2>
               <p>{conversation.isBlockedDirect ? "Unblock this account in Settings if you want to use this conversation again." : "Load earlier messages to continue through this conversation’s retained history."}</p>
             </div>
