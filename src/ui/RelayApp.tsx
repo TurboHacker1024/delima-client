@@ -1,0 +1,517 @@
+"use client";
+
+import {
+  Component,
+  type CSSProperties,
+  type ErrorInfo,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  AlertTriangle,
+  Archive,
+  ArrowLeft,
+  Info,
+  LockKeyhole,
+  MessageCircle,
+  RefreshCw,
+  ShieldAlert,
+  UserX,
+  WifiOff,
+} from "lucide-react";
+import { ActivityView } from "./ActivityView";
+import { Avatar } from "./Avatar";
+import { Composer } from "./Composer";
+import { ConversationList } from "./ConversationList";
+import { ConversationDetailsDialog } from "./ConversationDetailsDialog";
+import { LoginView } from "./LoginView";
+import { NavigationRail } from "./NavigationRail";
+import { NewConversationDialog } from "./NewConversationDialog";
+import { SettingsView } from "./SettingsView";
+import { Timeline, type TimelineScrollSnapshot } from "./Timeline";
+import { TopBar } from "./TopBar";
+import type {
+  ConnectionViewModel,
+  ConversationViewModel,
+  RelayActions,
+  RelayAppProps,
+  RelaySection,
+  RelaySignedInViewModel,
+} from "./types";
+import styles from "./RelayApp.module.css";
+
+const MIN_PANE_WIDTH = 248;
+const MAX_PANE_WIDTH = 440;
+const DEFAULT_PANE_WIDTH = 328;
+
+export function RelayApp({ view, actions, brandName = "Relay" }: RelayAppProps) {
+  return (
+    <RelayErrorBoundary>
+      <div className={styles.relayRoot} data-theme={view.theme}>
+        {view.mode === "auth" ? (
+          <LoginView
+            brandName={brandName}
+            authentication={view.authentication}
+            onLogin={actions.onLogin}
+            onDiscoverLogin={actions.onDiscoverLogin}
+            onStartSso={actions.onStartSso}
+          />
+        ) : (
+          <SignedInShell brandName={brandName} view={view} actions={actions} />
+        )}
+      </div>
+    </RelayErrorBoundary>
+  );
+}
+
+function SignedInShell({
+  brandName,
+  view,
+  actions,
+}: {
+  brandName: string;
+  view: RelaySignedInViewModel;
+  actions: RelayActions;
+}) {
+  const [mobilePane, setMobilePane] = useState<"list" | "conversation">(
+    view.activeConversation ? "conversation" : "list",
+  );
+  const [newConversationOpen, setNewConversationOpen] = useState(false);
+  const [detailsConversationId, setDetailsConversationId] = useState<string>();
+  const [paneWidth, setPaneWidth] = useState(() => initialPaneWidth(view.preferredConversationPaneWidth));
+  const paneWidthRef = useRef(paneWidth);
+  const resizeStart = useRef<{ pointerX: number; width: number } | undefined>(undefined);
+  const [timelinePositionStore] = useState(() => new Map<string, TimelineScrollSnapshot>());
+  const activityCount = useMemo(
+    () => view.activity.reduce((count, item) => count + (item.isUnread ? 1 : 0), 0),
+    [view.activity],
+  );
+
+  useEffect(() => {
+    function handleSettingsShortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+        event.preventDefault();
+        setMobilePane("list");
+        actions.onNavigate("settings");
+      }
+    }
+    window.addEventListener("keydown", handleSettingsShortcut);
+    return () => window.removeEventListener("keydown", handleSettingsShortcut);
+  }, [actions]);
+
+  useEffect(() => {
+    const preferred = view.preferredConversationPaneWidth;
+    if (preferred === undefined) return;
+    const clamped = clampPaneWidth(preferred);
+    const frame = requestAnimationFrame(() => {
+      paneWidthRef.current = clamped;
+      setPaneWidth(clamped);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view.preferredConversationPaneWidth]);
+
+  const openConversation = useCallback((conversationId: string, messageId?: string) => {
+    setMobilePane("conversation");
+    if (view.section !== "chat") actions.onNavigate("chat");
+    actions.onOpenConversation(conversationId, messageId);
+  }, [actions, view.section]);
+
+  const navigate = useCallback((section: RelaySection) => {
+    if (section === "chat") setMobilePane("list");
+    actions.onNavigate(section);
+  }, [actions]);
+
+  function finishResize(width = paneWidthRef.current) {
+    const clamped = clampPaneWidth(width);
+    paneWidthRef.current = clamped;
+    setPaneWidth(clamped);
+    actions.onConversationPaneWidthChange?.(clamped);
+    resizeStart.current = undefined;
+  }
+
+  function handleResizeStart(event: ReactPointerEvent<HTMLDivElement>) {
+    resizeStart.current = { pointerX: event.clientX, width: paneWidthRef.current };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleResizeMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = resizeStart.current;
+    if (!start) return;
+    const nextWidth = clampPaneWidth(start.width + event.clientX - start.pointerX);
+    paneWidthRef.current = nextWidth;
+    setPaneWidth(nextWidth);
+  }
+
+  const rootStyle = { "--conversation-pane-width": `${paneWidth}px` } as CSSProperties;
+
+  return (
+    <div className={styles.appShell} style={rootStyle}>
+      <TopBar
+        brandName={brandName}
+        connection={view.connection}
+        profile={view.profile}
+        conversations={view.conversations}
+        activeConversation={view.activeConversation}
+        blockedUserIds={view.settings.security.blockedUserIds}
+        onOpenConversation={openConversation}
+        onSearch={actions.onGlobalSearch}
+        onOpenSearchResult={actions.onOpenGlobalSearchResult}
+        onOpenSettings={() => navigate("settings")}
+        onLogout={actions.onLogout}
+        onRetryConnection={actions.onRetryConnection}
+        onOpenHelp={actions.onOpenHelp}
+      />
+
+      <div
+        className={`${styles.appBody} ${view.section === "chat" ? styles.chatBody : styles.sectionBody}`}
+        data-mobile-pane={view.activeConversationId ? mobilePane : "list"}
+      >
+        <NavigationRail selected={view.section} activityCount={activityCount} onNavigate={navigate} />
+
+        {view.section === "chat" ? (
+          <>
+            <div className={styles.conversationListCell}>
+              <ConversationList
+                conversations={view.conversations}
+                selectedId={view.activeConversationId}
+                loading={view.isConversationListLoading}
+                error={view.conversationListError}
+                onOpen={openConversation}
+                onNewConversation={actions.onCreateConversation ? () => setNewConversationOpen(true) : undefined}
+                onRetry={actions.onRetryConnection}
+              />
+            </div>
+            <div
+              className={styles.paneResizer}
+              role="separator"
+              aria-label="Resize conversation list"
+              aria-orientation="vertical"
+              aria-valuemin={MIN_PANE_WIDTH}
+              aria-valuemax={MAX_PANE_WIDTH}
+              aria-valuenow={paneWidth}
+              tabIndex={0}
+              onPointerDown={handleResizeStart}
+              onPointerMove={handleResizeMove}
+              onPointerUp={() => finishResize()}
+              onPointerCancel={() => finishResize()}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft") { event.preventDefault(); finishResize(paneWidth - 16); }
+                if (event.key === "ArrowRight") { event.preventDefault(); finishResize(paneWidth + 16); }
+                if (event.key === "Home") { event.preventDefault(); finishResize(MIN_PANE_WIDTH); }
+                if (event.key === "End") { event.preventDefault(); finishResize(MAX_PANE_WIDTH); }
+              }}
+            />
+            <div className={styles.mainConversation}>
+              {view.activeConversation ? (
+                <ConversationView
+                  key={view.activeConversation.id}
+                  conversation={view.activeConversation}
+                  connection={view.connection}
+                  actions={actions}
+                  timelinePositionStore={timelinePositionStore}
+                  onBack={() => setMobilePane("list")}
+                  onOpenDetails={() => {
+                    setDetailsConversationId(view.activeConversation?.id);
+                    if (view.activeConversation) actions.onOpenConversationDetails?.(view.activeConversation.id);
+                  }}
+                />
+              ) : (
+                <NoConversationSelected />
+              )}
+            </div>
+          </>
+        ) : view.section === "activity" ? (
+          <ActivityView
+            items={view.activity}
+            onOpenConversation={openConversation}
+            onAcceptInvitation={actions.onAcceptInvitation}
+            onDeclineInvitation={actions.onDeclineInvitation}
+          />
+        ) : (
+          <SettingsView
+            settings={view.settings}
+            theme={view.theme}
+            currentUserId={view.profile.accountAddress}
+            onThemeChange={actions.onThemeChange}
+            onRequestNotificationPermission={actions.onRequestNotificationPermission}
+            onNotificationsEnabledChange={actions.onNotificationsEnabledChange}
+            onNotificationModeChange={actions.onNotificationModeChange}
+            onQuietHoursChange={actions.onQuietHoursChange}
+            onVerifyDevice={actions.onVerifyDevice}
+            onSetupSecureRecovery={actions.onSetupSecureRecovery}
+            onRecoverSecureHistory={actions.onRecoverSecureHistory}
+            onInterruptEncryptionTrust={actions.onInterruptEncryptionTrust}
+            onSetUserBlocked={actions.onSetUserBlocked}
+          />
+        )}
+      </div>
+      {newConversationOpen && actions.onCreateConversation ? (
+        <NewConversationDialog
+          onClose={() => setNewConversationOpen(false)}
+          onSearchUsers={actions.onSearchUsers}
+          onCreate={actions.onCreateConversation}
+          onCreated={(conversationId) => {
+            setNewConversationOpen(false);
+            openConversation(conversationId);
+          }}
+        />
+      ) : null}
+      {detailsConversationId && view.activeConversation?.id === detailsConversationId ? (
+        <ConversationDetailsDialog
+          conversation={view.activeConversation}
+          notificationMode={view.settings.notifications.roomModes?.[detailsConversationId] ?? "default"}
+          onClose={() => setDetailsConversationId(undefined)}
+          onSearchUsers={actions.onSearchUsers}
+          onInviteUser={
+            actions.onInviteUser &&
+            !view.activeConversation.isReadOnly &&
+            !view.activeConversation.isBlockedDirect &&
+            !view.activeConversation.isBlockVerificationPending
+              ? (userId) => actions.onInviteUser!(detailsConversationId, userId)
+              : undefined
+          }
+          onSetUserBlocked={actions.onSetUserBlocked}
+          onNotificationModeChange={actions.onRoomNotificationModeChange ? (mode) => actions.onRoomNotificationModeChange!(detailsConversationId, mode) : undefined}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function ConversationView({
+  conversation,
+  connection,
+  actions,
+  timelinePositionStore,
+  onBack,
+  onOpenDetails,
+}: {
+  conversation: ConversationViewModel;
+  connection: ConnectionViewModel;
+  actions: RelayActions;
+  timelinePositionStore: Map<string, TimelineScrollSnapshot>;
+  onBack(): void;
+  onOpenDetails(): void;
+}) {
+  const [replyTo, setReplyTo] = useState<ConversationViewModel["messages"][number]>();
+  const interactionsDisabled =
+    conversation.isReadOnly === true ||
+    conversation.isBlockedDirect === true ||
+    conversation.isBlockVerificationPending === true;
+  const visibleReplyTo =
+    replyTo &&
+    conversation.messages.some(
+      (message) =>
+        message.id === replyTo.id &&
+        !conversation.blockedParticipantIds?.includes(message.senderId),
+    )
+      ? replyTo
+      : undefined;
+
+  const loadOlder = useCallback(
+    () => actions.onLoadOlderMessages?.(conversation.id),
+    [actions, conversation.id],
+  );
+  const retryTimeline = useCallback(
+    () => actions.onRetryTimeline?.(conversation.id),
+    [actions, conversation.id],
+  );
+  const retryMessage = useCallback(
+    (messageId: string) => actions.onRetryMessage(conversation.id, messageId),
+    [actions, conversation.id],
+  );
+  const retryDecryption = useCallback(
+    (messageId: string) => actions.onRetryDecryption?.(conversation.id, messageId),
+    [actions, conversation.id],
+  );
+  const reportVisibleMessages = useCallback(
+    (messageIds: readonly string[]) => actions.onMessagesVisible?.(conversation.id, messageIds),
+    [actions, conversation.id],
+  );
+
+  return (
+    <main className={styles.conversationView} aria-labelledby="active-conversation-title">
+      <header className={styles.conversationHeader}>
+        <button type="button" className={styles.mobileBack} onClick={onBack} aria-label="Back to conversations" title="Back to conversations">
+          <ArrowLeft aria-hidden="true" />
+        </button>
+        <Avatar
+          name={conversation.name}
+          src={conversation.avatarUrl}
+          presence={conversation.presence === "unknown" ? undefined : conversation.presence}
+        />
+        <div className={styles.conversationHeading}>
+          <h1 id="active-conversation-title">
+            {conversation.name}
+            {conversation.isEncrypted ? <LockKeyhole aria-label="Secure conversation" /> : null}
+          </h1>
+          <p>{conversation.statusText || conversation.participantSummary || "Conversation"}</p>
+        </div>
+        {actions.onOpenConversationDetails || actions.onInviteUser || actions.onRoomNotificationModeChange || actions.onSetUserBlocked ? (
+          <button
+            className={styles.headerAction}
+            type="button"
+            onClick={onOpenDetails}
+            aria-label="Conversation details"
+            title="Conversation details"
+          >
+            <Info aria-hidden="true" />
+          </button>
+        ) : null}
+      </header>
+
+      <div className={styles.conversationNotices}>
+        <ConnectionNotice connection={connection} onRetry={actions.onRetryConnection} />
+        <BlockedConversationNotice conversation={conversation} />
+      </div>
+
+      <Timeline
+        conversation={conversation}
+        positionStore={timelinePositionStore}
+        onLoadOlder={
+          actions.onLoadOlderMessages && !conversation.isBlockedDirect
+            ? loadOlder
+            : undefined
+        }
+        onRetryTimeline={actions.onRetryTimeline ? retryTimeline : undefined}
+        onRetryMessage={interactionsDisabled ? undefined : retryMessage}
+        onRetryDecryption={actions.onRetryDecryption ? retryDecryption : undefined}
+        onReply={interactionsDisabled ? undefined : setReplyTo}
+        onEditMessage={!interactionsDisabled && actions.onEditMessage ? (messageId, body) => actions.onEditMessage!(conversation.id, messageId, body) : undefined}
+        onDeleteMessage={!interactionsDisabled && actions.onDeleteMessage ? (messageId) => actions.onDeleteMessage!(conversation.id, messageId) : undefined}
+        onToggleReaction={!interactionsDisabled && actions.onToggleReaction ? (messageId, key) => actions.onToggleReaction!(conversation.id, messageId, key) : undefined}
+        onLoadAttachment={actions.onLoadAttachment ? (messageId, signal) => actions.onLoadAttachment!(conversation.id, messageId, signal) : undefined}
+        onMessagesVisible={!conversation.isBlockedDirect && actions.onMessagesVisible ? reportVisibleMessages : undefined}
+      />
+      {conversation.isReadOnly ? (
+        <div className={styles.archivedComposer} role="note"><Archive aria-hidden="true" /><span><strong>This chat is archived</strong><small>You can browse retained history, but you can’t send messages after leaving.</small></span></div>
+      ) : conversation.isBlockedDirect ? (
+        <div className={`${styles.archivedComposer} ${styles.blockedComposer}`} role="note"><UserX aria-hidden="true" /><span><strong>You blocked this person</strong><small>Sending and message actions are unavailable. Manage blocked people in Settings.</small></span></div>
+      ) : conversation.isBlockVerificationPending ? (
+        <div className={`${styles.archivedComposer} ${styles.blockedComposer}`} role="note"><ShieldAlert aria-hidden="true" /><span><strong>Checking blocked people</strong><small>Sending is paused until Relay verifies who is in this conversation.</small></span></div>
+      ) : (
+        <Composer
+          key={conversation.id}
+          conversation={conversation}
+          connectionState={connection.state}
+          isSecondaryTab={connection.isSecondaryTab}
+          replyTo={visibleReplyTo}
+          onCancelReply={() => setReplyTo(undefined)}
+          onDraftChange={(value) => actions.onDraftChange(conversation.id, value)}
+          onTypingChange={actions.onTypingChange ? (isTyping) => actions.onTypingChange!(conversation.id, isTyping) : undefined}
+          onSend={(body, replyToMessageId) => actions.onSendMessage(conversation.id, body, replyToMessageId)}
+          onSendAttachment={actions.onSendAttachment ? (file, caption, options) => actions.onSendAttachment!(conversation.id, file, caption, options) : undefined}
+        />
+      )}
+    </main>
+  );
+}
+
+function BlockedConversationNotice({
+  conversation,
+}: {
+  conversation: ConversationViewModel;
+}) {
+  const blockedCount = conversation.blockedParticipantIds?.length ?? 0;
+  if (blockedCount === 0 && !conversation.blockedMembershipUnknown) return null;
+  if (blockedCount === 0) {
+    return (
+      <div className={styles.privacyNotice} role="status">
+        <ShieldAlert aria-hidden="true" />
+        <span><strong>{conversation.isBlockVerificationPending ? "Checking this person against your blocked list." : "This room’s full member list is still loading."}</strong><small>{conversation.isBlockVerificationPending ? "Sending stays paused until Relay verifies the participant." : "Relay keeps typing and read receipts private because it cannot yet verify whether a blocked person is here. A blocked room member could still see messages you send."}</small></span>
+      </div>
+    );
+  }
+  if (conversation.isBlockedDirect) {
+    return (
+      <div className={`${styles.privacyNotice} ${styles.privacyNoticeBlocked}`} role="status">
+        <UserX aria-hidden="true" />
+        <span><strong>You blocked this person.</strong><small>Their messages and activity are hidden in Relay.</small></span>
+      </div>
+    );
+  }
+  return (
+    <div className={styles.privacyNotice} role="status">
+      <ShieldAlert aria-hidden="true" />
+      <span><strong>{blockedCount === 1 ? "A blocked person is" : `${blockedCount} blocked people are`} in this conversation.</strong><small>Typing and read receipts stay private, but they may still see messages you send here.</small></span>
+    </div>
+  );
+}
+
+function ConnectionNotice({ connection, onRetry }: { connection: ConnectionViewModel; onRetry?(): void }) {
+  if (connection.state === "connected" || connection.state === "connecting") return null;
+  const isProblem = connection.state === "offline" || connection.state === "sync-error" || connection.state === "session-expired";
+  return (
+    <div className={`${styles.connectionNotice} ${isProblem ? styles.connectionNoticeProblem : ""}`} role="status">
+      {connection.state === "offline" ? <WifiOff aria-hidden="true" /> : connection.state === "reconnecting" ? <RefreshCw className={styles.spin} aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
+      <span>
+        <strong>{connectionTitle(connection)}</strong>
+        {connection.message ? <small>{connection.message}</small> : null}
+      </span>
+      {(connection.isSecondaryTab || connection.state === "offline" || connection.state === "sync-error") && onRetry ? (
+        <button type="button" onClick={onRetry}>Try again</button>
+      ) : null}
+    </div>
+  );
+}
+
+function connectionTitle(connection: ConnectionViewModel): string {
+  if (connection.isSecondaryTab) return "Another Relay tab is active";
+  if (connection.state === "offline") return "You’re offline";
+  if (connection.state === "reconnecting") return "Reconnecting";
+  if (connection.state === "session-expired") return "Your session has expired";
+  return "Some updates may be delayed";
+}
+
+function NoConversationSelected() {
+  return (
+    <main className={styles.noConversation}>
+      <span className={styles.emptyGlyph} aria-hidden="true"><MessageCircle /></span>
+      <h1>Select a conversation</h1>
+      <p>Choose a conversation from the list to read and send messages.</p>
+    </main>
+  );
+}
+
+function initialPaneWidth(preferred?: number): number {
+  return preferred === undefined ? DEFAULT_PANE_WIDTH : clampPaneWidth(preferred);
+}
+
+function clampPaneWidth(width: number): number {
+  return Math.min(MAX_PANE_WIDTH, Math.max(MIN_PANE_WIDTH, Math.round(width)));
+}
+
+interface RelayErrorBoundaryState {
+  failed: boolean;
+}
+
+export class RelayErrorBoundary extends Component<{ children: ReactNode }, RelayErrorBoundaryState> {
+  state: RelayErrorBoundaryState = { failed: false };
+
+  static getDerivedStateFromError(): RelayErrorBoundaryState {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    // Intentionally do not log here: view models may reference private content.
+    void error;
+    void info;
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main className={styles.fatalError} role="alert">
+        <AlertTriangle aria-hidden="true" />
+        <h1>Relay needs to restart this view</h1>
+        <p>Your saved conversations and drafts have not been removed.</p>
+        <button type="button" onClick={() => window.location.reload()}>Reload Relay</button>
+      </main>
+    );
+  }
+}

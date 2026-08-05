@@ -1,0 +1,88 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  min-width: 280px;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button,
+a,
+input,
+textarea,
+select,
+[tabindex] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  color: var(--relay-selection-text, #152419);
+  background: var(--relay-selection, #b8dfc1);
+}
+
+.relay-fatal-error {
+  display: grid;
+  min-height: 100dvh;
+  padding: 2rem;
+  color: #edf2ee;
+  background: #101b22;
+  place-items: center;
+}
+
+.relay-fatal-error > div {
+  width: min(100%, 32rem);
+  padding: 2rem;
+  border: 1px solid #31454b;
+  border-radius: 1rem;
+  background: #18262c;
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 25%);
+}
+
+.relay-fatal-error h1 {
+  margin: 0.35rem 0 0.75rem;
+  font-size: clamp(1.6rem, 5vw, 2.25rem);
+  line-height: 1.1;
+}
+
+.relay-fatal-error p {
+  color: #b8c7c2;
+}
+
+.relay-fatal-error__eyebrow {
+  margin: 0;
+  color: #a8e6cf !important;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.relay-fatal-error button {
+  margin-top: 0.75rem;
+  padding: 0.7rem 1rem;
+  border: 0;
+  border-radius: 0.65rem;
+  color: #10231b;
+  background: #a8e6cf;
+  font-weight: 700;
+  cursor: pointer;
+}

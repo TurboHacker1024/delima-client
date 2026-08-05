@@ -1,0 +1,120 @@
+# Third-party licenses
+
+This inventory is based on `package.json`, `package-lock.json`, and the installed package manifests for the locked versions. SPDX identifiers are reported as declared by each package; this document is informational and is not legal advice or a substitute for the license texts shipped with a release.
+
+## Relay source license
+
+Relay is currently marked `private` in `package.json`, has no `license` field, and this repository has no root `LICENSE` file. No open-source license for Relay's own application source should be inferred from its dependencies. If the project is distributed or opened to third parties, choose a project license (or proprietary terms), add its complete text, and add a matching SPDX identifier to `package.json`.
+
+Third-party components remain governed by their own licenses regardless of Relay's eventual license.
+
+## Direct runtime dependencies
+
+These dependencies can contribute code or assets to the browser/worker application.
+
+| Package | Declared → locked | Declared license | Use in Relay | Project/source |
+| --- | --- | --- | --- | --- |
+| `dompurify` | `^3.4.12` → `3.4.12` | `(MPL-2.0 OR Apache-2.0)` | Sanitizes untrusted Matrix formatted bodies before they become inert UI segments. | [DOMPurify](https://github.com/cure53/DOMPurify) |
+| `idb` | `^8.0.3` → `8.0.3` | `ISC` | Promise-based IndexedDB database, migrations, and transactions. | [idb](https://github.com/jakearchibald/idb) |
+| `lucide-react` | `^1.25.0` → `1.25.0` | `ISC` | Original open-source SVG icon components. | [Lucide](https://lucide.dev) |
+| `matrix-encrypt-attachment` | `1.0.3` → `1.0.3` | `Apache-2.0` | Implements the Matrix encrypted-attachment envelope for client-side file encryption/decryption. | [matrix-encrypt-attachment](https://github.com/matrix-org/matrix-encrypt-attachment) |
+| `matrix-js-sdk` | `41.9.0` → `41.9.0` | `Apache-2.0` | Official Matrix authentication, sync, messaging, receipts, and encryption integration. | [matrix-js-sdk](https://github.com/matrix-org/matrix-js-sdk) |
+| `next` | `16.2.10` → `16.2.10` | `MIT` | Next App Router APIs and runtime used through Vinext. | [Next.js](https://nextjs.org) |
+| `react` | `19.2.7` → `19.2.7` | `MIT` | UI and server component runtime. | [React](https://react.dev) |
+| `react-dom` | `19.2.7` → `19.2.7` | `MIT` | Browser DOM rendering and hydration. | [React](https://react.dev) |
+| `zustand` | `^5.0.14` → `5.0.14` | `MIT` | Current application/view-model state. | [Zustand](https://github.com/pmndrs/zustand) |
+
+`matrix-js-sdk` transitively installs `@matrix-org/matrix-sdk-crypto-wasm` `18.3.1`, declared `Apache-2.0`, including a browser-loadable WebAssembly crypto runtime. It must be included in the shipped artifact's notices even though Relay does not list it directly.
+
+## Direct development and build dependencies
+
+“Development dependency” describes its `package.json` section, not necessarily its absence from deployed output. Vinext, React Server Components, Cloudflare tooling, and their transitive packages can contribute worker/runtime code or generated artifacts.
+
+| Package | Declared → locked | Declared license | Role |
+| --- | --- | --- | --- |
+| `@cloudflare/vite-plugin` | `1.45.1` → `1.45.1` | `MIT` | Cloudflare/Vite development and build integration. |
+| `@playwright/test` | `^1.61.1` → `1.61.1` | `Apache-2.0` | Browser end-to-end test runner. |
+| `@testing-library/jest-dom` | `^6.9.1` → `6.9.1` | `MIT` | DOM test assertions. |
+| `@testing-library/react` | `^16.3.2` → `16.3.2` | `MIT` | React component test utilities. |
+| `@types/node` | `22.19.19` → `22.19.19` | `MIT` | Node.js type declarations. |
+| `@types/react` | `19.2.14` → `19.2.14` | `MIT` | React type declarations. |
+| `@types/react-dom` | `19.2.3` → `19.2.3` | `MIT` | React DOM type declarations. |
+| `@vitejs/plugin-react` | `6.0.2` → `6.0.2` | `MIT` | React compilation and Fast Refresh. |
+| `@vitejs/plugin-rsc` | `0.5.26` → `0.5.26` | `MIT` | React Server Components Vite integration. |
+| `eslint` | `9.39.4` → `9.39.4` | `MIT` | Static linting. |
+| `eslint-config-next` | `16.2.6` → `16.2.6` | `MIT` | Next/React/accessibility lint configuration. |
+| `fake-indexeddb` | `^6.2.5` → `6.2.5` | `Apache-2.0` | IndexedDB implementation for deterministic tests. |
+| `jsdom` | `^29.1.1` → `29.1.1` | `MIT` | DOM test environment. |
+| `react-server-dom-webpack` | `19.2.7` → `19.2.7` | `MIT` | React Server Components transport/runtime expected by the build stack. |
+| `typescript` | `5.9.3` → `5.9.3` | `Apache-2.0` | Compiler and type checker. |
+| `vinext` | `0.0.50` → `0.0.50` | `MIT` | Next-compatible Vite/Cloudflare build and worker runtime. |
+| `vite` | `8.1.5` → `8.1.5` | `MIT` | Build tool and development server. |
+| `vitest` | `^4.1.10` → `4.1.10` | `MIT` | Unit/integration test runner. |
+| `wrangler` | `4.112.0` → `4.112.0` | `MIT OR Apache-2.0` | Cloudflare CLI, local runtime, and deployment tooling. |
+
+Source/project links for these packages are available in their installed manifests and lockfile. The relevant upstream projects are [Cloudflare Workers SDK](https://github.com/cloudflare/workers-sdk), [Playwright](https://playwright.dev), [Testing Library](https://testing-library.com), [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped), [Vite](https://vite.dev), [ESLint](https://eslint.org), [TypeScript](https://www.typescriptlang.org), [Vitest](https://vitest.dev), and [Vinext](https://github.com/cloudflare/vinext).
+
+## Transitive security override
+
+`package.json` pins transitive `postcss` to `8.5.20` through npm `overrides`. Next `16.2.10`'s stable dependency path otherwise resolves an older affected PostCSS release; upstream characterizes the relevant exposure as build-time-only for standard Next users, but Relay keeps the audited patched pin as defense in depth. PostCSS `8.5.20` declares the `MIT` license.
+
+With the current lockfile, both `npm audit --omit=dev` and full `npm audit` report zero vulnerabilities. Audit results describe this exact dependency graph and can change as the advisory database changes.
+
+Do not leave the override unexplained or remove it just to simplify `package.json`. On each Next/Vinext upgrade, check whether the ordinary resolution is already an audited version at least as safe as the override, regenerate the lockfile, run both audits, and run typecheck, lint, tests, and the production build. Remove the override only after those checks pass; otherwise keep it current so it does not block a later security release.
+
+## Locked transitive license inventory
+
+All 695 non-root package entries in the current `package-lock.json` declare license metadata. The counts below include nested copies and platform-specific optional variants; they are lockfile entries, not a count of unique projects or a statement that every entry ships in every target.
+
+| Declared license expression | Locked entries |
+| --- | ---: |
+| `MIT` | 555 |
+| `Apache-2.0` | 54 |
+| `ISC` | 23 |
+| `MPL-2.0` | 16 |
+| `BSD-2-Clause` | 13 |
+| `LGPL-3.0-or-later` | 10 |
+| `BSD-3-Clause` | 6 |
+| `Apache-2.0 AND LGPL-3.0-or-later` | 3 |
+| `CC0-1.0` | 3 |
+| `MIT OR Apache-2.0` | 3 |
+| `BlueOak-1.0.0` | 2 |
+| `MIT-0` | 2 |
+| `(MPL-2.0 OR Apache-2.0)` | 1 |
+| `0BSD` | 1 |
+| `Apache-2.0 AND LGPL-3.0-or-later AND MIT` | 1 |
+| `CC-BY-4.0` | 1 |
+| `Python-2.0` | 1 |
+| **Missing license metadata** | **0** |
+
+Common SPDX license texts are available from the SPDX License List: [MIT](https://spdx.org/licenses/MIT.html), [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html), [ISC](https://spdx.org/licenses/ISC.html), [MPL-2.0](https://spdx.org/licenses/MPL-2.0.html), [LGPL-3.0-or-later](https://spdx.org/licenses/LGPL-3.0-or-later.html), [BSD-2-Clause](https://spdx.org/licenses/BSD-2-Clause.html), [BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html), [CC-BY-4.0](https://spdx.org/licenses/CC-BY-4.0.html), and [Python-2.0](https://spdx.org/licenses/Python-2.0.html).
+
+## Notable transitive and non-lockfile considerations
+
+- **Vendored Next code:** `next/dist/compiled` contains many vendored components and license files that are not represented as separate `package-lock.json` entries. Preserve the notices contributed by the Next package in a distributed worker/application.
+- **MPL-2.0 code:** transitive entries include `@vercel/og`, `satori`, `@resvg/resvg-wasm`, `lightningcss` variants, and `axe-core`. MPL obligations are file-level and require artifact-aware review; do not label all of these “test only” without inspecting the build.
+- **libvips binaries:** optional `sharp` paths include platform-specific `@img/sharp-libvips-*` packages declared `LGPL-3.0-or-later` and `@img/sharp-*` packages with combined Apache/LGPL/MIT expressions. They are reachable through Next and Cloudflare/Miniflare tooling. A server or future desktop binary redistribution requires an LGPL compliance review and corresponding notices/source-offer strategy where applicable.
+- **Compatibility data:** `caniuse-lite` declares `CC-BY-4.0`; attribution requirements must be preserved if that data is redistributed in an applicable form.
+- **Crypto WASM:** `@matrix-org/matrix-sdk-crypto-wasm` is part of encrypted-room support and may be emitted as a separate WASM artifact. Preserve Apache-2.0 notices with it.
+- **Playwright browsers:** browser binaries downloaded by `npx playwright install` have their own upstream third-party notices and are outside npm lock metadata. They are test infrastructure and should not be bundled into Relay distributions unintentionally.
+- **Fonts:** `app/layout.tsx` uses `next/font/google` for Geist variants. A production build normally self-hosts generated font assets; font license/notices are outside this npm-only count and must be captured from the exact emitted font files before distribution.
+- **Platform artifacts:** Cloudflare `workerd`, image tooling, and future Electron/Tauri/native packages can have binary-level notices that a JavaScript lockfile scanner misses.
+
+There are no direct GPL or AGPL dependencies in the current manifests. This statement is not a claim that the complete release has no reciprocal-license obligations: the lock contains LGPL/MPL packages, and vendored/generated/binary artifacts require separate inspection.
+
+## Release compliance checklist
+
+For every release or dependency-lock change:
+
+1. Run `npm ci` from the committed lockfile and fail the build if a package lacks license metadata.
+2. Produce an SPDX or CycloneDX SBOM from the actual browser bundle, Worker bundle, WASM files, fonts, and any desktop/server binaries—not only `package-lock.json`.
+3. Generate a notice bundle containing the full license texts and required copyright/attribution notices for shipped components. Keep it accessible from the distributed product.
+4. Review dual-license choices explicitly. In particular, record which permitted option is used for DOMPurify and Wrangler rather than silently rewriting their declared expressions.
+5. Inspect Next's vendored license directory and source maps/build manifests for packages absent from the lock-level graph.
+6. Check optional/platform-specific packages on every release target, especially `sharp`/`libvips`, Workerd, crypto WASM, and future desktop runtimes.
+7. Keep Playwright browser notices with CI/test images but out of the user distribution unless the browsers are actually redistributed.
+8. Have counsel or a qualified compliance owner review reciprocal-license and attribution obligations before commercial or public distribution.
+9. Update this file whenever `package.json` or `package-lock.json` changes and verify that the locked versions still match installed metadata.
+10. Re-evaluate the PostCSS override after every Next/Vinext upgrade; record why it remains or remove it only when upstream resolution, both audits, and the full validation suite are clean.
+
+This file is a readable engineering inventory. The generated artifact-specific notice bundle, once introduced, should be treated as the distribution source of truth.
