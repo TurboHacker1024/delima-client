@@ -1,7 +1,10 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# dependencies
+# dependencies and package-manager state
 /node_modules
+/.npm
+.npmrc
+!.npmrc.example
 /.pnp
 .pnp.*
 .yarn/*
@@ -14,17 +17,56 @@
 /coverage
 /playwright-report/
 /test-results/
+/blob-report/
+/junit.xml
 
-# next.js
+# build output and framework caches
 /.next/
 /.vinext/
 /out/
+/dist/
+/build-cache/
+/.cache/
+/.vite/
+/.vite-temp/
+/.turbo/
+/.swc/
+/.parcel-cache/
+/.eslintcache
+/.stylelintcache
+/outputs/
+/work/
 
-# misc
+# local databases, temporary files, and OS metadata
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
 .DS_Store
+Thumbs.db
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+*.pid
+
+# local certificates, keys, and credential material
 *.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+credentials*.json
+secrets*.json
+/secrets/
+/.secrets/
 
 # debug
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -37,10 +79,11 @@ yarn-error.log*
 # vercel
 .vercel
 
+# editor and local tooling settings
+.idea/
+.vscode/
+
 # typescript
 next-env.d.ts
 *.tsbuildinfo
-/dist/
 /.wrangler/
-/outputs/
-/work/
