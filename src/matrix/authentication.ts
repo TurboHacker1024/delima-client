@@ -8,7 +8,7 @@ import type {
   TokenLoginRequest,
 } from "./types";
 
-function opaqueSessionId(baseUrl: string, userId: string, deviceId: string): string {
+export function opaqueSessionId(baseUrl: string, userId: string, deviceId: string): string {
   let hash = 5381;
   const input = `${baseUrl}\u0000${userId}\u0000${deviceId}`;
   for (let index = 0; index < input.length; index += 1) {
@@ -178,7 +178,7 @@ export function prepareRestoredSession(
       false,
     );
   }
-  if (session.expiresAt !== undefined && session.expiresAt <= now()) {
+  if (!session.oauth && session.expiresAt !== undefined && session.expiresAt <= now()) {
     throw new MatrixGatewayError(
       "session-expired",
       "Your session has expired. Sign in again.",

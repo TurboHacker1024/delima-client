@@ -18,6 +18,7 @@ interface ConversationDetailsDialogProps {
   onClose(): void;
   onSearchUsers?(query: string): Promise<readonly UserDirectoryItemViewModel[]>;
   onInviteUser?(userId: string): Promise<void>;
+  onLeaveRoom?(): Promise<void>;
   onNotificationModeChange?(mode: NotificationMode | "default"): void | Promise<void>;
   onSetUserBlocked?(userId: string, blocked: boolean): Promise<void>;
 }
@@ -35,6 +36,7 @@ export function ConversationDetailsDialog({
   onClose,
   onSearchUsers,
   onInviteUser,
+  onLeaveRoom,
   onNotificationModeChange,
   onSetUserBlocked,
 }: ConversationDetailsDialogProps) {
@@ -45,6 +47,8 @@ export function ConversationDetailsDialog({
   const [error, setError] = useState<string>();
   const [savingMode, setSavingMode] = useState(false);
   const [unblocking, setUnblocking] = useState(false);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const blockedParticipantIds = conversation.blockedParticipantIds ?? [];
   const participantNames = conversation.participantNames ?? [];
   const participantPresence = new Map(
@@ -69,7 +73,21 @@ export function ConversationDetailsDialog({
       ? `Current participants (${participantCount})`
       : `Participants (${participantCount})`;
 
-  useModalFocus(dialogRef, inviting ? undefined : onClose);
+  useModalFocus(dialogRef, inviting || leaving ? undefined : onClose);
+
+  async function leaveRoom() {
+    if (!onLeaveRoom || leaving) return;
+    setLeaving(true);
+    setError(undefined);
+    try {
+      await onLeaveRoom();
+      onClose();
+    } catch {
+      setError("The room couldn’t be left. Try again when you’re connected.");
+    } finally {
+      setLeaving(false);
+    }
+  }
 
   async function invite(user: UserDirectoryItemViewModel) {
     if (!onInviteUser || inviting) return;
@@ -115,13 +133,13 @@ export function ConversationDetailsDialog({
 
   return (
     <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget && !inviting) onClose();
+      if (event.target === event.currentTarget && !inviting && !leaving) onClose();
     }}>
       <div ref={dialogRef} className={`${styles.dialog} ${styles.detailsDialog}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className={styles.dialogHeader}>
           <span className={styles.dialogIcon}>{conversation.isEncrypted ? <LockKeyhole aria-hidden="true" /> : <Bell aria-hidden="true" />}</span>
           <div><h2 id={titleId}>{conversation.name}</h2><p>{conversation.participantSummary ?? "Conversation details"}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close"><X aria-hidden="true" /></button>
+          <button type="button" onClick={onClose} disabled={leaving} aria-label="Close"><X aria-hidden="true" /></button>
         </header>
         <div className={styles.dialogBody}>
           <section className={styles.detailsSection}>
@@ -233,7 +251,15 @@ export function ConversationDetailsDialog({
           ) : null}
           {error ? <p className={styles.dialogError} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}
         </div>
-        <footer className={styles.dialogFooter}><button type="button" className={styles.primaryButton} onClick={onClose}>Done</button></footer>
+        <footer className={styles.dialogFooter}>
+          {onLeaveRoom && confirmingLeave ? <>
+            <button type="button" className={styles.secondaryButton} onClick={() => setConfirmingLeave(false)} disabled={leaving}>Cancel</button>
+            <button type="button" className={styles.primaryButton} onClick={() => void leaveRoom()} disabled={leaving}>{leaving ? "Leaving…" : "Confirm leave room"}</button>
+          </> : <>
+            {onLeaveRoom ? <button type="button" className={styles.secondaryButton} onClick={() => setConfirmingLeave(true)} disabled={Boolean(inviting)}>Leave room</button> : null}
+            <button type="button" className={styles.primaryButton} onClick={onClose}>Done</button>
+          </>}
+        </footer>
       </div>
     </div>
   );

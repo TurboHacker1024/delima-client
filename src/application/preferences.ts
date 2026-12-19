@@ -8,7 +8,7 @@ const MAX_PANE_WIDTH = 460;
 export function loadThemePreference(): ThemePreference {
   try {
     const value = localStorage.getItem(THEME_KEY);
-    return value === "light" || value === "dark" || value === "system"
+    return value === "light" || value === "dark" || value === "system" || value === "paper" || value === "ocean"
       ? value
       : "system";
   } catch {
@@ -32,7 +32,7 @@ export function applyThemePreference(theme: ThemePreference): void {
         : "light"
       : theme;
   document.documentElement.dataset.theme = resolved;
-  document.documentElement.style.colorScheme = resolved;
+  document.documentElement.style.colorScheme = resolved === "dark" || resolved === "ocean" ? "dark" : "light";
 }
 
 export function loadConversationPaneWidth(): number | undefined {

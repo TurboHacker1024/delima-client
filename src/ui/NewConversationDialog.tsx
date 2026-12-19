@@ -15,6 +15,7 @@ interface NewConversationDialogProps {
   onClose(): void;
   onSearchUsers?(query: string): Promise<readonly UserDirectoryItemViewModel[]>;
   onCreate(request: CreateConversationViewRequest): Promise<string>;
+  onJoinRoom?(address: string): Promise<string>;
   onCreated(conversationId: string): void;
 }
 
@@ -22,6 +23,7 @@ export function NewConversationDialog({
   onClose,
   onSearchUsers,
   onCreate,
+  onJoinRoom,
   onCreated,
 }: NewConversationDialogProps) {
   const titleId = useId();
@@ -32,6 +34,7 @@ export function NewConversationDialog({
   const [encrypted, setEncrypted] = useState(true);
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
+  const [roomAlias, setRoomAlias] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -57,6 +60,19 @@ export function NewConversationDialog({
     }
   }
 
+  async function join() {
+    if (!onJoinRoom || !roomAlias.trim() || submitting) return;
+    setSubmitting(true);
+    setError(undefined);
+    try {
+      onCreated(await onJoinRoom(roomAlias));
+    } catch {
+      setError("The room couldn’t be joined. Check the address and whether you have permission to join.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !submitting) onClose();
@@ -69,6 +85,13 @@ export function NewConversationDialog({
         </header>
 
         <div className={styles.dialogBody}>
+          {onJoinRoom ? (
+            <form className={styles.dialogFields} onSubmit={(event) => { event.preventDefault(); void join(); }}>
+              <label htmlFor={`${nameId}-room`}>Join a room</label>
+              <input id={`${nameId}-room`} value={roomAlias} maxLength={255} placeholder="#room:example.org" onChange={(event) => setRoomAlias(event.currentTarget.value)} />
+              <button type="submit" className={styles.secondaryButton} disabled={!roomAlias.trim() || submitting}>Join room</button>
+            </form>
+          ) : null}
           <UserPicker
             label="People"
             selectedUserIds={selectedUsers.map((user) => user.userId)}

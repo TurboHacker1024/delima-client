@@ -1,6 +1,5 @@
 /**
- * Stable application import path. matrix-js-sdk itself is only imported from
- * src/matrix/factory.ts and must never be imported by React components.
+ * Stable application import path for the Matrix integration.
  */
 export {
   MatrixGatewayError,
@@ -9,6 +8,8 @@ export {
   createMatrixGateway,
   createMatrixSsoUrl,
   discoverMatrixLogin,
+  startMatrixOAuth,
+  takeMatrixOAuthCallback,
 } from "../matrix";
 export type {
   CryptoState,

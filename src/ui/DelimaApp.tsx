@@ -55,11 +55,13 @@ export function DelimaApp({ view, actions, brandName = "Delima" }: DelimaAppProp
       <div className={styles.delimaRoot} data-theme={view.theme}>
         {view.mode === "auth" ? (
           <LoginView
+            key={view.authentication.state === "restoring" ? "restoring" : "login"}
             brandName={brandName}
             authentication={view.authentication}
             onLogin={actions.onLogin}
             onDiscoverLogin={actions.onDiscoverLogin}
             onStartSso={actions.onStartSso}
+            onStartOAuth={actions.onStartOAuth}
           />
         ) : (
           <SignedInShell brandName={brandName} view={view} actions={actions} />
@@ -253,6 +255,7 @@ function SignedInShell({
       {newConversationOpen && actions.onCreateConversation ? (
         <NewConversationDialog
           onClose={() => setNewConversationOpen(false)}
+          onJoinRoom={view.connection.isSecondaryTab ? undefined : actions.onJoinRoom}
           onSearchUsers={actions.onSearchUsers}
           onCreate={actions.onCreateConversation}
           onCreated={(conversationId) => {
@@ -276,6 +279,8 @@ function SignedInShell({
               : undefined
           }
           onSetUserBlocked={actions.onSetUserBlocked}
+          onLeaveRoom={actions.onLeaveRoom && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
+            ? () => actions.onLeaveRoom!(detailsConversationId) : undefined}
           onNotificationModeChange={actions.onRoomNotificationModeChange ? (mode) => actions.onRoomNotificationModeChange!(detailsConversationId, mode) : undefined}
         />
       ) : null}

@@ -667,7 +667,25 @@ export class DelimaController {
     onLogin: (request) => this.login(request),
     onDiscoverLogin: (input) => this.discoverLogin(input),
     onStartSso: (discovery, providerId) => this.startSso(discovery, providerId),
+    onStartOAuth: async (discovery) => {
+      const { startMatrixOAuth } = await import("@/src/services/matrix-service");
+      window.location.assign(await startMatrixOAuth(discovery.serverUrl));
+    },
     onLogout: () => this.logout(),
+    onJoinRoom: async (address) => {
+      const gateway = this.gateway;
+      if (!gateway) throw new Error("Room joining requires an active Matrix session.");
+      const roomId = await gateway.joinRoom(address);
+      if (this.gateway === gateway) {
+        this.conversations = mergeConversationList(this.conversations, gateway.getConversations(), false);
+        this.applyDomainWorkspace(false);
+      }
+      return roomId;
+    },
+    onLeaveRoom: async (roomId) => {
+      if (!this.gateway) throw new Error("Leaving a room requires an active Matrix session.");
+      await this.gateway.leaveRoom(roomId);
+    },
     onNavigate: (section) => useDelimaStore.getState().setSection(section),
     onOpenConversation: (conversationId, messageId) =>
       this.openConversation(conversationId, messageId),
@@ -833,6 +851,7 @@ export class DelimaController {
       serverUrl: discovery.serverUrl,
       passwordSupported: discovery.passwordSupported,
       ssoSupported: discovery.ssoSupported,
+      oauthSupported: discovery.oauthSupported,
       providers: discovery.providers.map((provider) => ({
         id: provider.id,
         name: provider.name,
@@ -865,7 +884,13 @@ export class DelimaController {
   private async completeSsoLogin(run: number): Promise<boolean> {
     const url = new URL(window.location.href);
     const loginToken = url.searchParams.get("loginToken");
-    if (!loginToken) return false;
+    let oauthCallback: (() => Promise<MatrixSession>) | undefined;
+    if (url.searchParams.has("state") || url.hash.includes("state=")) {
+      const { takeMatrixOAuthCallback } = await import("@/src/services/matrix-service");
+      if (run !== this.lifecycle) return true;
+      oauthCallback = takeMatrixOAuthCallback(url);
+    }
+    if (!loginToken && !oauthCallback) return false;
 
     const suppliedState = url.searchParams.get("delima_sso_state");
     const expectedState = sessionStorage.getItem(SSO_STATE_KEY);
@@ -880,15 +905,17 @@ export class DelimaController {
 
     useDelimaStore.getState().setAuthentication({ state: "submitting" });
     try {
-      if (!expectedState || !suppliedState || suppliedState !== expectedState || !serverAddress) {
+      if (!oauthCallback && (!expectedState || !suppliedState || suppliedState !== expectedState || !serverAddress || !loginToken)) {
         throw new Error("invalid-sso-state");
       }
       const gateway = await this.ensureGateway();
-      const session = await gateway.loginWithToken({
-        serverAddress,
-        loginToken,
-        deviceName: "Delima Web",
-      });
+      const session = oauthCallback
+        ? await gateway.restoreSession(await oauthCallback())
+        : await gateway.loginWithToken({
+          serverAddress: serverAddress!,
+          loginToken: loginToken!,
+          deviceName: "Delima Web",
+        });
       if (run !== this.lifecycle) return true;
       this.session = session;
       const privacyRefreshed = await gateway
@@ -923,7 +950,7 @@ export class DelimaController {
       });
       await this.teardownGateway();
     } finally {
-      removeCallbackParameters();
+      if (loginToken && !oauthCallback) removeCallbackParameters();
     }
     return true;
   }
@@ -1570,7 +1597,14 @@ export class DelimaController {
   private async ensureGateway(): Promise<MatrixGateway> {
     if (this.gateway) return this.gateway;
     const { createMatrixGateway } = await import("@/src/services/matrix-service");
-    const gateway = createMatrixGateway();
+    const gateway = createMatrixGateway({
+      onSessionRefresh: async (session) => {
+        if (this.gateway === gateway && this.session?.id === session.id) {
+          this.session = session;
+          await this.saveSession(session);
+        }
+      },
+    });
     this.unsubscribeGateway = gateway.subscribe(this.handleGatewayEvent);
     this.gateway = gateway;
     return gateway;
@@ -5036,6 +5070,7 @@ export class DelimaController {
 
   private currentSettings(encryptedMessagingAvailable: boolean): DelimaSettingsViewModel {
     const settings = this.withStorageNotice(defaultSettings(encryptedMessagingAvailable));
+    settings.accountManagementUrl = this.session?.oauth?.accountManagementUrl;
     settings.notifications.enabled =
       settings.notifications.permission === "granted" && this.notificationEnabled;
     settings.notifications.mode = this.notificationPreferences.mode;
@@ -5089,7 +5124,11 @@ export class DelimaController {
     useDelimaStore.getState().setConnection({ state: "reconnecting", message: "Reconnecting…" });
     try {
       const gateway = await this.ensureGateway();
-      if (!gateway.currentSession) await gateway.restoreSession(this.session);
+      if (!gateway.currentSession) {
+        const latest = await this.storage?.getSession(this.session.id);
+        this.session = await gateway.restoreSession(latest ?? this.session);
+        await this.saveSession(this.session);
+      }
       gateway.seedIgnoredUserIds([...this.blockedUserIds]);
       gateway.stop();
       await gateway.start({ initialTimelineLimit: 30, lazyLoadMembers: true });

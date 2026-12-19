@@ -7,6 +7,7 @@ import {
   Check,
   Clipboard,
   Download,
+  ExternalLink,
   KeyRound,
   LoaderCircle,
   LockKeyhole,
@@ -16,6 +17,8 @@ import {
   ShieldCheck,
   Smartphone,
   Sun,
+  BookOpen,
+  Waves,
   UserX,
   X,
 } from "lucide-react";
@@ -58,6 +61,8 @@ const themeOptions: ReadonlyArray<{
 }> = [
   { value: "light", label: "Light", description: "Always use the light appearance", Icon: Sun },
   { value: "dark", label: "Dark", description: "Always use the dark appearance", Icon: Moon },
+  { value: "paper", label: "Paper", description: "Warm ivory and amber", Icon: BookOpen },
+  { value: "ocean", label: "Ocean", description: "Deep blue and cool teal", Icon: Waves },
   { value: "system", label: "System", description: "Match this device’s appearance", Icon: Monitor },
 ];
 
@@ -339,6 +344,15 @@ export function SettingsView({
         </div>
       </header>
       <div className={`${styles.sectionScroll} ${styles.settingsScroll}`}>
+        {settings.accountManagementUrl ? (
+          <section className={styles.settingsSection} aria-labelledby="account-title">
+            <div className={styles.settingsHeading}>
+              <ExternalLink aria-hidden="true" />
+              <div><h2 id="account-title">Matrix account</h2><p>Manage your sign-in and devices through your homeserver.</p></div>
+            </div>
+            <a className={styles.secondaryButton} href={settings.accountManagementUrl} target="_blank" rel="noopener noreferrer">Manage Matrix account</a>
+          </section>
+        ) : null}
         <section className={styles.settingsSection} aria-labelledby="appearance-title">
           <div className={styles.settingsHeading}>
             <Sun aria-hidden="true" />

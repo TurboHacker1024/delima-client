@@ -33,7 +33,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { formatFileSize, isSafeInlineImage } from "@/src/domain/media";
+import { formatFileSize, inlineAttachmentKind } from "@/src/domain/media";
+import { EmojiPicker } from "./EmojiPicker";
 import { Avatar } from "./Avatar";
 import { formatDateSeparator, formatTime, isSafeLink, isSameCalendarDay } from "./format";
 import type { ConversationViewModel, MessageSegment, MessageViewModel } from "./types";
@@ -1078,6 +1079,7 @@ function MessageRow({
   const [editValue, setEditValue] = useState(message.body);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string>();
 
@@ -1213,10 +1215,14 @@ function MessageRow({
             {reactionPickerOpen ? (
               <div className={styles.reactionPicker} role="menu" aria-label="Choose a reaction">
                 {["👍", "❤️", "😂", "🎉", "👀"].map((emoji) => <button type="button" role="menuitem" key={emoji} onClick={() => void toggleReaction(emoji)} aria-label={`React with ${emoji}`}>{emoji}</button>)}
+                <button type="button" role="menuitem" aria-label="More reactions" onClick={() => setEmojiPickerOpen(true)}>…</button>
               </div>
             ) : null}
           </div>
         ) : null}
+        {emojiPickerOpen && message.canReact ? <EmojiPicker title="React with emoji"
+          onClose={() => setEmojiPickerOpen(false)}
+          onSelect={(emoji) => { setEmojiPickerOpen(false); void toggleReaction(emoji); }} /> : null}
         {message.reactions?.length ? (
           <div className={styles.reactionList} aria-label="Reactions">
             {message.reactions.map((reaction) => (
@@ -1299,7 +1305,8 @@ function AttachmentView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const abortRef = useRef<AbortController | undefined>(undefined);
-  const inlineImage = attachment.kind === "image" && isSafeInlineImage(attachment.mimeType);
+  const inline = attachment.kind === inlineAttachmentKind(attachment.mimeType) ? attachment.kind : "file";
+  const canPreview = inline !== "file";
 
   const load = useCallback(async () => {
     if (objectUrl || loading) return objectUrl;
@@ -1341,26 +1348,30 @@ function AttachmentView({
   }
 
   return (
-    <div className={`${styles.attachmentCard} ${inlineImage ? styles.imageAttachment : ""}`}>
-      {inlineImage && objectUrl ? (
+    <div className={`${styles.attachmentCard} ${inline === "image" ? styles.imageAttachment : ""}`}>
+      {inline === "image" && objectUrl ? (
         // Authenticated Matrix media is exposed only through a short-lived local object URL.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={objectUrl} alt={attachment.name} width={attachment.width} height={attachment.height} draggable={false} />
-      ) : inlineImage && loading ? (
-        <div className={styles.attachmentLoading}><LoaderCircle className={styles.spin} aria-hidden="true" /><span>Loading secure image…</span></div>
-      ) : inlineImage ? (
+      ) : inline === "audio" && objectUrl ? (
+        <audio controls preload="metadata" src={objectUrl} aria-label={attachment.name} />
+      ) : inline === "video" && objectUrl ? (
+        <video controls playsInline preload="metadata" src={objectUrl} aria-label={attachment.name} />
+      ) : canPreview && loading ? (
+        <div className={styles.attachmentLoading}><LoaderCircle className={styles.spin} aria-hidden="true" /><span>Loading secure {inline}…</span></div>
+      ) : canPreview ? (
         <div className={styles.attachmentPreviewPrompt}>
           <ImageIcon aria-hidden="true" />
-          <span>Image preview is available on request.</span>
+          <span>{inline === "image" ? "Image" : inline === "audio" ? "Audio" : "Video"} preview is available on request.</span>
           <button type="button" onClick={() => void load()}>Load preview</button>
         </div>
       ) : null}
       <div className={styles.attachmentMeta}>
-        <span className={styles.attachmentIcon}>{inlineImage ? <ImageIcon aria-hidden="true" /> : <File aria-hidden="true" />}</span>
+        <span className={styles.attachmentIcon}>{inline === "image" ? <ImageIcon aria-hidden="true" /> : <File aria-hidden="true" />}</span>
         <span><strong>{attachment.name}</strong><small>{attachment.size ? formatFileSize(attachment.size) : "Attachment"} · {attachment.mimeType}{attachment.encryptedFile ? " · Encrypted" : ""}</small></span>
         {attachment.encryptedFile ? <LockKeyhole aria-label="Encrypted attachment" /> : null}
         <button type="button" onClick={() => void download()} disabled={loading} aria-label={`Download ${attachment.name}`} title="Download">
-          {loading && !inlineImage ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <Download aria-hidden="true" />}
+          {loading && !canPreview ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <Download aria-hidden="true" />}
         </button>
       </div>
       {error ? <p role="alert"><AlertCircle aria-hidden="true" />{error}<button type="button" onClick={() => void load()}>Try again</button></p> : null}

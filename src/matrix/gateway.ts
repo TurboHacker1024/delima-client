@@ -54,6 +54,7 @@ import {
   downloadMatrixAttachment,
   editMatrixMessage,
   inviteMatrixUser,
+  joinMatrixRoom,
   paginateRoom,
   redactMatrixEvent,
   retryMatrixDecryption,
@@ -101,6 +102,7 @@ import type {
 
 export interface MatrixSdkGatewayOptions {
   readonly factory?: MatrixClientFactory;
+  readonly onSessionRefresh?: (session: MatrixSession) => Promise<void>;
   readonly now?: () => number;
   readonly isOnline?: () => boolean;
   readonly maxReconnectAttempts?: number;
@@ -319,9 +321,11 @@ export class MatrixSdkGateway implements MatrixGateway {
   private pendingVerificationRequestChangeListener: (() => void) | null = null;
   private trustInspectionTimer: ReturnType<typeof setTimeout> | null = null;
   private _connectionState: ConnectionState;
+  private readonly onSessionRefresh?: MatrixSdkGatewayOptions["onSessionRefresh"];
 
   public constructor(options: MatrixSdkGatewayOptions = {}) {
     this.factory = options.factory ?? new OfficialMatrixClientFactory();
+    this.onSessionRefresh = options.onSessionRefresh;
     this.now = options.now ?? Date.now;
     this.isOnline =
       options.isOnline ??
@@ -450,7 +454,7 @@ export class MatrixSdkGateway implements MatrixGateway {
     try {
       const restored = prepareRestoredSession(session, this.now);
       await this.activateSession(restored);
-      return restored;
+      return this.requireSession();
     } catch (error) {
       throw mapSessionError(error);
     }
@@ -1571,6 +1575,19 @@ export class MatrixSdkGateway implements MatrixGateway {
     await inviteMatrixUser(this.requireClient(), roomId, userId);
   }
 
+  public async joinRoom(address: string): Promise<string> {
+    const client = this.requireClient();
+    const session = this.requireSession();
+    const epoch = this.operationEpoch;
+    const roomId = await joinMatrixRoom(client, address);
+    this.assertOperationCurrent(client, session, epoch);
+    return roomId;
+  }
+
+  public async leaveRoom(roomId: string): Promise<void> {
+    await updateMatrixInvitation(this.requireClient(), roomId, false);
+  }
+
   public async acceptInvitation(roomId: string): Promise<void> {
     await updateMatrixInvitation(this.requireClient(), roomId, true);
   }
@@ -1683,7 +1700,10 @@ export class MatrixSdkGateway implements MatrixGateway {
     this.eventBridge.detach();
     this.started = false;
     try {
-      if (handle.client.logout) await handle.client.logout(true);
+      if (handle.revokeOAuth) {
+        handle.client.stopClient();
+        await handle.revokeOAuth();
+      } else if (handle.client.logout) await handle.client.logout(true);
       else handle.client.stopClient();
     } catch (error) {
       serverError = mapOperationError(error, "logout-failed");
@@ -1728,12 +1748,30 @@ export class MatrixSdkGateway implements MatrixGateway {
   }
 
   private async activateSession(session: MatrixSession): Promise<void> {
+    let updatedSession = session;
+    let active = false;
     const next = await this.factory.create({
       baseUrl: session.serverUrl,
       session: {
         accessToken: session.accessToken,
         userId: session.userId,
         deviceId: session.deviceId,
+        ...(session.oauth ? {
+          oauth: session.oauth,
+          onRefresh: async (tokens) => {
+            updatedSession = {
+              ...updatedSession,
+              accessToken: tokens.accessToken,
+              oauth: { ...updatedSession.oauth!, refreshToken: tokens.refreshToken ?? updatedSession.oauth!.refreshToken },
+              expiresAt: tokens.expiry?.getTime(),
+              lastUsedAt: this.now(),
+            };
+            if (!active || this.handle === next) {
+              if (active) this._session = updatedSession;
+              await this.onSessionRefresh?.(updatedSession);
+            }
+          },
+        } : {}),
       },
     });
     try {
@@ -1771,7 +1809,8 @@ export class MatrixSdkGateway implements MatrixGateway {
 
     await this.releaseCurrentClient();
     this.handle = next;
-    this._session = session;
+    this._session = updatedSession;
+    active = true;
     this.ignoredUserIds = new Set(
       serverIgnoredUserIdsForClient(next.client),
     );

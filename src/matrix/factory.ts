@@ -5,6 +5,7 @@ import type {
   MatrixSdkClient,
 } from "./sdk-types";
 import { EphemeralSecretStorageBroker } from "./secret-storage-broker";
+import { refreshMatrixOAuth, revokeMatrixOAuth } from "./oauth";
 
 function namespaceHash(value: string): string {
   let hash = 0x811c9dc5;
@@ -67,6 +68,11 @@ export class OfficialMatrixClientFactory implements MatrixClientFactory {
       ? new IndexedDBCryptoStore(indexedDB, `${storageNamespace}-legacy-crypto`)
       : undefined;
 
+    const { session } = options;
+    const oauth = session?.oauth;
+    let refreshToken = oauth?.refreshToken;
+    let pendingRefresh: ReturnType<typeof refreshMatrixOAuth> | undefined;
+    let signingOut = false;
     const sdkClient = createClient({
       baseUrl: options.baseUrl,
       timelineSupport: true,
@@ -79,6 +85,21 @@ export class OfficialMatrixClientFactory implements MatrixClientFactory {
       cryptoCallbacks: secretStorage.callbacks as never,
       ...(store ? { store } : {}),
       ...(cryptoStore ? { cryptoStore } : {}),
+      ...(oauth ? {
+        refreshToken: oauth.refreshToken,
+        tokenRefreshFunction: async (currentRefreshToken: string) => {
+          if (signingOut) throw new Error("Sign-out in progress");
+          pendingRefresh = refreshMatrixOAuth(oauth, currentRefreshToken);
+          try {
+            const tokens = await pendingRefresh;
+            refreshToken = tokens.refreshToken ?? currentRefreshToken;
+            await session?.onRefresh?.(tokens);
+            return tokens;
+          } finally {
+            pendingRefresh = undefined;
+          }
+        },
+      } : {}),
       ...(options.session
         ? {
             accessToken: options.session.accessToken,
@@ -86,6 +107,7 @@ export class OfficialMatrixClientFactory implements MatrixClientFactory {
             deviceId: options.session.deviceId,
           }
         : {}),
+      ...(options.accessToken ? { accessToken: options.accessToken } : {}),
     });
 
     if (store) await store.startup();
@@ -94,6 +116,13 @@ export class OfficialMatrixClientFactory implements MatrixClientFactory {
       client: sdkClient as unknown as MatrixSdkClient,
       storageNamespace,
       secretStorage,
+      ...(oauth ? {
+        revokeOAuth: async () => {
+          signingOut = true;
+          const tokens = await pendingRefresh?.catch(() => undefined);
+          await revokeMatrixOAuth({ ...oauth, refreshToken: tokens?.refreshToken ?? refreshToken ?? oauth.refreshToken });
+        },
+      } : {}),
     };
   }
 }
