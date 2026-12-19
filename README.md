@@ -4,9 +4,11 @@ Delima is a fast, browser-based Matrix client for workplace conversations. It co
 
 ## Highlights
 
-- Password and Matrix SSO sign-in with homeserver discovery.
+- Matrix OAuth 2.0 browser sign-in with session refresh and revocation, plus homeserver discovery, password sign-in, and Matrix SSO.
 - Direct messages, rooms, invitations, drafts, unread counts, and archived conversations.
-- Replies, edits, reactions, redactions, attachments, and multi-year history navigation.
+- Replies, edits, redactions, searchable Unicode emoji for messages and reactions, and multi-year history navigation.
+- GIF attachments, received stickers, and playback of supported audio and video files.
+- Room joining by alias or ID, room leaving, and five appearance options.
 - Encrypted-room decryption, device verification, key backup, and history recovery through `matrix-js-sdk`.
 - Unified local search for people, conversations, messages, links, and attachment metadata.
 - Presence, typing indicators, read receipts, browser notifications, and blocking.
@@ -26,6 +28,19 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+For Matrix.org, find the sign-in options using your full Matrix ID or `https://matrix-client.matrix.org`. Choose **Continue in browser** to sign in through the Matrix account service. Use **Continue with Single sign-on** when the homeserver offers legacy SSO and rejects your local OAuth callback.
+
+## Run with Docker
+
+```bash
+docker build -t delima-client .
+docker run --rm -p 127.0.0.1:3000:3000 delima-client
+```
+
+Open [http://localhost:3000](http://localhost:3000). For a shared deployment, put the container behind an HTTPS reverse proxy. The image starts as an unprivileged user and defaults to Matrix.org. To change the default homeserver, pass `--build-arg NEXT_PUBLIC_DELIMA_DEFAULT_SERVER=https://your.homeserver.example` during the build.
+
+The container serves the web client. Delima connects to your Matrix homeserver from the browser and keeps its local session and history in that browser.
+
 For browser tests, install Chromium once:
 
 ```bash
@@ -38,12 +53,13 @@ npx playwright install chromium
 | --- | --- |
 | `npm run dev` | Start the development server. |
 | `npm run build` | Create a production build. |
+| `npm run build:container` | Build the standalone Next.js server used by the Docker image. |
 | `npm run start` | Serve the production build. |
 | `npm test` | Run unit and integration tests. |
 | `npm run test:e2e` | Run Playwright browser tests. |
 | `npm run check` | Run typecheck, lint, tests, and the build. |
 
-The current baseline is 421 unit/integration tests and 11 Playwright scenarios. Tests use controlled fixtures and do not require a public Matrix server.
+Tests use controlled fixtures and do not require a public Matrix account.
 
 ## Configuration
 
@@ -70,6 +86,6 @@ Sessions, drafts, preferences, recent cache data, the local search index, and Ma
 
 ## Limitations
 
-Delima is early-stage software. It does not yet include registration, multiple active accounts, Spaces, threads, calls, screen sharing, a full device/session manager, background sync after the browser closes, malware scanning, or resumable uploads. Homeserver configuration affects SSO, media, notifications, retention, and encrypted-history recovery.
+Delima is early-stage software. The Matrix account service handles OAuth registration and account management. Delima still lacks Spaces, threads, polls, custom emoji packs, sticker sending, calls, screen sharing, multiple active accounts, background sync after the browser closes, and resumable uploads. Homeserver configuration affects sign-in, media, notifications, retention, and encrypted-history recovery.
 
 See [Known limitations](docs/KNOWN_LIMITATIONS.md), the [Architecture](docs/ARCHITECTURE.md), and the [Phase 2 roadmap](docs/PHASE_2_ROADMAP.md) for more detail.

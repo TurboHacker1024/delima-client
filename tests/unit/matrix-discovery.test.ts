@@ -187,7 +187,7 @@ describe("Matrix login discovery", () => {
         },
         factory,
       ),
-    ).resolves.toBe("https://matrix.example.org/sso/start");
+    ).resolves.toBe("https://matrix.example.org/sso/start?action=login");
     expect(getSsoLoginUrl).toHaveBeenCalledWith(
       "https://delima.example.org/?sso=1",
       "sso",
@@ -222,7 +222,7 @@ describe("Matrix login discovery", () => {
         },
         factory,
       ),
-    ).resolves.toBe("https://matrix.example.org/sso/start");
+    ).resolves.toBe("https://matrix.example.org/sso/start?action=login");
   });
 
   it("stops the SSO helper client when the server lacks SSO support", async () => {

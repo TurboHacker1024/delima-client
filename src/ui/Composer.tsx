@@ -1,9 +1,10 @@
 "use client";
 
 import { KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, File, Image as ImageIcon, LoaderCircle, Paperclip, Reply, Send, WifiOff, X } from "lucide-react";
+import { AlertCircle, File, Image as ImageIcon, LoaderCircle, Paperclip, Reply, Send, Smile, WifiOff, X } from "lucide-react";
 import { formatFileSize, isSafeInlineImage, validateAttachment } from "@/src/domain/media";
 import type { ConnectionState, ConversationViewModel, MessageViewModel } from "./types";
+import { EmojiPicker } from "./EmojiPicker";
 import styles from "./DelimaApp.module.css";
 
 interface ComposerProps {
@@ -45,6 +46,8 @@ export function Composer({
   const [error, setError] = useState<string>();
   const [selectedFile, setSelectedFile] = useState<File>();
   const [uploadProgress, setUploadProgress] = useState<number>();
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const nextCaret = useRef<number | undefined>(undefined);
   const draft = conversation.draft ?? "";
   const latestDraftRef = useRef(draft);
 
@@ -54,6 +57,10 @@ export function Composer({
     if (!textarea) return;
     textarea.style.height = "0px";
     textarea.style.height = `${Math.min(textarea.scrollHeight, 152)}px`;
+    if (nextCaret.current !== undefined) {
+      textarea.setSelectionRange(nextCaret.current, nextCaret.current);
+      nextCaret.current = undefined;
+    }
   }, [draft]);
 
   useEffect(() => {
@@ -77,6 +84,22 @@ export function Composer({
     setError(undefined);
     onDraftChange(value);
     onTypingChange?.(value.trim().length > 0);
+  }
+
+  function insertEmoji(emoji: string) {
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? draft.length;
+    const end = textarea?.selectionEnd ?? start;
+    const value = draft.slice(0, start) + emoji + draft.slice(end);
+    if (value !== draft) nextCaret.current = start + emoji.length;
+    updateDraft(value);
+    setEmojiOpen(false);
+  }
+
+  function openFilePicker(accept: string) {
+    if (!fileInputRef.current) return;
+    fileInputRef.current.accept = accept;
+    fileInputRef.current.click();
   }
 
   async function send() {
@@ -208,9 +231,13 @@ export function Composer({
               disabled={sending || isDisabled}
               aria-label="Attach a file"
               title="Attach a file"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => openFilePicker("")}
             >
               <Paperclip aria-hidden="true" />
+            </button>
+            <button type="button" className={`${styles.composerAction} ${styles.gifButton}`} disabled={sending || isDisabled}
+              aria-label="Attach an animated GIF" title="Attach an animated GIF" onClick={() => openFilePicker("image/gif,.gif")}>
+              GIF
             </button>
           </>
         ) : null}
@@ -226,9 +253,20 @@ export function Composer({
           disabled={isDisabled}
           onChange={(event) => updateDraft(event.currentTarget.value)}
           onKeyDown={handleKeyDown}
+          onPaste={(event) => {
+            const [file] = Array.from(event.clipboardData.files);
+            if (file?.type === "image/gif" && onSendAttachment && !sending && !isDisabled) {
+              event.preventDefault();
+              chooseFile(file);
+            }
+          }}
           onFocus={() => onTypingChange?.(draft.trim().length > 0)}
           onBlur={() => onTypingChange?.(false)}
         />
+        <button type="button" className={styles.composerAction} disabled={sending || isDisabled}
+          aria-label="Insert emoji" aria-haspopup="dialog" title="Insert emoji" onClick={() => setEmojiOpen(true)}>
+          <Smile aria-hidden="true" />
+        </button>
         <button
           ref={sendButtonRef}
           type="button"
@@ -242,6 +280,7 @@ export function Composer({
         </button>
       </div>
       <span className={styles.composerHint}>Enter to send · Shift+Enter for a new line</span>
+      {emojiOpen && !isDisabled ? <EmojiPicker title="Insert emoji" onSelect={insertEmoji} onClose={() => setEmojiOpen(false)} /> : null}
     </div>
   );
 }

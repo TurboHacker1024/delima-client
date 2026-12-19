@@ -1,6 +1,7 @@
 /** Cloudflare Worker entry point for Delima. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { securityHeaders } from "../src/config/security-headers";
 
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -42,32 +43,9 @@ const worker = {
     const response = await handler.fetch(request, env, ctx);
     const secured = new Response(response.body, response);
     const isLocal = url.hostname === "localhost" || url.hostname === "127.0.0.1";
-    const developmentScriptSource = isLocal ? " 'unsafe-eval'" : "";
-
-    secured.headers.set(
-      "Content-Security-Policy",
-      [
-        "default-src 'self'",
-        `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${developmentScriptSource}`,
-        "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob: https:",
-        "font-src 'self' data:",
-        "connect-src 'self' https: wss: http://localhost:* ws://localhost:*",
-        "media-src 'self' blob: https:",
-        "worker-src 'self' blob:",
-        "object-src 'none'",
-        "base-uri 'self'",
-        "form-action 'self'",
-        "frame-ancestors 'none'",
-      ].join("; "),
-    );
-    secured.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-    secured.headers.set("X-Content-Type-Options", "nosniff");
-    secured.headers.set("X-Frame-Options", "DENY");
-    secured.headers.set(
-      "Permissions-Policy",
-      "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
-    );
+    for (const [name, value] of Object.entries(securityHeaders(isLocal))) {
+      secured.headers.set(name, value);
+    }
 
     return secured;
   },

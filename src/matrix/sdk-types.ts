@@ -4,6 +4,9 @@
  * allowing SDK objects into application code.
  */
 
+import type { OidcClientConfig } from "matrix-js-sdk";
+import type { AppSession } from "../domain/models";
+
 export interface MatrixSdkLoginResponse {
   readonly access_token: string;
   readonly refresh_token?: string;
@@ -14,6 +17,7 @@ export interface MatrixSdkLoginResponse {
 
 export interface MatrixSdkLoginFlow {
   readonly type: string;
+  readonly oauth_aware_preferred?: boolean;
   readonly identity_providers?: readonly {
     readonly id: string;
     readonly name: string;
@@ -245,6 +249,7 @@ export interface MatrixSdkClient {
   logout?(stopClient?: boolean): Promise<unknown>;
   loginRequest?(request: Record<string, unknown>): Promise<MatrixSdkLoginResponse>;
   loginFlows?(): Promise<{ readonly flows: readonly MatrixSdkLoginFlow[] }>;
+  getAuthMetadata?(): Promise<OidcClientConfig>;
   getSsoLoginUrl?(
     redirectUrl: string,
     loginType?: string,
@@ -500,10 +505,17 @@ export interface MatrixSdkCryptoApi {
 
 export interface MatrixClientFactoryOptions {
   readonly baseUrl: string;
+  readonly accessToken?: string;
   readonly session?: {
     readonly accessToken: string;
     readonly userId: string;
     readonly deviceId: string;
+    readonly oauth?: AppSession["oauth"];
+    readonly onRefresh?: (tokens: {
+      accessToken: string;
+      refreshToken?: string;
+      expiry?: Date;
+    }) => Promise<void>;
   };
 }
 
@@ -511,6 +523,7 @@ export interface MatrixClientHandle {
   readonly client: MatrixSdkClient;
   readonly storageNamespace: string;
   readonly secretStorage?: MatrixSecretStorageBroker;
+  readonly revokeOAuth?: () => Promise<void>;
 }
 
 export type MatrixRecoveryCredentialKind = "recovery-key" | "passphrase";

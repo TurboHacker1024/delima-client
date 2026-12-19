@@ -5,18 +5,18 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 ## Authentication and accounts
 
 - **Discovery is bounded, not magical.** Delima can resolve `/.well-known/matrix/client` from a complete account address, validate the returned homeserver/identity-server URLs, and fall back to the HTTPS account domain. A fallback domain may still not expose the Matrix API, and every browser endpoint must permit Delima through CORS.
-- **SSO follows advertised Matrix flows only.** Delima supports homeserver-advertised Matrix SSO/CAS and provider selection with a verified per-attempt return state and single-use login-token exchange. It does not implement registration, password reset, guest access, every provider-specific OIDC/delegated-auth extension, managed enterprise identity policy, or interactive-auth variants outside the wired flow.
+- **Browser sign-in follows homeserver capabilities.** Delima supports Matrix OAuth 2.0 authorization-code sign-in with PKCE and dynamic client registration, plus legacy Matrix SSO/CAS and server-advertised providers. OAuth registration and password resets take place on the homeserver’s account site where available. Guest sessions, device-code sign-in, and provider-specific enterprise extensions remain unsupported.
 - Password sign-in remains available only when the homeserver advertises `m.login.password`.
 - **One restored account.** The data schema is account-scoped and can support safer future switching, but the UI restores one latest session and does not expose multiple accounts or fast switching.
-- **No refresh-token lifecycle.** Delima intentionally does not request or retain refresh tokens. If a saved access token expires or is revoked, Delima clears the unusable session and requires a fresh password or SSO sign-in.
-- **No general account management.** Profile editing, password changes, deactivation, a complete device/session list, and session revocation beyond current sign-out are absent. Device trust is covered separately below.
+- **Session refresh depends on the sign-in method.** OAuth tokens rotate through the authorization server, and sign-out requests revocation there. Legacy password and SSO sessions require fresh sign-in when their token expires.
+- **Account management lives on the homeserver.** Delima links to the advertised OAuth account management page. The client includes device trust controls and current-session sign-out.
 - **Browser CORS is required.** A server that works in a native Matrix client may still reject Delima's browser origin. Delima cannot bypass a server or reverse proxy's CORS policy.
 
 ## Conversations and membership
 
 - Delima presents one flat conversation list. Spaces, favorites, folders, custom sections, a dedicated room-directory browser, tags as navigation, and organizational team/channel groupings are absent.
 - Delima can search the homeserver user and public-room directories from global search, create private direct/group conversations with optional encryption, invite a selected account into a loaded conversation, and accept/decline invitations from Activity. Availability and results depend on server directory privacy, federation, permissions, rate limits, and the corresponding SDK methods.
-- Room creation is deliberately private and limited to the fields Delima exposes. Joining by alias, leaving a joined room, room aliases/visibility/retention settings, participant removal/roles, bans, moderation, power-level administration, public-room creation, and a full membership roster are not implemented.
+- Room creation is private. Delima supports joining by room address and leaving from conversation details. Room alias management, visibility, retention, moderation, power levels, public-room creation, and a full membership roster remain unsupported.
 - The details dialog currently covers security summary, notification override, and invitation. It is not yet the planned participant/shared-files/pins pane.
 - Presence and typing are projected only for direct and small rooms (up to ten joined members). Availability remains homeserver/SDK best effort: it is not a guarantee that a person is actively reading Delima, and large-room rosters intentionally do not expand just to paint status dots.
 
@@ -32,11 +32,11 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 
 ## Messages and history
 
-- Delima supports text, Matrix-hosted files, and allowlisted inline image previews. It does not implement audio/video playback, voice messages, stickers, rich GIF search, polls, locations, link previews, or a broad rich-composer toolbar.
+- Delima supports text, Matrix-hosted files, GIF uploads, and previews of supported images, received stickers, audio, and video. Recording voice messages, sending stickers, searching online GIF catalogs, polls, locations, and link previews remain unsupported.
 - Attachments are limited to one selected local file at a time and 50 MiB per upload; a homeserver may enforce a smaller limit. Delima refuses downloads over 100 MiB. Selected files, upload progress, and failed upload bytes are not durable across reload, so uploads are not resumable or a background outbox.
-- SVG, HTML/XHTML, and JavaScript MIME types are rejected because they can contain active content. Only AVIF, GIF, JPEG, PNG, and WebP are rendered inline from local object URLs. Delima does not inspect magic bytes, scan malware, disarm documents, generate thumbnails, provide user-authored image alt text, or control server retention/scanning.
+- SVG, HTML/XHTML, and JavaScript uploads are rejected. The client plays or previews supported media from local object URLs. Playback depends on the browser’s codec support. Byte-level file inspection, scanning, thumbnail generation, and author-supplied image descriptions remain unsupported.
 - Replies include bounded quoted context and can jump to the parent only when that event is loaded in the current timeline. **Threads and threaded receipts are still not implemented.**
-- Reactions are grouped/toggleable, with a five-item quick picker for new reactions. Delima does not provide a full emoji browser, custom emoji, reaction detail roster, or thread-specific reactions.
+- Reactions are grouped and toggleable, with a five-item quick picker and searchable Unicode emoji. Custom emoji, reaction rosters, and reactions scoped to threads remain unsupported.
 - Users can edit their own sent text/notice events and redact their own sent events with confirmation. Delima does not show edit history, resolve edit conflicts, restore a redaction, or yet expose moderator/power-level deletion of another user's message.
 - No pins, bookmarks, shared-files view, link previews, custom emoji, scheduled messages, or message forwarding.
 - Timeline pagination automatically loads near the top and can seek across multiple 100-event pages by date, one year, three years, or the beginning. It can retrieve only history retained and returned by the homeserver; there is no complete local timeline archive. Delima caches a recent deduplicated timeline working set only for unencrypted conversations (250 messages per conversation by default). A separate search database can retain plaintext projections of decrypted secure messages, but it cannot reconstruct the full event/timeline state.
@@ -127,7 +127,7 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 - Delima saves an access token, drafts, normalized conversation data, and a recent message/relation/attachment working set only for rooms affirmatively classified as unencrypted by both room state and crypto. Unknown and encrypted rooms have ordinary previews removed and Delima-owned timelines proactively purged; the SDK maintains separate sync and crypto stores. Independently, the `delima-message-search` IndexedDB database stores session-scoped plaintext message text, sender/room names, URLs, filenames, MIME metadata, and room scan checkpoints for both encrypted and unencrypted history. Theme, pane width, notification modes, quiet hours, and room overrides use local storage; a pending SSO state/server uses session storage until callback cleanup. None of these ordinary/search records is encrypted by Delima.
 - Same-origin script execution, an XSS vulnerability, a malicious/overprivileged browser extension, malware, an unlocked shared browser profile, or developer tools can expose stored data. A CSP reduces attack surface but cannot make browser storage a secure enclave.
 - Sign-out attempts account-scoped Delima, search-index, and SDK cleanup, but a browser crash, blocked/terminated database, storage corruption, or server outage can prevent one part of cleanup. On a shared device, also clear the site's browser data and close the browser profile.
-- The production security headers are applied by the included Cloudflare Worker. Deploying only static/generated assets behind another host does not automatically reproduce those headers.
+- The Cloudflare Worker and standalone Docker server apply the production security headers. Static-only deployments depend on the host’s header configuration.
 - There is no application lock, inactivity timeout, remote wipe, administrative data-retention policy, managed configuration, or OS keychain integration.
 
 ## Accessibility
@@ -141,8 +141,7 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 
 - Delima has no external telemetry, crash reporting, remote administration console, SLA, migration export, or disaster-recovery service. Development diagnostics stay in the browser and omit content-like fields.
 - Development-only demo mode simulates selected UI/lifecycle and Stage 2 surfaces for `example.com` addresses; it does not exercise Matrix networking, SSO, media transfer, push-rule persistence, or cryptography. Automated Matrix tests use structural fakes, so no homeserver/version/provider/media interoperability matrix or controlled two-device crypto-capable end-to-end suite has yet been published.
-- Both npm audit modes report zero vulnerabilities for the current lockfile, but that is a time-bound database result, not a security guarantee. A PostCSS `8.5.20` override must be maintained until a validated Next/Vinext upgrade resolves an audited safe version without it.
+- Production and development dependency audits have separate scopes. The Docker runtime uses the standalone Next.js output. The full audit also covers the Cloudflare/Vinext toolchain.
 - Dependency notices are maintained from package metadata, but every release artifact still needs an automated license/SBOM scan because build tools contain vendored code and platform binaries outside ordinary lockfile entries.
-- The project is private and currently has no license for Delima's own source code.
 
 See the [Phase 2 roadmap](PHASE_2_ROADMAP.md) for the proposed order in which these limitations should be addressed.

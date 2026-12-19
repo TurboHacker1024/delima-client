@@ -87,3 +87,9 @@ yarn-error.log*
 next-env.d.ts
 *.tsbuildinfo
 /.wrangler/
+/.miniflare/
+.dev.vars*
+!.dev.vars.example
+/playwright/.auth/
+/docker-image*.tar*
+Desktop.ini

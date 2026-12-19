@@ -6,7 +6,7 @@ import type {
 } from "../domain/models";
 import {
   isMatrixContentUri,
-  isSafeInlineImage,
+  inlineAttachmentKind,
   isUsableEncryptedFile,
   normalizeMimeType,
   sanitizeAttachmentName,
@@ -24,6 +24,7 @@ import type {
 } from "./sdk-types";
 
 const ROOM_MESSAGE = "m.room.message";
+const STICKER = "m.sticker";
 const ROOM_ENCRYPTED = "m.room.encrypted";
 const ROOM_ENCRYPTION_STATE = "m.room.encryption";
 const CUSTOM_HTML = "org.matrix.custom.html";
@@ -138,18 +139,15 @@ function encryptedFileValue(value: unknown): MatrixEncryptedFile | undefined {
 
 function attachmentFromContent(
   content: Record<string, unknown>,
+  messageType: string,
 ): TimelineAttachment | undefined {
-  const messageType = stringValue(content.msgtype);
-  if (messageType !== "m.file" && messageType !== "m.image") return undefined;
   const info = objectValue(content.info);
   const mimeType = normalizeMimeType(stringValue(info?.mimetype));
   const encryptedFile = encryptedFileValue(content.file);
   const mxcUrl = stringValue(content.url);
   if (!encryptedFile && !isMatrixContentUri(mxcUrl)) return undefined;
-  const kind =
-    messageType === "m.image" && isSafeInlineImage(mimeType)
-      ? "image"
-      : "file";
+  const inlineKind = inlineAttachmentKind(mimeType);
+  const kind = messageType === `m.${inlineKind}` ? inlineKind : "file";
   return {
     kind,
     name: sanitizeAttachmentName(
@@ -294,8 +292,9 @@ export function normalizeMatrixEvent(
 
   if (isInvisibleRelationEvent(event)) return null;
 
-  if (!redacted && !encrypted && eventType !== ROOM_MESSAGE) return null;
-  if (encrypted && decrypted && eventType !== ROOM_MESSAGE) return null;
+  const isMessage = eventType === ROOM_MESSAGE || eventType === STICKER;
+  if (!redacted && !encrypted && !isMessage) return null;
+  if (encrypted && decrypted && !isMessage) return null;
 
   const content = event.getContent?.() ?? {};
   const member = room.getMember?.(senderId);
@@ -316,11 +315,12 @@ export function normalizeMatrixEvent(
       ? "Could not load this message securely."
       : "Decrypting message…";
   } else {
-    const messageType = stringValue(content.msgtype);
+    const messageType = eventType === STICKER ? "m.image" : stringValue(content.msgtype);
     if (messageType === "m.text" || messageType === "m.emote") kind = "text";
     else if (messageType === "m.notice") kind = "notice";
-    else if (messageType === "m.file" || messageType === "m.image") {
-      const parsedAttachment = attachmentFromContent(content);
+    else if (messageType === "m.file" || messageType === "m.image" ||
+             messageType === "m.audio" || messageType === "m.video") {
+      const parsedAttachment = attachmentFromContent(content, messageType);
       attachment = parsedAttachment
         ? {
             ...parsedAttachment,

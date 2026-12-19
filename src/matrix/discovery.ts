@@ -15,6 +15,7 @@ export interface MatrixLoginDiscovery {
   readonly identityServerUrl?: string;
   readonly passwordSupported: boolean;
   readonly ssoSupported: boolean;
+  readonly oauthSupported?: boolean;
   readonly providers: readonly MatrixIdentityProvider[];
   readonly source: "well-known" | "direct";
   readonly warning?: string;
@@ -139,19 +140,26 @@ export async function discoverMatrixLogin(
   let handle: Awaited<ReturnType<MatrixClientFactory["create"]>> | undefined;
   try {
     handle = await factory.create({ baseUrl: serverUrl! });
-    if (!handle.client.loginFlows) {
+    const [legacy, oauth] = await Promise.allSettled([
+      handle.client.loginFlows?.(),
+      handle.client.getAuthMetadata?.(),
+    ]);
+    const oauthSupported = oauth.status === "fulfilled" && Boolean(oauth.value?.registration_endpoint);
+    const flows = legacy.status === "fulfilled" ? legacy.value?.flows ?? [] : [];
+    if (!flows.length && !oauthSupported) {
+      if (legacy.status === "rejected") throw legacy.reason;
       throw new MatrixGatewayError(
         "server-unavailable",
         "This server does not advertise supported sign-in methods.",
         true,
       );
     }
-    const response = await handle.client.loginFlows();
-    const passwordSupported = response.flows.some(
-      (flow) => flow.type === "m.login.password",
-    );
-    const ssoFlows = response.flows.filter(
+    const ssoFlows = flows.filter(
       (flow) => flow.type === "m.login.sso" || flow.type === "m.login.cas",
+    );
+    const preferredSso = ssoFlows.some((flow) => flow.oauth_aware_preferred === true);
+    const passwordSupported = !preferredSso && flows.some(
+      (flow) => flow.type === "m.login.password",
     );
     const providers = ssoFlows.flatMap((flow) =>
       (flow.identity_providers ?? []).map((provider) => ({
@@ -166,6 +174,7 @@ export async function discoverMatrixLogin(
       ...(identityServerUrl ? { identityServerUrl } : {}),
       passwordSupported,
       ssoSupported: ssoFlows.length > 0,
+      ...(oauthSupported ? { oauthSupported: true } : {}),
       providers,
       source,
       ...(warning ? { warning } : {}),
@@ -206,11 +215,16 @@ export async function createMatrixSsoUrl(
         false,
       );
     }
-    return handle.client.getSsoLoginUrl(
+    const flows = await handle.client.loginFlows?.();
+    const type = flows?.flows.some((flow) => flow.type === "m.login.sso")
+      ? "sso" : flows?.flows.some((flow) => flow.type === "m.login.cas") ? "cas" : "sso";
+    const url = new URL(handle.client.getSsoLoginUrl(
       redirectUrl.toString(),
-      "sso",
+      type,
       request.providerId,
-    );
+    ));
+    url.searchParams.set("action", "login");
+    return url.toString();
   } finally {
     handle.client.stopClient();
   }
