@@ -12,6 +12,7 @@ import {
   Search,
 } from "lucide-react";
 import { normalizeServerUrl } from "@/src/domain/server-url";
+import { MatrixGatewayError } from "@/src/matrix/errors";
 import type {
   AuthenticationViewModel,
   LoginDiscoveryViewModel,
@@ -31,6 +32,12 @@ interface LoginViewProps {
   onStartOAuth?(discovery: LoginDiscoveryViewModel): Promise<void>;
 }
 
+function loginIssue(error: unknown, fallback: string) {
+  return error instanceof MatrixGatewayError
+    ? { message: error.message, details: error.technicalCode ?? error.code }
+    : { message: fallback };
+}
+
 export function LoginView({
   brandName,
   authentication,
@@ -48,7 +55,7 @@ export function LoginView({
   const [serverEdited, setServerEdited] = useState(false);
   const [username, setUsername] = useState(authentication.initialUsername ?? "");
   const [password, setPassword] = useState("");
-  const [localError, setLocalError] = useState<string>();
+  const [localError, setLocalError] = useState<{ message: string; details?: string }>();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [startingSso, setStartingSso] = useState<string>();
@@ -56,24 +63,31 @@ export function LoginView({
 
   const busy = authentication.state === "submitting" || isSubmitting || isDiscovering || Boolean(startingSso);
 
+  async function inspectLoginOptions(): Promise<LoginDiscoveryViewModel | undefined> {
+    if (!onDiscoverLogin) return undefined;
+    const accountAddress = username.trim();
+    const result = await onDiscoverLogin({
+      accountAddress: accountAddress || undefined,
+      serverAddress: (serverEdited || !/^@[^\s:]+:[^\s]+$/u.test(accountAddress))
+        ? serverAddress.trim() || undefined : undefined,
+    });
+    setDiscovery(result);
+    setServerAddress(result.serverUrl);
+    return result;
+  }
+
   async function discoverLogin() {
     if (!onDiscoverLogin || busy) return;
     if (!username.trim() && !serverAddress.trim()) {
-      setLocalError("Enter your full account address or your server address first.");
+      setLocalError({ message: "Enter your full account address or your server address first." });
       return;
     }
     setIsDiscovering(true);
     setLocalError(undefined);
     try {
-      const result = await onDiscoverLogin({
-        accountAddress: username.trim() || undefined,
-        serverAddress: (serverEdited || !/^@[^\s:]+:[^\s]+$/u.test(username.trim()))
-          ? serverAddress.trim() || undefined : undefined,
-      });
-      setDiscovery(result);
-      setServerAddress(result.serverUrl);
-    } catch {
-      setLocalError("We couldn’t find sign-in options for that account. Check the address and try again.");
+      await inspectLoginOptions();
+    } catch (error) {
+      setLocalError(loginIssue(error, "We couldn’t check sign-in options. Check the homeserver address and your connection."));
     } finally {
       setIsDiscovering(false);
     }
@@ -85,8 +99,8 @@ export function LoginView({
     setLocalError(undefined);
     try {
       await onStartSso(discovery, providerId);
-    } catch {
-      setLocalError("Single sign-on couldn’t be started. Check the server address and try again.");
+    } catch (error) {
+      setLocalError(loginIssue(error, "Single sign-on couldn’t be started. Check the server address and try again."));
       setStartingSso(undefined);
     }
   }
@@ -97,10 +111,10 @@ export function LoginView({
     setLocalError(undefined);
     try {
       await onStartOAuth(discovery);
-    } catch {
-      setLocalError(discovery.ssoSupported
+    } catch (error) {
+      setLocalError(loginIssue(error, discovery.ssoSupported
         ? "Browser sign-in couldn’t start. Try the single sign-on option below."
-        : "Browser sign-in couldn’t start. Check the server address and try again.");
+        : "Browser sign-in couldn’t start. Check the server address and try again."));
       setStartingSso(undefined);
     }
   }
@@ -111,7 +125,7 @@ export function LoginView({
 
     const normalizedAddress = normalizeServerUrl(serverAddress);
     if (!normalizedAddress.ok) {
-      setLocalError(normalizedAddress.message);
+      setLocalError({ message: normalizedAddress.message });
       serverInputRef.current?.focus();
       return;
     }
@@ -120,8 +134,19 @@ export function LoginView({
     setLocalError(undefined);
     setIsSubmitting(true);
     try {
+      let options = discovery;
+      try {
+        options ??= await inspectLoginOptions();
+      } catch (error) {
+        setLocalError(loginIssue(error, "We couldn’t check sign-in options. Check the homeserver address and your connection."));
+        return;
+      }
+      if (options?.passwordSupported === false) {
+        setPassword("");
+        return;
+      }
       await onLogin({
-        serverAddress: normalizedAddress.url,
+        serverAddress: options?.serverUrl ?? normalizedAddress.url,
         username: username.trim(),
         password,
       });
@@ -150,7 +175,8 @@ export function LoginView({
     );
   }
 
-  const displayedError = localError ?? authentication.error;
+  const displayedError = localError?.message ?? authentication.error;
+  const errorDetails = localError ? localError.details : authentication.errorDetails;
 
   return (
     <main className={styles.authRoot}>
@@ -167,10 +193,10 @@ export function LoginView({
             <div>
               <strong>Couldn’t sign you in</strong>
               <p>{displayedError}</p>
-              {authentication.errorDetails ? (
+              {errorDetails ? (
                 <details>
                   <summary>Technical details</summary>
-                  <p>{authentication.errorDetails}</p>
+                  <p>{errorDetails}</p>
                 </details>
               ) : null}
             </div>

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DelimaApp } from "../../src/ui";
 import { SettingsView } from "../../src/ui/SettingsView";
 import { UserPicker } from "../../src/ui/UserPicker";
+import { MatrixGatewayError } from "../../src/matrix/errors";
 import type { EncryptionTrustState } from "../../src/domain/encryption-trust";
 import type {
   DelimaActions,
@@ -171,6 +172,49 @@ describe("Delima UI", () => {
       username: "alex",
       password: "not-logged",
     }));
+  });
+
+  it("uses the discovered homeserver before sending a password", async () => {
+    const onLogin = vi.fn().mockResolvedValue(undefined);
+    const onDiscoverLogin = vi.fn().mockResolvedValue({
+      serverUrl: "https://matrix.example.org",
+      passwordSupported: true,
+      ssoSupported: false,
+      providers: [],
+    });
+    render(<DelimaApp
+      view={{ mode: "auth", theme: "light", authentication: { state: "signed-out" } }}
+      actions={actions({ onLogin, onDiscoverLogin })}
+    />);
+
+    fireEvent.change(screen.getByLabelText("Server address"), { target: { value: "example.org" } });
+    fireEvent.change(screen.getByLabelText("Username or account address"), { target: { value: "alex" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "fixture-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    await waitFor(() => expect(onLogin).toHaveBeenCalledWith({
+      serverAddress: "https://matrix.example.org",
+      username: "alex",
+      password: "fixture-password",
+    }));
+    expect(screen.getByLabelText("Server address")).toHaveValue("https://matrix.example.org");
+  });
+
+  it("shows the current discovery failure instead of the previous sign-in code", async () => {
+    const onDiscoverLogin = vi.fn().mockRejectedValue(
+      new MatrixGatewayError("invalid-server", "This address did not expose Matrix sign-in.", true, 404, "HTTP_404"),
+    );
+    render(<DelimaApp
+      view={{ mode: "auth", theme: "light", authentication: {
+        state: "error", error: "Previous sign-in failed.", errorDetails: "unknown",
+        initialServerAddress: "example.org",
+      } }}
+      actions={actions({ onDiscoverLogin })}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "Find sign-in options" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("HTTP_404"));
+    expect(screen.getByRole("alert")).toHaveTextContent("This address did not expose Matrix sign-in.");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("unknown");
   });
 
   it("opens unified search with Ctrl+K and keeps local conversation results instant", () => {
