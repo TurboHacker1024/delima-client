@@ -28,7 +28,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-For Matrix.org, find the sign-in options using your full Matrix ID or `https://matrix-client.matrix.org`. Choose **Continue in browser** to sign in through the Matrix account service. Use **Continue with Single sign-on** when the homeserver offers legacy SSO and rejects your local OAuth callback.
+For Matrix.org, find the sign-in options using your full Matrix ID or `https://matrix-client.matrix.org`. On an HTTPS deployment, choose **Continue in browser** to sign in through the Matrix account service. For an HTTP localhost deployment, use **Continue with Single sign-on** if the server requires an HTTPS OAuth callback.
 
 ## Run with Docker
 

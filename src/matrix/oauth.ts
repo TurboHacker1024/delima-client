@@ -69,8 +69,7 @@ export async function startMatrixOAuth(serverAddress: string): Promise<string> {
     const accountManagementUrl = metadata.account_management_uri
       ? secureUrl(metadata.account_management_uri).href : undefined;
     const { registerOidcClient } = await import("matrix-js-sdk");
-    const clientKey = `delima:oauth:client:${JSON.stringify([serverUrl, metadata.issuer, redirectUri])}`;
-    const clientId = sessionStorage.getItem(clientKey) ?? await registerOidcClient(metadata, {
+    const clientId = await registerOidcClient(metadata, {
       applicationType: "web",
       clientName: "Delima",
       clientUri: window.location.origin + "/",
@@ -79,7 +78,6 @@ export async function startMatrixOAuth(serverAddress: string): Promise<string> {
       tosUri: undefined,
       policyUri: undefined,
     });
-    sessionStorage.setItem(clientKey, clientId);
     const mode = metadata.response_modes_supported?.includes("fragment") ? "fragment" : "query";
     const oauth = { issuer: metadata.issuer, clientId, redirectUri,
       tokenEndpoint: metadata.token_endpoint, revocationEndpoint: metadata.revocation_endpoint,
