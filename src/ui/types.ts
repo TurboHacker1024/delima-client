@@ -225,6 +225,8 @@ export interface DelimaSignedInViewModel {
   profile: ProfileViewModel;
   conversations: readonly ConversationListItemViewModel[];
   activeConversationId?: string;
+  /** Increments even when the user reopens the selected chat. */
+  conversationOpenCount?: number;
   activeConversation?: ConversationViewModel;
   activity: readonly ActivityItemViewModel[];
   settings: DelimaSettingsViewModel;
@@ -388,6 +390,7 @@ export interface DelimaActions {
   onOpenGlobalSearchResult?(
     result: GlobalSearchResultViewModel,
   ): void | Promise<void>;
+  onLoadMentionCandidates?(conversationId: string): Promise<readonly UserDirectoryItemViewModel[]>;
   onSearchUsers?(query: string): Promise<readonly UserDirectoryItemViewModel[]>;
   onCreateConversation?(request: CreateConversationViewRequest): Promise<string>;
   onInviteUser?(conversationId: string, userId: string): Promise<void>;
@@ -403,6 +406,7 @@ export interface DelimaActions {
       recoveryKey: string,
     ) => Promise<"confirmed-saved" | "cancelled">,
     requestAccountPassword?: () => Promise<string | null>,
+    decryptionPassword?: string,
   ): Promise<void>;
   onRecoverSecureHistory?(
     kind: "recovery-key" | "passphrase",

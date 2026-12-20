@@ -24,6 +24,7 @@ test("OAuth signs in, refreshes a rotated token, restores the session, and revok
   let deviceId: string | undefined;
   let scope = "";
   let whoamiCount = 0;
+  let restoring = false;
   let refreshed = false;
   let revoked = false;
 
@@ -38,6 +39,8 @@ test("OAuth signs in, refreshes a rotated token, restores the session, and revok
     }
     if (url.pathname.endsWith("/whoami")) {
       whoamiCount += 1;
+      // Keep the reload validation in flight while the cached shell signs out.
+      if (restoring) await new Promise((resolve) => setTimeout(resolve, 350));
       const token = route.request().headers().authorization;
       if (whoamiCount === 2 && token === "Bearer initial-token") {
         return fulfill({ errcode: "M_UNKNOWN_TOKEN", error: "Expired" }, 401);
@@ -107,6 +110,7 @@ test("OAuth signs in, refreshes a rotated token, restores the session, and revok
   await expect(page.getByRole("heading", { name: "Chat" })).toBeVisible();
   expect(refreshed).toBe(true);
   expect(new URL(page.url()).hash).toBe("");
+  restoring = true;
   await page.reload();
   await expect(page.getByRole("heading", { name: "Chat" })).toBeVisible();
   await page.getByRole("button", { name: /account menu/i }).click();

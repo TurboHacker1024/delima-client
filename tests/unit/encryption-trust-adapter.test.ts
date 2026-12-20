@@ -1149,6 +1149,7 @@ describe("MatrixEncryptionTrustAdapter", () => {
       signal: new AbortController().signal,
       reportProgress: (value) => progress.push(value.step),
       presentGeneratedRecoveryKey,
+      decryptionPassword: "new recovery passphrase",
     };
     const adapter = new MatrixEncryptionTrustAdapter(
       handle(crypto, secretStorage),
@@ -1161,6 +1162,7 @@ describe("MatrixEncryptionTrustAdapter", () => {
       keyBackup: "ready",
     });
 
+    expect(crypto.createRecoveryKeyFromPassphrase).toHaveBeenCalledWith("new recovery passphrase");
     expect(presentGeneratedRecoveryKey).toHaveBeenCalledWith("ABCD EFGH IJKL");
     expect(secretStorage.withRawKey).toHaveBeenCalledWith(
       privateKey,

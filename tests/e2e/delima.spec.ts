@@ -551,6 +551,7 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
   await expect(page.getByText("Verified by your encrypted account identity.")).toBeVisible();
 
   await page.getByRole("button", { name: "Set up secure recovery" }).click();
+  await page.getByRole("button", { name: "Use only a recovery key instead" }).click();
   const recoveryDialog = page.getByRole("dialog", { name: "Save your recovery key" });
   const recoveryKey = (
     await recoveryDialog
@@ -678,4 +679,96 @@ test("blocking hides a person across chats and locks their direct conversation",
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await conversationOption(page, "Jordan Lee").click();
   await expect(composer(page, "Jordan Lee")).toBeEnabled();
+});
+
+test("room mentions, account themes and password recovery setup", async ({ page }) => {
+  await signIn(page);
+  const input = composer(page, "Product design");
+  await input.fill("Can you look, @");
+  const suggestions = page.getByRole("listbox", { name: "Mention someone" });
+  await expect(suggestions.getByRole("option")).toHaveCount(3);
+  await input.press("ArrowDown");
+  await input.press("Enter");
+  await expect(input).toHaveValue("Can you look, @theo:delima.local ");
+  await input.pressSequentially("and @may");
+  await suggestions.getByRole("option", { name: /Maya Chen/ }).click();
+  await expect(input).toHaveValue("Can you look, @theo:delima.local and @maya:delima.local ");
+  await input.press("Enter");
+  await expect(page.getByRole("article").filter({ hasText: "Can you look, @theo:delima.local and @maya:delima.local" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  const menu = page.getByRole("menu", { name: "Account menu" });
+  await menu.getByRole("menuitemradio", { name: "Ocean" }).click();
+  await expect(menu.getByRole("menuitemradio", { name: "Ocean" })).toBeChecked();
+  await expect(page.locator('html[data-theme="ocean"]')).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Settings" }).click();
+  await expect(page.getByRole("radio", { name: /Ocean/ })).toBeChecked();
+  await page.getByRole("button", { name: "Set up secure recovery" }).click();
+  const setup = page.getByRole("dialog", { name: "Create a decryption password" });
+  await setup.getByLabel("Decryption password", { exact: true }).fill("demo decryption password");
+  await setup.getByLabel("Confirm decryption password").fill("demo decryption password");
+  await setup.getByRole("button", { name: "Continue" }).click();
+  const save = page.getByRole("dialog", { name: "Save your decryption password" });
+  await expect(save.getByLabel("Recovery key", { exact: true })).toBeHidden();
+  await save.getByRole("checkbox").check();
+  await save.getByRole("button", { name: "Finish setup" }).click();
+  await expect(save).toBeHidden();
+  expect(await page.evaluate(() => Object.values(localStorage).join("\n"))).not.toContain("demo decryption password");
+});
+
+test("chat stays pinned through previews, edits and composer resizing but respects reading history", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 560 });
+  await signIn(page);
+  const log = page.getByRole("log", { name: "Messages in Product design" });
+  const input = composer(page, "Product design");
+  const bottomGap = () => log.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  const expectPinned = async () => {
+    await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+    await expect(page.getByRole("button", { name: /Jump to latest/ })).toHaveCount(0);
+  };
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "preview.gif",
+    mimeType: "image/gif",
+    buffer: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+  });
+  await page.getByRole("button", { name: "Send attachment" }).click();
+  await expectPinned();
+  const beforePreview = await log.evaluate((el) => el.scrollHeight);
+  await log.getByRole("button", { name: "Load preview", exact: true }).click();
+  await expect(log.getByRole("img", { name: "preview.gif" })).toBeVisible();
+  await expect.poll(() => log.evaluate((el) => el.scrollHeight)).toBeGreaterThan(beforePreview + 100);
+  await expectPinned();
+
+  await input.fill("A short message");
+  await input.press("Enter");
+  const latest = log.getByRole("article").last();
+  await expect(latest).toContainText("A short message");
+  await latest.hover();
+  await latest.getByRole("button", { name: "Edit message" }).click();
+  await expectPinned();
+  await latest.getByRole("textbox", { name: "Edit message" }).fill("Longer message\n".repeat(12));
+  await latest.getByRole("button", { name: "Save" }).click();
+  await expect(latest).toContainText("(edited)");
+  await expectPinned();
+
+  await input.fill("Expanding composer\n".repeat(6));
+  await expectPinned();
+  await input.fill("");
+  await expectPinned();
+
+  // Change layout above and below an older message without replacing it.
+  await log.evaluate((el) => { el.scrollTop = el.scrollHeight - el.clientHeight - 180; });
+  await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+  const anchor = await log.evaluate((el) => {
+    const top = el.getBoundingClientRect().top;
+    const row = Array.from(el.querySelectorAll("article")).find((item) => item.getBoundingClientRect().bottom > top)!;
+    return { id: row.dataset.messageId, top: row.getBoundingClientRect().top };
+  });
+  const reading = page.locator(`[data-message-id="${anchor.id}"]`);
+  await log.getByRole("article").first().evaluate((row) => { row.style.paddingBottom = "145px"; });
+  await expect.poll(() => reading.evaluate((row) => row.getBoundingClientRect().top)).toBeCloseTo(anchor.top, 0);
+  await latest.evaluate((row) => { row.style.paddingBottom = "145px"; });
+  await expect.poll(bottomGap).toBeGreaterThan(300);
+  await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
 });

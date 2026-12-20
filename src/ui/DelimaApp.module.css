@@ -2040,3 +2040,103 @@ button.activityItem:hover { background: var(--r-surface-hover); }
   .navigationRail button.railSelected::before,
   .activityUnread::before { background: Highlight; }
 }
+
+.profileThemes {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  padding: 5px 3px 8px;
+}
+.profileThemes strong { grid-column: 1 / -1; padding: 0 5px 4px; font-size: 12px; }
+.profileThemes button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 7px 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font-size: 10px;
+}
+.profileThemes svg { width: 17px; height: 17px; }
+.profileThemes button:hover { background: var(--r-surface-hover); }
+.profileThemes button[aria-checked="true"] {
+  border-color: var(--r-accent);
+  color: var(--r-accent);
+  background: var(--r-selected);
+  font-weight: 660;
+}
+.unlockDialog { width: min(100%, 450px); }
+.unlockDialog .dialogHeader p, .credentialHelp { color: var(--r-text-muted); font-size: 12px; line-height: 1.5; }
+.unlockDialog .dialogFields { margin-top: 0; }
+.unlockDialog .dialogFields label { font-size: 13px; }
+.unlockDialog .dialogFields input, .unlockDialog .dialogFields textarea { font-size: 14px; }
+.credentialHelp { margin: 8px 0 0; }
+.dialogBody .alternateMethod {
+  display: block;
+  margin-top: 12px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--r-accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.alternateMethod:hover { text-decoration: underline; }
+
+.composerBox { position: relative; }
+.mentionList {
+  position: absolute;
+  z-index: 12;
+  inset: auto auto calc(100% + 7px) 0;
+  width: min(360px, 100%);
+  max-height: min(310px, 42dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--r-border);
+  border-radius: var(--r-radius-sm);
+  background: var(--r-surface-raised);
+  box-shadow: var(--r-shadow);
+}
+.mentionList button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: var(--r-radius-xs);
+  padding: 6px 9px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.mentionList button:hover { background: var(--r-surface-hover); }
+.mentionList button[aria-selected="true"] { background: var(--r-selected); box-shadow: inset 3px 0 var(--r-accent); }
+.mentionList button > span:last-child { min-width: 0; display: grid; }
+.mentionList strong, .mentionList small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mentionList strong { font-size: 13px; }
+.mentionList small { font-size: 11px; color: var(--r-text-muted); }
+
+.unlockDialog .primaryButton, .securityActions > .decryptAction {
+  color: var(--r-accent-contrast);
+  background: var(--r-accent);
+  font-weight: 650;
+}
+.conversationHeader .decryptAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  color: var(--r-accent);
+  background: var(--r-accent-soft);
+  border: 0;
+  border-radius: var(--r-radius-sm);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.conversationHeader .decryptAction:hover { background: var(--r-selected-strong); }
+.decryptAction svg { width: 14px; height: 14px; }

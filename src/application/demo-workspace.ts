@@ -330,6 +330,15 @@ export function createDemoWorkspace(now = Date.now()): DemoWorkspace {
     },
   };
 
+  for (const detail of Object.values(conversationDetails)) {
+    if (detail.participantPresence) continue;
+    detail.participantPresence = detail.participantNames?.map((name) => ({
+      userId: `@${name.split(" ")[0].toLowerCase()}:delima.local`,
+      name,
+      state: "unknown",
+    }));
+  }
+
   return {
     profile: {
       displayName: "Alex Morgan",

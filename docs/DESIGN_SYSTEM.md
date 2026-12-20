@@ -55,9 +55,9 @@ This mapping is conceptual only. It helps developers preserve a familiar interac
 | Teams Activity | Delima Activity | A small deduplicated view from Matrix/local state, not a social feed. |
 | Teams Chat | Matrix conversations | One flat Matrix conversation list with private direct/group creation; no Teams/channels organizational model or Matrix Spaces. |
 | Teams search bar | Unified Delima search | Searches local people/conversations and progressively indexed message/file history; Matrix directories and explicitly unencrypted server content may supplement it. |
-| Teams profile menu | Account and settings menu | Shows the Delima account address, Settings, and Sign out without Microsoft account concepts. |
+| Teams profile menu | Account and settings menu | Shows the account address, five theme choices, Settings, and Sign out. |
 | Teams conversation pane | Matrix timeline | Chronological normalized Matrix events with Delima grouping, relation actions, attachments, status, and secure-message placeholders. |
-| Teams composer | Matrix message composer | Text/reply sending plus one validated file/image attachment with progress/cancel state; no copied toolbar or decorative controls. |
+| Teams composer | Matrix message composer | Type `@` to find people by name or Matrix ID. Use the arrow keys and Enter or Tab to select, or Escape to dismiss. The composer also supports replies and attachments. |
 
 ## Original identity and non-copying decisions
 
@@ -93,7 +93,7 @@ All component colors and key dimensions are scoped under `.delimaRoot` in `Delim
 | `--r-focus` | Three-pixel visible focus outline | Cyan-teal `#00707a` | Light cyan `#70d7de` |
 | `--r-overlay`, `--r-shadow` | Scrim/elevation support | Low-opacity dark neutral | Stronger dark neutral |
 
-Light, dark, and system modes replace the semantic values rather than branching component styles. `color-scheme` tells native controls which palette is active. The system theme responds to `prefers-color-scheme`.
+Light, Dark, Paper, Ocean, and System share semantic color tokens. `color-scheme` tells native controls which palette is active. The system theme responds to `prefers-color-scheme`.
 
 ### Shape, elevation, and fixed dimensions
 

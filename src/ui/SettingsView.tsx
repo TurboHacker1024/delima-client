@@ -11,14 +11,10 @@ import {
   KeyRound,
   LoaderCircle,
   LockKeyhole,
-  Monitor,
-  Moon,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
   Sun,
-  BookOpen,
-  Waves,
   UserX,
   X,
 } from "lucide-react";
@@ -29,6 +25,8 @@ import type {
   ThemePreference,
   VerificationSasViewModel,
 } from "./types";
+import { themeOptions } from "./themes";
+import { RecoveryDialog } from "./RecoveryDialog";
 import { useModalFocus } from "./useModalFocus";
 import styles from "./DelimaApp.module.css";
 
@@ -45,6 +43,7 @@ interface SettingsViewProps {
   onSetupSecureRecovery?(
     presentRecoveryKey: (recoveryKey: string) => Promise<"confirmed-saved" | "cancelled">,
     requestAccountPassword?: () => Promise<string | null>,
+    decryptionPassword?: string,
   ): Promise<void>;
   onRecoverSecureHistory?(kind: "recovery-key" | "passphrase", secret: string): Promise<void>;
   onInterruptEncryptionTrust?(): void;
@@ -52,19 +51,6 @@ interface SettingsViewProps {
 }
 
 const MATRIX_USER_ID = /^@[^\s:]+:[^\s]+$/u;
-
-const themeOptions: ReadonlyArray<{
-  value: ThemePreference;
-  label: string;
-  description: string;
-  Icon: typeof Sun;
-}> = [
-  { value: "light", label: "Light", description: "Always use the light appearance", Icon: Sun },
-  { value: "dark", label: "Dark", description: "Always use the dark appearance", Icon: Moon },
-  { value: "paper", label: "Paper", description: "Warm ivory and amber", Icon: BookOpen },
-  { value: "ocean", label: "Ocean", description: "Deep blue and cool teal", Icon: Waves },
-  { value: "system", label: "System", description: "Match this device’s appearance", Icon: Monitor },
-];
 
 const notificationModes: readonly { value: NotificationMode; label: string; description: string }[] = [
   { value: "all", label: "All messages", description: "Alert for every new message" },
@@ -92,10 +78,12 @@ export function SettingsView({
   const [requestingNotifications, setRequestingNotifications] = useState(false);
   const [notificationRequestError, setNotificationRequestError] = useState<string>();
   const [securityError, setSecurityError] = useState<string>();
-  const [securityAction, setSecurityAction] = useState<"verify" | "setup" | "recover">();
+  const [securityAction, setSecurityAction] = useState<"verify" | "setup">();
   const [reviewingDeviceId, setReviewingDeviceId] = useState<string | null>();
   const [sas, setSas] = useState<VerificationSasViewModel>();
   const sasResolver = useRef<((decision: "match" | "mismatch" | "cancel") => void) | undefined>(undefined);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [usingPassword, setUsingPassword] = useState(false);
   const [recoveryKey, setRecoveryKey] = useState<string>();
   const [recoverySaved, setRecoverySaved] = useState(false);
   const recoveryResolver = useRef<((decision: "confirmed-saved" | "cancelled") => void) | undefined>(undefined);
@@ -103,10 +91,6 @@ export function SettingsView({
   const [accountPassword, setAccountPassword] = useState("");
   const accountPasswordResolver = useRef<((password: string | null) => void) | undefined>(undefined);
   const [recoverDialogOpen, setRecoverDialogOpen] = useState(false);
-  const [recoveryKind, setRecoveryKind] = useState<"recovery-key" | "passphrase">("recovery-key");
-  const [recoverySecret, setRecoverySecret] = useState("");
-  const [recoveryError, setRecoveryError] = useState<string>();
-  const recoveryInterrupted = useRef(false);
   const [copied, setCopied] = useState(false);
   const [blockedAccountAddress, setBlockedAccountAddress] = useState("");
   const [blockedUserAction, setBlockedUserAction] = useState<{
@@ -121,7 +105,6 @@ export function SettingsView({
     recoveryResolver.current?.("cancelled");
     accountPasswordResolver.current?.(null);
     setRecoveryKey(undefined);
-    setRecoverySecret("");
     setAccountPassword("");
   }, []);
 
@@ -207,8 +190,10 @@ export function SettingsView({
     setSas(undefined);
   }
 
-  async function setupRecovery() {
+  async function setupRecovery(decryptionPassword?: string) {
     if (!onSetupSecureRecovery || securityAction) return;
+    setSetupOpen(false);
+    setUsingPassword(Boolean(decryptionPassword));
     setSecurityAction("setup");
     setSecurityError(undefined);
     setRecoverySaved(false);
@@ -223,6 +208,7 @@ export function SettingsView({
           setAccountPassword("");
           setAccountPasswordDialogOpen(true);
         }),
+        decryptionPassword,
       );
     } catch {
       setSecurityError("Secure recovery couldn’t be set up. No recovery secret was saved by Delima.");
@@ -251,39 +237,6 @@ export function SettingsView({
     recoveryResolver.current = undefined;
     setRecoveryKey(undefined);
     setRecoverySaved(false);
-  }
-
-  async function recoverHistory() {
-    if (!onRecoverSecureHistory || !recoverySecret.trim() || securityAction) return;
-    const submittedSecret = recoverySecret;
-    recoveryInterrupted.current = false;
-    setSecurityAction("recover");
-    setSecurityError(undefined);
-    setRecoveryError(undefined);
-    setRecoverySecret("");
-    try {
-      await onRecoverSecureHistory(recoveryKind, submittedSecret);
-      if (!recoveryInterrupted.current) setRecoverDialogOpen(false);
-    } catch {
-      if (!recoveryInterrupted.current) {
-        setRecoveryError("That recovery secret didn’t unlock your history. Check it and try again.");
-      }
-    } finally {
-      setRecoverySecret("");
-      setSecurityAction(undefined);
-    }
-  }
-
-  function cancelRecovery() {
-    const shouldInterrupt = securityAction === "recover";
-    recoveryInterrupted.current = shouldInterrupt;
-    setRecoverySecret("");
-    setRecoveryError(undefined);
-    try {
-      if (shouldInterrupt) onInterruptEncryptionTrust?.();
-    } finally {
-      setRecoverDialogOpen(false);
-    }
   }
 
   async function copyRecoveryKey() {
@@ -323,14 +276,7 @@ export function SettingsView({
 
   function openRecoveryDialog(opener: HTMLElement) {
     modalReturnFocusRef.current = opener;
-    recoveryInterrupted.current = false;
     setSecurityError(undefined);
-    setRecoveryError(undefined);
-    setRecoveryKind(
-      recoveryMethods.includes(recoveryKind)
-        ? recoveryKind
-        : (recoveryMethods[0] ?? "recovery-key"),
-    );
     setRecoverDialogOpen(true);
   }
 
@@ -447,6 +393,9 @@ export function SettingsView({
           {trust ? <TrustStatus trust={trust} /> : null}
 
           <div className={styles.securityActions}>
+            {security.secureHistoryRecoveryAvailable && onRecoverSecureHistory && canUseRecoveryCredential && (trust?.assessment.secureRecovery === "locked" || trust?.assessment.keyBackup === "locked" || finishKeyBackup) ? (
+              <button type="button" className={styles.decryptAction} onClick={(event) => openRecoveryDialog(event.currentTarget)} disabled={Boolean(securityAction) || trust.status === "working"}><LockKeyhole aria-hidden="true" />{finishKeyBackup ? "Finish key backup" : "Decrypt chats"}</button>
+            ) : null}
             {security.deviceVerificationAvailable && onVerifyDevice && (Boolean(incomingVerification) || reviewingIncomingVerification || trust?.assessment.deviceTrust !== "verified") ? (
               <button
                 type="button"
@@ -461,10 +410,7 @@ export function SettingsView({
               </button>
             ) : null}
             {security.secureHistoryRecoveryAvailable && onSetupSecureRecovery && trust?.assessment.secureRecovery === "not-configured" && trust.assessment.keyBackup === "not-configured" ? (
-              <button type="button" onClick={(event) => { modalReturnFocusRef.current = event.currentTarget; void setupRecovery(); }} disabled={Boolean(securityAction) || trust.status === "working"}><KeyRound aria-hidden="true" />Set up secure recovery</button>
-            ) : null}
-            {security.secureHistoryRecoveryAvailable && onRecoverSecureHistory && canUseRecoveryCredential && (trust?.assessment.secureRecovery === "locked" || trust?.assessment.keyBackup === "locked" || finishKeyBackup) ? (
-              <button type="button" onClick={(event) => openRecoveryDialog(event.currentTarget)} disabled={Boolean(securityAction) || trust.status === "working"}><LockKeyhole aria-hidden="true" />{finishKeyBackup ? "Finish key backup" : "Use recovery key instead"}</button>
+              <button type="button" onClick={(event) => { modalReturnFocusRef.current = event.currentTarget; setSetupOpen(true); }} disabled={Boolean(securityAction) || trust.status === "working"}><KeyRound aria-hidden="true" />Set up secure recovery</button>
             ) : null}
             {(trust?.status === "working" || securityAction) && onInterruptEncryptionTrust ? <button type="button" className={styles.secondaryButton} onClick={onInterruptEncryptionTrust}><X aria-hidden="true" />Cancel</button> : null}
           </div>
@@ -552,8 +498,16 @@ export function SettingsView({
       </div>
 
       {sas ? <SasDialog sas={sas} returnFocusRef={modalReturnFocusRef} onResolve={resolveSas} /> : null}
+      {setupOpen ? (
+        <SetupRecoveryDialog
+          onCancel={() => setSetupOpen(false)}
+          onContinue={(password) => void setupRecovery(password)}
+          returnFocusRef={modalReturnFocusRef}
+        />
+      ) : null}
       {recoveryKey ? (
         <RecoveryKeyDialog
+          usingPassword={usingPassword}
           recoveryKey={recoveryKey}
           saved={recoverySaved}
           copied={copied}
@@ -572,18 +526,12 @@ export function SettingsView({
           returnFocusRef={modalReturnFocusRef}
         />
       ) : null}
-      {recoverDialogOpen ? (
+      {recoverDialogOpen && onRecoverSecureHistory && trust ? (
         <RecoveryDialog
-          kind={recoveryKind}
-          secret={recoverySecret}
-          busy={securityAction === "recover"}
-          error={(trust?.issue?.operation === "recover-history" ? trust.issue.message : undefined) ?? recoveryError}
-          methods={recoveryMethods}
-          onKindChange={(kind) => { setRecoveryKind(kind); setRecoverySecret(""); }}
-          onSecretChange={setRecoverySecret}
-          onCancel={cancelRecovery}
-          onSubmit={() => void recoverHistory()}
-          purpose={finishKeyBackup ? "finish-backup" : "unlock-history"}
+          trust={trust}
+          onRecover={onRecoverSecureHistory}
+          onClose={() => setRecoverDialogOpen(false)}
+          finishBackup={finishKeyBackup}
           returnFocusRef={modalReturnFocusRef}
         />
       ) : null}
@@ -611,11 +559,46 @@ function SasDialog({ sas, returnFocusRef, onResolve }: { sas: VerificationSasVie
   return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="sas-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><Smartphone aria-hidden="true" /></span><div><h2 id="sas-title">Compare security codes</h2><p>Check the other verified device. Both screens must show the same code in the same order.</p></div><button type="button" onClick={() => onResolve("cancel")} aria-label="Cancel verification"><X aria-hidden="true" /></button></header><div className={styles.dialogBody}>{sas.emoji?.length ? <div className={styles.sasEmoji}>{sas.emoji.map((emoji, index) => <span key={`${emoji.name}-${index}`}><b>{emoji.symbol}</b><small>{emoji.name}</small></span>)}</div> : null}{sas.decimal ? <div className={styles.sasDecimal} aria-label={`Security code ${sas.decimal.join(" ")}`}>{sas.decimal.map((value) => <strong key={value}>{value}</strong>)}</div> : null}<div className={styles.verificationWarning}><ShieldCheck aria-hidden="true" /><p>Only choose “They match” after comparing with the other device. Delima will never ask you to send this code to someone.</p></div></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={() => onResolve("mismatch")}>They don’t match</button><button type="button" className={styles.primaryButton} onClick={() => onResolve("match")}><Check aria-hidden="true" />They match</button></footer></div></div>;
 }
 
-function RecoveryKeyDialog({ recoveryKey, saved, copied, onSavedChange, onCopy, onDownload, returnFocusRef, onResolve }: { recoveryKey: string; saved: boolean; copied: boolean; onSavedChange(value: boolean): void; onCopy(): void; onDownload(): void; returnFocusRef: RefObject<HTMLElement | null>; onResolve(decision: "confirmed-saved" | "cancelled"): void }) {
+function RecoveryKeyDialog({ usingPassword, recoveryKey, saved, copied, onSavedChange, onCopy, onDownload, returnFocusRef, onResolve }: { usingPassword: boolean; recoveryKey: string; saved: boolean; copied: boolean; onSavedChange(value: boolean): void; onCopy(): void; onDownload(): void; returnFocusRef: RefObject<HTMLElement | null>; onResolve(decision: "confirmed-saved" | "cancelled"): void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef, () => onResolve("cancelled"), returnFocusRef);
 
-  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="recovery-key-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><KeyRound aria-hidden="true" /></span><div><h2 id="recovery-key-title">Save your recovery key</h2><p>This is the only time Delima will display it. Keep it somewhere private and separate from this device.</p></div><button type="button" onClick={() => onResolve("cancelled")} aria-label="Cancel setup"><X aria-hidden="true" /></button></header><div className={styles.dialogBody}><output className={styles.recoveryKey} aria-label="Recovery key">{recoveryKey}</output><div className={styles.recoveryKeyActions}><button type="button" onClick={onCopy}>{copied ? <Check aria-hidden="true" /> : <Clipboard aria-hidden="true" />}{copied ? "Copied" : "Copy"}</button><button type="button" onClick={onDownload}><Download aria-hidden="true" />Save as file</button></div><label className={styles.confirmSaved}><input type="checkbox" checked={saved} onChange={(event) => onSavedChange(event.currentTarget.checked)} /><span><strong>I saved this recovery key</strong><small>I understand it cannot be shown again.</small></span></label></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={() => onResolve("cancelled")}>Cancel</button><button type="button" className={styles.primaryButton} disabled={!saved} onClick={() => onResolve("confirmed-saved")}><ShieldCheck aria-hidden="true" />Finish setup</button></footer></div></div>;
+  const keyTools = (
+    <>
+      <output className={styles.recoveryKey} aria-label="Recovery key">{recoveryKey}</output>
+      <div className={styles.recoveryKeyActions}>
+        <button type="button" onClick={onCopy}>{copied ? <Check aria-hidden="true" /> : <Clipboard aria-hidden="true" />}{copied ? "Copied" : "Copy"}</button>
+        <button type="button" onClick={onDownload}><Download aria-hidden="true" />Save as file</button>
+      </div>
+    </>
+  );
+  return (
+    <div className={styles.modalBackdrop} role="presentation">
+      <div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="recovery-key-title">
+        <header className={styles.dialogHeader}>
+          <span className={styles.dialogIcon}><LockKeyhole aria-hidden="true" /></span>
+          <div>
+            <h2 id="recovery-key-title">{usingPassword ? "Save your decryption password" : "Save your recovery key"}</h2>
+            <p>{usingPassword ? "You’ll need it to decrypt older chats on a new device." : "This is the only time Delima will display it. Keep it somewhere private and separate from this device."}</p>
+          </div>
+          <button type="button" onClick={() => onResolve("cancelled")} aria-label="Cancel setup"><X aria-hidden="true" /></button>
+        </header>
+        <div className={styles.dialogBody}>
+          {usingPassword ? (
+            <details><summary className={styles.alternateMethod}>Save a recovery key as a backup</summary>{keyTools}</details>
+          ) : keyTools}
+          <label className={styles.confirmSaved}>
+            <input type="checkbox" checked={saved} onChange={(event) => onSavedChange(event.currentTarget.checked)} />
+            <span><strong>{usingPassword ? "I saved my decryption password" : "I saved this recovery key"}</strong><small>Delima can’t show it again.</small></span>
+          </label>
+        </div>
+        <footer className={styles.dialogFooter}>
+          <button type="button" className={styles.secondaryButton} onClick={() => onResolve("cancelled")}>Cancel</button>
+          <button type="button" className={styles.primaryButton} disabled={!saved} onClick={() => onResolve("confirmed-saved")}><ShieldCheck aria-hidden="true" />Finish setup</button>
+        </footer>
+      </div>
+    </div>
+  );
 }
 
 function AccountPasswordDialog({ password, onPasswordChange, onResolve, returnFocusRef }: { password: string; onPasswordChange(value: string): void; onResolve(password: string | null): void; returnFocusRef: RefObject<HTMLElement | null> }) {
@@ -623,14 +606,6 @@ function AccountPasswordDialog({ password, onPasswordChange, onResolve, returnFo
   useModalFocus(dialogRef, () => onResolve(null), returnFocusRef);
 
   return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="account-password-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><ShieldCheck aria-hidden="true" /></span><div><h2 id="account-password-title">Confirm it’s you</h2><p>Your homeserver requires your Matrix password before it can publish this device’s identity.</p></div><button type="button" onClick={() => onResolve(null)} aria-label="Cancel password confirmation"><X aria-hidden="true" /></button></header><form className={styles.dialogForm} onSubmit={(event) => { event.preventDefault(); if (password) onResolve(password); }}><div className={styles.dialogBody}><div className={styles.dialogFields}><label htmlFor="delima-account-password">Matrix password</label><input id="delima-account-password" type="password" autoFocus data-modal-initial-focus autoComplete="current-password" value={password} onChange={(event) => onPasswordChange(event.currentTarget.value)} /></div><p className={styles.secretNotice}><LockKeyhole aria-hidden="true" />Used only for this homeserver confirmation and cleared immediately afterward.</p></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={() => onResolve(null)}>Cancel</button><button type="submit" className={styles.primaryButton} disabled={!password}>Continue</button></footer></form></div></div>;
-}
-
-function RecoveryDialog({ kind, secret, busy, error, methods, purpose, onKindChange, onSecretChange, onCancel, onSubmit, returnFocusRef }: { kind: "recovery-key" | "passphrase"; secret: string; busy: boolean; error?: string; methods: readonly ("recovery-key" | "passphrase")[]; purpose: "unlock-history" | "finish-backup"; onKindChange(kind: "recovery-key" | "passphrase"): void; onSecretChange(value: string): void; onCancel(): void; onSubmit(): void; returnFocusRef: RefObject<HTMLElement | null> }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useModalFocus(dialogRef, () => { if (!busy) onCancel(); }, returnFocusRef);
-
-  const finishingBackup = purpose === "finish-backup";
-  return <div className={styles.modalBackdrop} role="presentation"><div ref={dialogRef} className={`${styles.dialog} ${styles.securityDialog}`} role="dialog" aria-modal="true" aria-labelledby="recover-title"><header className={styles.dialogHeader}><span className={styles.dialogIcon}><LockKeyhole aria-hidden="true" /></span><div><h2 id="recover-title">{finishingBackup ? "Finish key backup" : "Unlock secure history"}</h2><p>{finishingBackup ? "Unlock secure recovery so Delima can create a trusted room-key backup without replacing your recovery key." : "Delima will unlock the backup key, then fetch only the message keys needed as you browse."}</p></div><button type="button" onClick={onCancel} disabled={busy} aria-label="Close"><X aria-hidden="true" /></button></header><div className={styles.dialogBody}>{methods.length > 1 ? <fieldset className={styles.compactChoices} disabled={busy}><legend>Recovery method</legend>{methods.includes("recovery-key") ? <label><input type="radio" checked={kind === "recovery-key"} onChange={() => onKindChange("recovery-key")} /><span><strong>Recovery key</strong><small>The key saved during setup</small></span></label> : null}{methods.includes("passphrase") ? <label><input type="radio" checked={kind === "passphrase"} onChange={() => onKindChange("passphrase")} /><span><strong>Passphrase</strong><small>Your secure storage passphrase</small></span></label> : null}</fieldset> : null}<div className={styles.dialogFields}><label htmlFor="delima-recovery-secret">{kind === "recovery-key" ? "Recovery key" : "Recovery passphrase"}</label>{kind === "passphrase" ? <input id="delima-recovery-secret" type="password" autoFocus data-modal-initial-focus autoComplete="off" disabled={busy} value={secret} onChange={(event) => onSecretChange(event.currentTarget.value)} placeholder="Enter your passphrase" /> : <textarea id="delima-recovery-secret" autoFocus data-modal-initial-focus autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={busy} value={secret} onChange={(event) => onSecretChange(event.currentTarget.value)} placeholder="Enter your recovery key" />}</div>{error ? <p className={styles.recoveryError} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}<p className={styles.secretNotice}><LockKeyhole aria-hidden="true" />Your secret is used only to unlock the matching backup key and is cleared immediately afterward.</p></div><footer className={styles.dialogFooter}><button type="button" className={styles.secondaryButton} onClick={onCancel} disabled={busy}>Cancel</button><button type="button" className={styles.primaryButton} onClick={onSubmit} disabled={busy || !secret.trim()}>{busy ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <KeyRound aria-hidden="true" />}{busy ? "Unlocking…" : finishingBackup ? "Finish key backup" : "Unlock history"}</button></footer></div></div>;
 }
 
 function minutesToTime(minutes: number): string {
@@ -654,7 +629,7 @@ function recoveryTrustLabel(trust: EncryptionTrustState | undefined): string {
   if (!trust) return "Secure recovery status has not been checked yet.";
   if (trust.assessment.keyBackup === "ready") return `${trust.assessment.backupKeyCount !== undefined ? `${trust.assessment.backupKeyCount.toLocaleString()} encrypted sessions backed up. ` : ""}The matching backup key is available on this device.`;
   if (trust.assessment.secureRecovery === "not-configured" && trust.assessment.keyBackup === "not-configured") return "Recovery has not been configured yet.";
-  if (trust.assessment.secureRecovery === "locked" || trust.assessment.keyBackup === "locked") return "Recovery is configured; unlock its backup key on this device.";
+  if (trust.assessment.secureRecovery === "locked" || trust.assessment.keyBackup === "locked") return "Decrypt your chats to read older messages on this device.";
   if (trust.assessment.keyBackup === "untrusted") return "The server’s key backup could not be trusted.";
   return "No encrypted key backup is active.";
 }
@@ -671,4 +646,47 @@ function progressLabel(trust: EncryptionTrustState): string {
     case "finishing": return "Finishing…";
     default: return "Securing this device…";
   }
+}
+
+function SetupRecoveryDialog({ onCancel, onContinue, returnFocusRef }: {
+  onCancel(): void;
+  onContinue(password?: string): void;
+  returnFocusRef: RefObject<HTMLElement | null>;
+}) {
+  const dialogRef = useRef<HTMLFormElement>(null);
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const valid = password.trim() && password === confirmation;
+  useModalFocus(dialogRef, onCancel, returnFocusRef);
+  return (
+    <div className={styles.modalBackdrop} role="presentation">
+      <form ref={dialogRef} className={`${styles.dialog} ${styles.unlockDialog}`} role="dialog" aria-modal="true" aria-labelledby="setup-title"
+        onSubmit={(event) => { event.preventDefault(); if (valid) onContinue(password); }}>
+        <header className={styles.dialogHeader}>
+          <span className={styles.dialogIcon}><LockKeyhole aria-hidden="true" /></span>
+          <div>
+            <h2 id="setup-title">Create a decryption password</h2>
+            <p>Choose a long, unique password to unlock your chat history on other devices.</p>
+          </div>
+          <button type="button" onClick={onCancel} aria-label="Cancel setup"><X aria-hidden="true" /></button>
+        </header>
+        <div className={styles.dialogBody}>
+          <div className={styles.dialogFields}>
+            <label htmlFor="new-decryption-password">Decryption password</label>
+            <input id="new-decryption-password" type="password" data-modal-initial-focus autoComplete="new-password"
+              value={password} onChange={(event) => setPassword(event.currentTarget.value)} />
+            <label htmlFor="confirm-decryption-password">Confirm decryption password</label>
+            <input id="confirm-decryption-password" type="password" autoComplete="new-password"
+              value={confirmation} onChange={(event) => setConfirmation(event.currentTarget.value)} />
+          </div>
+          {confirmation && !valid ? <p className={styles.credentialHelp}>The passwords don’t match.</p> : null}
+          <button type="button" className={styles.alternateMethod} onClick={() => onContinue()}>Use only a recovery key instead</button>
+        </div>
+        <footer className={styles.dialogFooter}>
+          <button type="button" className={styles.secondaryButton} onClick={onCancel}>Cancel</button>
+          <button type="submit" className={styles.primaryButton} disabled={!valid}>Continue</button>
+        </footer>
+      </form>
+    </div>
+  );
 }

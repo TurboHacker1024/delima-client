@@ -585,6 +585,7 @@ function globalSearchContentFiltersActive(
 export class DelimaController {
   private storage: DelimaStorage | null = null;
   private gateway: MatrixGateway | null = null;
+  private sessionRestore?: Promise<void>;
   private unsubscribeGateway: (() => void) | null = null;
   private session: AppSession | MatrixSession | null = null;
   private conversations: Conversation[] = [];
@@ -721,6 +722,7 @@ export class DelimaController {
     onGlobalSearch: (request) => this.globalSearch(request),
     onOpenGlobalSearchResult: (result) =>
       this.openGlobalSearchResult(result),
+    onLoadMentionCandidates: async (roomId) => this.gateway?.getMentionCandidates(roomId) ?? [],
     onSearchUsers: (query) => this.searchUsers(query),
     onCreateConversation: (request) => this.createConversation(request),
     onInviteUser: (conversationId, userId) =>
@@ -732,8 +734,8 @@ export class DelimaController {
     onDeclineInvitation: (conversationId) =>
       this.declineInvitation(conversationId),
     onVerifyDevice: (presentSas) => this.verifyDevice(presentSas),
-    onSetupSecureRecovery: (presentRecoveryKey, requestAccountPassword) =>
-      this.setupSecureRecovery(presentRecoveryKey, requestAccountPassword),
+    onSetupSecureRecovery: (presentRecoveryKey, requestAccountPassword, decryptionPassword) =>
+      this.setupSecureRecovery(presentRecoveryKey, requestAccountPassword, decryptionPassword),
     onRecoverSecureHistory: (kind, secret) =>
       this.recoverSecureHistory(kind, secret),
     onInterruptEncryptionTrust: () => this.interruptEncryptionTrust(),
@@ -820,7 +822,13 @@ export class DelimaController {
     await this.loadCachedWorkspace(savedSession, privacyRefreshed);
     finishCachedShell();
     if (run !== this.lifecycle) return;
-    await this.restoreRealSession(savedSession, run);
+    const restore = this.restoreRealSession(savedSession, run);
+    this.sessionRestore = restore;
+    try {
+      await restore;
+    } finally {
+      if (this.sessionRestore === restore) this.sessionRestore = undefined;
+    }
   }
 
   public dispose(): void {
@@ -1097,10 +1105,13 @@ export class DelimaController {
         .refreshIgnoredUserIds()
         .then(() => true)
         .catch(() => false);
+      if (run !== this.lifecycle) return;
       this.blockedUserIds = new Set(gateway.getIgnoredUserIds());
       this.blockedUsersRevision += 1;
       this.encryptionTrustState = gateway.encryptionTrustState;
       await this.saveSession(restored);
+      if (run !== this.lifecycle) return;
+      this.sessionRestore = undefined;
       if (loadCachedAfterPrivacyRefresh) {
         await this.loadCachedWorkspace(restored, privacyRefreshed);
         cachedWorkspaceLoaded = true;
@@ -4369,6 +4380,9 @@ export class DelimaController {
       name,
       participantCount,
       participantNames: completeSmallRoster ? participantNames : [],
+      participantPresence: request.inviteUserIds.map((userId, index) => ({
+        userId, name: participantNames[index], state: "unknown",
+      })),
       membersComplete: completeSmallRoster,
       participantSummary: request.direct
         ? "Direct conversation"
@@ -4420,6 +4434,10 @@ export class DelimaController {
       useDelimaStore.getState().setConversation({
         ...detail,
         participantCount,
+        participantPresence: [
+          ...(detail.participantPresence ?? []),
+          { userId: clean, name: displayName, state: "unknown" },
+        ],
         participantNames: completeSmallRoster
           ? [...currentNames, displayName]
           : [],
@@ -4521,11 +4539,13 @@ export class DelimaController {
       recoveryKey: string,
     ) => Promise<"confirmed-saved" | "cancelled">,
     requestAccountPassword?: () => Promise<string | null>,
+    decryptionPassword?: string,
   ): Promise<void> {
     if (!this.demoSession) {
       const state = await this.gateway?.setupSecureRecovery(
         presentRecoveryKey,
         requestAccountPassword,
+        decryptionPassword,
       );
       if (state) this.publishTrustState(state);
       return;
@@ -4555,20 +4575,25 @@ export class DelimaController {
   ): Promise<void> {
     if (!secret.trim()) throw new Error("Enter your recovery credential.");
     if (!this.demoSession) {
-      const state = await this.gateway?.recoverSecureHistory(async (consumer) =>
-        consumer(kind, secret),
+      const { view } = useDelimaStore.getState();
+      const gateway = this.gateway;
+      if (!gateway) throw new Error("Encryption is unavailable.");
+      const state = await gateway.recoverSecureHistory(
+        (consumer) => consumer(kind, secret),
+        view.mode === "app" ? view.activeConversationId : undefined,
       );
-      if (state) {
-        this.publishTrustState(state);
-        if (state.status === "interrupted") {
-          throw new DOMException("Secure history recovery was interrupted.", "AbortError");
-        }
-        if (state.issue?.operation === "recover-history") {
-          throw new Error("secure-history-recovery-failed");
-        }
-        await this.resetFailedEncryptedSearchHistory();
-        this.scheduleSearchBackfill(true);
+      if (gateway !== this.gateway) return;
+      this.publishTrustState(state);
+      if (state.status === "interrupted") {
+        throw new DOMException("Secure history recovery was interrupted.", "AbortError");
       }
+      if (state.issue || state.assessment.keyBackup !== "ready") {
+        throw new Error("secure-history-recovery-failed");
+      }
+      // Index maintenance must not hold the dialog open or report a password failure.
+      void this.resetFailedEncryptedSearchHistory().then(() => {
+        if (gateway === this.gateway) this.scheduleSearchBackfill(true);
+      }).catch(() => undefined);
       return;
     }
     await Promise.resolve();
@@ -5172,9 +5197,11 @@ export class DelimaController {
     this.demoAttachments.clear();
     this.demoHistoryDepth.clear();
     this.clearTimers();
+    // Cached chats can render before the SDK has a handle to revoke. Let
+    // restoration finish attaching it, without starting a new sync on logout.
+    await Promise.all([searchCleanup, this.sessionRestore?.catch(() => undefined)]);
     this.unsubscribeGateway?.();
     this.unsubscribeGateway = null;
-    await searchCleanup;
     try {
       await this.gateway?.logout({ clearLocalData: true });
     } catch {

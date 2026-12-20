@@ -32,6 +32,7 @@ import { ConversationDetailsDialog } from "./ConversationDetailsDialog";
 import { LoginView } from "./LoginView";
 import { NavigationRail } from "./NavigationRail";
 import { NewConversationDialog } from "./NewConversationDialog";
+import { RecoveryDialog } from "./RecoveryDialog";
 import { SettingsView } from "./SettingsView";
 import { Timeline, type TimelineScrollSnapshot } from "./Timeline";
 import { TopBar } from "./TopBar";
@@ -64,7 +65,7 @@ export function DelimaApp({ view, actions, brandName = "Delima" }: DelimaAppProp
             onStartOAuth={actions.onStartOAuth}
           />
         ) : (
-          <SignedInShell brandName={brandName} view={view} actions={actions} />
+          <SignedInShell key={view.profile.accountAddress} brandName={brandName} view={view} actions={actions} />
         )}
       </div>
     </DelimaErrorBoundary>
@@ -83,6 +84,16 @@ function SignedInShell({
   const [mobilePane, setMobilePane] = useState<"list" | "conversation">(
     view.activeConversation ? "conversation" : "list",
   );
+  const [dismissedOpen, setDismissedOpen] = useState<number>();
+  const openCount = view.conversationOpenCount ?? 0;
+  const activeEncryptedId = view.activeConversation?.isEncrypted ? view.activeConversation.id : undefined;
+  const security = view.settings.security;
+  const trust = security.trustState;
+  const assessment = trust?.assessment;
+  const needsDecryption = Boolean(actions.onRecoverSecureHistory && security.secureHistoryRecoveryAvailable &&
+    !view.connection.isSecondaryTab && assessment?.cryptoAvailable &&
+    assessment.recoveryMethods?.length && assessment.keyBackup !== "ready" &&
+    (assessment.keyBackup === "locked" || assessment.secureRecovery === "locked"));
   const [newConversationOpen, setNewConversationOpen] = useState(false);
   const [detailsConversationId, setDetailsConversationId] = useState<string>();
   const [paneWidth, setPaneWidth] = useState(() => initialPaneWidth(view.preferredConversationPaneWidth));
@@ -119,9 +130,12 @@ function SignedInShell({
 
   const openConversation = useCallback((conversationId: string, messageId?: string) => {
     setMobilePane("conversation");
+    if (conversationId === activeEncryptedId) {
+      setDismissedOpen(undefined);
+    }
     if (view.section !== "chat") actions.onNavigate("chat");
     actions.onOpenConversation(conversationId, messageId);
-  }, [actions, view.section]);
+  }, [actions, view.section, activeEncryptedId]);
 
   const navigate = useCallback((section: DelimaSection) => {
     if (section === "chat") setMobilePane("list");
@@ -157,6 +171,8 @@ function SignedInShell({
         brandName={brandName}
         connection={view.connection}
         profile={view.profile}
+        theme={view.theme}
+        onThemeChange={actions.onThemeChange}
         conversations={view.conversations}
         activeConversation={view.activeConversation}
         blockedUserIds={view.settings.security.blockedUserIds}
@@ -214,6 +230,9 @@ function SignedInShell({
                   key={view.activeConversation.id}
                   conversation={view.activeConversation}
                   connection={view.connection}
+                  onDecrypt={needsDecryption && activeEncryptedId ? () => setDismissedOpen(undefined) : undefined}
+                  currentUserId={view.profile.accountAddress}
+                  blockedUserIds={security.blockedUserIds}
                   actions={actions}
                   timelinePositionStore={timelinePositionStore}
                   onBack={() => setMobilePane("list")}
@@ -252,6 +271,15 @@ function SignedInShell({
           />
         )}
       </div>
+      {needsDecryption && trust && actions.onRecoverSecureHistory &&
+        view.section === "chat" && !newConversationOpen && !detailsConversationId &&
+        dismissedOpen !== openCount && (openCount === 0 || activeEncryptedId) ? (
+        <RecoveryDialog
+          trust={trust}
+          onRecover={actions.onRecoverSecureHistory}
+          onClose={() => setDismissedOpen(openCount)}
+        />
+      ) : null}
       {newConversationOpen && actions.onCreateConversation ? (
         <NewConversationDialog
           onClose={() => setNewConversationOpen(false)}
@@ -291,6 +319,9 @@ function SignedInShell({
 function ConversationView({
   conversation,
   connection,
+  currentUserId,
+  onDecrypt,
+  blockedUserIds,
   actions,
   timelinePositionStore,
   onBack,
@@ -298,6 +329,9 @@ function ConversationView({
 }: {
   conversation: ConversationViewModel;
   connection: ConnectionViewModel;
+  currentUserId: string;
+  onDecrypt?(): void;
+  blockedUserIds?: readonly string[];
   actions: DelimaActions;
   timelinePositionStore: Map<string, TimelineScrollSnapshot>;
   onBack(): void;
@@ -353,10 +387,15 @@ function ConversationView({
         <div className={styles.conversationHeading}>
           <h1 id="active-conversation-title">
             {conversation.name}
-            {conversation.isEncrypted ? <LockKeyhole aria-label="Secure conversation" /> : null}
+            {conversation.isEncrypted && !onDecrypt ? <LockKeyhole aria-label="Secure conversation" /> : null}
           </h1>
           <p>{conversation.statusText || conversation.participantSummary || "Conversation"}</p>
         </div>
+        {onDecrypt ? (
+          <button type="button" className={styles.decryptAction} onClick={onDecrypt}>
+            <LockKeyhole aria-hidden="true" />Decrypt
+          </button>
+        ) : null}
         {actions.onOpenConversationDetails || actions.onInviteUser || actions.onRoomNotificationModeChange || actions.onSetUserBlocked ? (
           <button
             className={styles.headerAction}
@@ -404,6 +443,9 @@ function ConversationView({
           key={conversation.id}
           conversation={conversation}
           connectionState={connection.state}
+          currentUserId={currentUserId}
+          blockedUserIds={blockedUserIds}
+          onLoadMentionCandidates={actions.onLoadMentionCandidates}
           isSecondaryTab={connection.isSecondaryTab}
           replyTo={visibleReplyTo}
           onCancelReply={() => setReplyTo(undefined)}

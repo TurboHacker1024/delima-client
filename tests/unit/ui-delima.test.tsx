@@ -514,7 +514,7 @@ describe("Delima UI", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Finish key backup" }));
     const dialog = screen.getByRole("dialog", { name: "Finish key backup" });
-    const passphrase = within(dialog).getByLabelText("Recovery passphrase");
+    const passphrase = within(dialog).getByLabelText("Decryption password");
     fireEvent.change(passphrase, { target: { value: "my secure passphrase" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Finish key backup" }));
 
@@ -550,16 +550,16 @@ describe("Delima UI", () => {
       />,
     );
 
-    const opener = screen.getByRole("button", { name: "Use recovery key instead" });
+    const opener = screen.getByRole("button", { name: "Decrypt chats" });
     opener.focus();
     fireEvent.click(opener);
 
-    const dialog = screen.getByRole("dialog", { name: "Unlock secure history" });
+    const dialog = screen.getByRole("dialog", { name: "Decrypt your chats" });
     await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Recovery key" })).toHaveFocus());
     expect(document.body.style.overflow).toBe("hidden");
 
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Unlock secure history" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Decrypt your chats" })).toBeNull();
     await waitFor(() => expect(opener).toHaveFocus());
     expect(document.body.style.overflow).toBe("");
   });
@@ -595,23 +595,23 @@ describe("Delima UI", () => {
       />,
     );
 
-    const opener = screen.getByRole("button", { name: "Use recovery key instead" });
+    const opener = screen.getByRole("button", { name: "Decrypt chats" });
     fireEvent.click(opener);
-    const dialog = screen.getByRole("dialog", { name: "Unlock secure history" });
+    const dialog = screen.getByRole("dialog", { name: "Decrypt your chats" });
     const credential = within(dialog).getByRole("textbox", { name: "Recovery key" });
     fireEvent.change(credential, { target: { value: "private recovery key" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Unlock history" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Decrypt chats" }));
 
     const cancel = await within(dialog).findByRole("button", { name: "Cancel" });
     expect(cancel).toBeDisabled();
     expect(credential).toBeDisabled();
     expect(credential).toHaveValue("");
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.getByRole("dialog", { name: "Unlock secure history" })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Decrypt your chats" })).toBe(dialog);
     expect(onInterruptEncryptionTrust).not.toHaveBeenCalled();
     expect(onRecoverSecureHistory).toHaveBeenCalledTimes(1);
     await act(async () => finishRecovery?.());
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Unlock secure history" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Decrypt your chats" })).toBeNull());
   });
 
   it("announces recovery failures inside the dialog and clears the submitted secret", async () => {
@@ -643,20 +643,92 @@ describe("Delima UI", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Use recovery key instead" }));
-    const dialog = screen.getByRole("dialog", { name: "Unlock secure history" });
+    fireEvent.click(screen.getByRole("button", { name: "Decrypt chats" }));
+    const dialog = screen.getByRole("dialog", { name: "Decrypt your chats" });
     const credential = within(dialog).getByRole("textbox", { name: "Recovery key" });
     fireEvent.change(credential, { target: { value: "never retain this secret" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Unlock history" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Decrypt chats" }));
 
     const error = await within(dialog).findByRole("alert");
     expect(error).toHaveTextContent(
-      "That recovery secret didn’t unlock your history. Check it and try again.",
+      "Check your recovery key and try again.",
     );
     expect(error).not.toHaveTextContent("private SDK failure detail");
     expect(credential).toBeEnabled();
     expect(credential).toHaveValue("");
-    expect(screen.getByRole("dialog", { name: "Unlock secure history" })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: "Decrypt your chats" })).toBe(dialog);
+  });
+
+  it("prompts at sign-in and on each encrypted chat open until history unlocks", async () => {
+    installAnimationFrame();
+    const recover = vi.fn().mockResolvedValue(undefined);
+    const callbacks = actions({ onRecoverSecureHistory: recover });
+    const view = signedInView();
+    const locked = trustState({
+      cryptoAvailable: true, deviceTrust: "unverified", secureRecovery: "locked", keyBackup: "locked",
+      recoveryMethods: ["recovery-key", "passphrase"],
+    });
+    const settings = { ...view.settings, security: { ...view.settings.security,
+      secureHistoryRecoveryAvailable: true, trustState: locked } };
+    const encrypted = { ...view, settings, activeConversation: { ...view.activeConversation!, isEncrypted: true } };
+    const { rerender } = render(<DelimaApp view={view} actions={callbacks} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(<DelimaApp view={{ ...view, settings }} actions={callbacks} />);
+    const password = screen.getByLabelText("Decryption password");
+    expect(password).toHaveAttribute("type", "password");
+    await waitFor(() => expect(password).toHaveFocus());
+    fireEvent.change(password, { target: { value: "discard on switch" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use a recovery key instead" }));
+    expect(screen.getByLabelText("Recovery key")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    rerender(<DelimaApp view={{ ...view, settings, conversationOpenCount: 1 }} actions={callbacks} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(<DelimaApp view={{ ...encrypted, conversationOpenCount: 2 }} actions={callbacks} />);
+    expect(screen.getByLabelText("Decryption password")).toHaveValue("");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "Design crew" }));
+    fireEvent.change(screen.getByLabelText("Decryption password"), { target: { value: "correct secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Decrypt chats" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(recover).toHaveBeenCalledWith("passphrase", "correct secret");
+    const ready = { ...locked, assessment: { ...locked.assessment, keyBackup: "ready" as const } };
+    rerender(<DelimaApp view={{ ...encrypted, conversationOpenCount: 3,
+      settings: { ...settings, security: { ...settings.security, trustState: ready } } }} actions={callbacks} />);
+    fireEvent.click(screen.getByRole("option", { name: "Design crew" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("completes mentions at the caret, excluding self and blocked users", async () => {
+    installAnimationFrame();
+    const send = vi.fn();
+    const load = vi.fn(async () => [
+      { userId: "@alex:example.org", displayName: "Alex Rivera" },
+      { userId: "@blocked:example.org", displayName: "Blocked user" },
+      { userId: "@morgan:example.org", displayName: "Morgan Lee" },
+      { userId: "@sam:example.org", displayName: "Sam Taylor" },
+    ]);
+    function Harness() {
+      const [draft, setDraft] = useState("");
+      const view = signedInView();
+      view.settings.security.blockedUserIds = ["@blocked:example.org"];
+      return <DelimaApp view={{ ...view, activeConversation: { ...view.activeConversation!, draft } }}
+        actions={actions({ onDraftChange: (_, value) => setDraft(value), onSendMessage: send, onLoadMentionCandidates: load })} />;
+    }
+    render(<Harness />);
+    const input = screen.getByRole("textbox", { name: "Message Design crew" });
+    fireEvent.change(input, { target: { value: "name@example.org" } });
+    expect(load).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "Hello @ everyone", selectionStart: 7, selectionEnd: 7 } });
+    const list = screen.getByRole("listbox", { name: "Mention someone" });
+    await waitFor(() => expect(within(list).getAllByRole("option")).toHaveLength(2));
+    expect(list).not.toHaveTextContent(/Alex Rivera|Blocked user/);
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox", { name: "Mention someone" })).toBeNull();
+    fireEvent.change(input, { target: { value: "Hello @tay everyone", selectionStart: 10, selectionEnd: 10 } });
+    fireEvent.keyDown(input, { key: "Tab" });
+    expect(input).toHaveValue("Hello @sam:example.org everyone");
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("exposes people-search actions as buttons in a semantic list", () => {

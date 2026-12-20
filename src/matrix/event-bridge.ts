@@ -331,6 +331,8 @@ export class MatrixEventBridge {
       this.hasLivePrepared = true;
       this.options.transition("connected", 0);
       if (!wasPrepared) {
+        // Initial inspection can run before secret-storage account data arrives.
+        this.options.onCryptoStateChanged?.();
         this.options.emit({
           type: "conversations",
           conversations: this.options.getConversations(),
@@ -410,6 +412,9 @@ export class MatrixEventBridge {
 
   private readonly onAccountData: MatrixSdkListener = (eventValue) => {
     const event = sdkEvent(eventValue);
+    if (event?.getType().startsWith("m.secret_storage.")) {
+      this.options.onCryptoStateChanged?.();
+    }
     if (isIgnoredUserListEvent(event?.getType())) {
       this.options.onIgnoredUsersChanged?.();
     }
