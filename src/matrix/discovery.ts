@@ -1,4 +1,4 @@
-import { requireServerUrl } from "../domain/server-url";
+import { normalizeServerUrl, requireServerUrl } from "../domain/server-url";
 import { MatrixGatewayError, mapLoginError } from "./errors";
 import { OfficialMatrixClientFactory } from "./factory";
 import type { MatrixClientFactory } from "./sdk-types";
@@ -97,9 +97,11 @@ export async function discoverMatrixLogin(
     readonly fetcher?: typeof fetch;
   } = {},
 ): Promise<MatrixLoginDiscovery> {
-  const explicitServer = input.serverAddress
-    ? directServer(input.serverAddress)
-    : undefined;
+  const explicit = input.serverAddress?.trim() ? normalizeServerUrl(input.serverAddress) : undefined;
+  if (explicit && !explicit.ok) {
+    throw new MatrixGatewayError("invalid-server", explicit.message, true);
+  }
+  const explicitServer = explicit?.url;
   const domain = input.accountAddress
     ? domainFromAccountAddress(input.accountAddress)
     : undefined;
@@ -137,23 +139,48 @@ export async function discoverMatrixLogin(
   }
 
   const factory = options.factory ?? new OfficialMatrixClientFactory();
+  const lookup = (baseUrl: string) => readLoginOptions(baseUrl, factory);
+  try {
+    return {
+      ...await lookup(serverUrl!),
+      source,
+      ...(identityServerUrl ? { identityServerUrl } : {}),
+      ...(warning ? { warning } : {}),
+    };
+  } catch (error) {
+    // An address can be a Matrix server name whose client API lives on a
+    // different origin. Keep a working explicit API address as the first choice.
+    const explicitUrl = explicitServer ? new URL(explicitServer) : undefined;
+    if (explicitUrl?.protocol === "https:") {
+      const { config } = await fetchWellKnown(explicitUrl.host, options.fetcher ?? fetch);
+      const advertised = config?.["m.homeserver"]?.base_url;
+      const delegatedServer = typeof advertised === "string" ? directServer(advertised) : undefined;
+      if (delegatedServer && delegatedServer !== explicitServer) {
+        const delegatedIdentity = safeIdentityServer(config?.["m.identity_server"]?.base_url);
+        return {
+          ...await lookup(delegatedServer),
+          source: "well-known",
+          ...(delegatedIdentity ? { identityServerUrl: delegatedIdentity } : {}),
+        };
+      }
+    }
+    throw error;
+  }
+}
+
+async function readLoginOptions(
+  serverUrl: string,
+  factory: MatrixClientFactory,
+): Promise<Omit<MatrixLoginDiscovery, "source" | "warning" | "identityServerUrl">> {
   let handle: Awaited<ReturnType<MatrixClientFactory["create"]>> | undefined;
   try {
-    handle = await factory.create({ baseUrl: serverUrl! });
+    handle = await factory.create({ baseUrl: serverUrl });
     const [legacy, oauth] = await Promise.allSettled([
       handle.client.loginFlows?.(),
       handle.client.getAuthMetadata?.(),
     ]);
     const oauthSupported = oauth.status === "fulfilled" && Boolean(oauth.value?.registration_endpoint);
     const flows = legacy.status === "fulfilled" ? legacy.value?.flows ?? [] : [];
-    if (!flows.length && !oauthSupported) {
-      if (legacy.status === "rejected") throw legacy.reason;
-      throw new MatrixGatewayError(
-        "server-unavailable",
-        "This server does not advertise supported sign-in methods.",
-        true,
-      );
-    }
     const ssoFlows = flows.filter(
       (flow) => flow.type === "m.login.sso" || flow.type === "m.login.cas",
     );
@@ -161,6 +188,17 @@ export async function discoverMatrixLogin(
     const passwordSupported = !preferredSso && flows.some(
       (flow) => flow.type === "m.login.password",
     );
+    if (!passwordSupported && !ssoFlows.length && !oauthSupported) {
+      if (legacy.status === "rejected") throw legacy.reason;
+      if (oauth.status === "rejected" && legacy.value === undefined) throw oauth.reason;
+      throw new MatrixGatewayError(
+        "server-unavailable",
+        "This address did not advertise any sign-in options Delima supports.",
+        true,
+        undefined,
+        "NO_SUPPORTED_LOGIN_METHODS",
+      );
+    }
     const providers = ssoFlows.flatMap((flow) =>
       (flow.identity_providers ?? []).map((provider) => ({
         id: provider.id,
@@ -170,14 +208,11 @@ export async function discoverMatrixLogin(
       })),
     );
     return {
-      serverUrl: serverUrl!,
-      ...(identityServerUrl ? { identityServerUrl } : {}),
+      serverUrl,
       passwordSupported,
       ssoSupported: ssoFlows.length > 0,
       ...(oauthSupported ? { oauthSupported: true } : {}),
       providers,
-      source,
-      ...(warning ? { warning } : {}),
     };
   } catch (error) {
     throw mapLoginError(error);

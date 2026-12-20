@@ -96,6 +96,7 @@ function isNetworkError(value: unknown, facts: ErrorFacts): boolean {
   return (
     value instanceof TypeError ||
     facts.name === "TypeError" ||
+    facts.name === "ConnectionError" ||
     facts.name === "AbortError" ||
     facts.httpStatus === 0
   );
@@ -107,13 +108,14 @@ export function mapLoginError(value: unknown): MatrixGatewayError {
     return new MatrixGatewayError("invalid-server", value.message, true);
   }
   const facts = errorFacts(value);
+  const technicalCode = facts.errcode ?? (facts.httpStatus ? `HTTP_${facts.httpStatus}` : undefined);
   if (facts.errcode === "M_LIMIT_EXCEEDED" || facts.httpStatus === 429) {
     return new MatrixGatewayError(
       "rate-limited",
       "Too many sign-in attempts. Wait a moment and try again.",
       true,
       facts.httpStatus,
-      facts.errcode,
+      technicalCode,
     );
   }
   if (facts.errcode === "M_FORBIDDEN" || facts.httpStatus === 401) {
@@ -122,7 +124,16 @@ export function mapLoginError(value: unknown): MatrixGatewayError {
       "The account name or password was not accepted.",
       true,
       facts.httpStatus,
-      facts.errcode,
+      technicalCode,
+    );
+  }
+  if (facts.httpStatus === 404 || facts.httpStatus === 405 || facts.errcode === "M_UNRECOGNIZED") {
+    return new MatrixGatewayError(
+      "invalid-server",
+      "This address did not expose Matrix sign-in. Check the homeserver address.",
+      true,
+      facts.httpStatus,
+      technicalCode,
     );
   }
   if (isNetworkError(value, facts) || (facts.httpStatus ?? 0) >= 500) {
@@ -131,7 +142,7 @@ export function mapLoginError(value: unknown): MatrixGatewayError {
       "The server could not be reached. Check the address and your connection.",
       true,
       facts.httpStatus,
-      facts.errcode,
+      technicalCode ?? "MATRIX_CONNECTION_FAILED",
     );
   }
   return new MatrixGatewayError(
@@ -139,7 +150,7 @@ export function mapLoginError(value: unknown): MatrixGatewayError {
     "Sign in could not be completed. Try again.",
     true,
     facts.httpStatus,
-    facts.errcode,
+    technicalCode ?? "MATRIX_LOGIN_FAILED",
   );
 }
 

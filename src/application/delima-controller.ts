@@ -845,6 +845,9 @@ export class DelimaController {
     accountAddress?: string;
     serverAddress?: string;
   }): Promise<LoginDiscoveryViewModel> {
+    if (delimaEnvironment.demoModeEnabled && input.serverAddress && isControlledDemoServer(input.serverAddress)) {
+      return { serverUrl: input.serverAddress, passwordSupported: true, ssoSupported: false, providers: [] };
+    }
     const { discoverMatrixLogin } = await import("@/src/services/matrix-service");
     const discovery = await discoverMatrixLogin(input);
     return {
