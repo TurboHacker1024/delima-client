@@ -14,10 +14,10 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 
 ## Conversations and membership
 
-- Delima presents one flat conversation list. Spaces, favorites, folders, custom sections, a dedicated room-directory browser, tags as navigation, and organizational team/channel groupings are absent.
+- The room browser shows Spaces, favorites, low-priority rooms, and public directory results. Custom folders and arbitrary room sections remain unavailable.
 - Delima can search the homeserver user and public-room directories from global search, create private direct/group conversations with optional encryption, invite a selected account into a loaded conversation, and accept/decline invitations from Activity. Availability and results depend on server directory privacy, federation, permissions, rate limits, and the corresponding SDK methods.
-- Room creation is private. Conversation details can manage members, bans, power levels, join rules, and history visibility where permissions allow. Alias management, retention, public listing, bulk moderation, room ACL editing, and cross-room policy lists remain unsupported.
-- Conversation details includes participants, security, notifications, invitations, and moderation. Shared-file and pinned-message views are planned. See [Moderate a room](USAGE.md#moderate-a-room).
+- New chats are private by default. Room settings can manage a room address, public listing, avatar, Space-restricted access, and selected action thresholds. Bulk moderation, retention controls, server ACL editing, and cross-room policy lists remain unsupported.
+- Room tools includes shared files, pinned messages, threads, polls, and chat export. History and search coverage depend on server retention, access, and locally available keys. Widgets can embed HTTPS URLs in a sandbox and may be blocked by the widget’s framing policy. Matrix widget capability negotiation is unavailable for generic URL widgets.
 - Presence and typing are projected only for direct and small rooms (up to ten joined members). Availability remains homeserver/SDK best effort: it is not a guarantee that a person is actively reading Delima, and large-room rosters intentionally do not expand just to paint status dots.
 
 ## Blocking and privacy
@@ -32,13 +32,13 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 
 ## Messages and history
 
-- Delima supports text, clipboard images, Matrix-hosted files, GIPHY search and previews, and previews of supported images, received stickers, audio, and video. Recording voice messages, sending stickers, polls, locations, and general link previews remain unsupported.
+- Delima supports recording voice messages, Matrix polls, and opt-in homeserver link previews. Voice recording depends on browser codecs and microphone permission. Sticker sending and location sharing remain unsupported.
 - Attachments are limited to one selected local file at a time and 50 MiB per upload; a homeserver may enforce a smaller limit. Delima refuses downloads over 100 MiB. Selected files, upload progress, and failed upload bytes are not durable across reload, so uploads are not resumable or a background outbox.
 - SVG, HTML/XHTML, and JavaScript uploads are rejected. The client plays or previews supported media from local object URLs. Playback depends on the browser’s codec support. Byte-level file inspection, scanning, thumbnail generation, and author-supplied image descriptions remain unsupported.
-- Replies include bounded quoted context and can jump to the parent only when that event is loaded in the current timeline. **Threads and threaded receipts are still not implemented.**
+- The main timeline supports quoted replies. Threads have a separate reply composer and server-backed history. Threaded read receipts and thread-specific notification or unread counts remain unavailable.
 - Reactions are grouped and toggleable, with a five-item quick picker and searchable Unicode emoji. Custom emoji, reaction rosters, and reactions scoped to threads remain unsupported.
 - Users can edit their own sent text and notice events. Redaction can remove a user's own events or another member's event when the room permits it. Edit history, edit-conflict resolution, and redaction recovery are unavailable.
-- No pins, bookmarks, shared-files view, link previews, custom emoji, scheduled messages, or message forwarding.
+- Chat export scans up to 2,000 recent events and produces plaintext content. Bookmarks, custom emoji, and scheduled messages remain unavailable.
 - Timeline pagination automatically loads near the top and can seek across multiple 100-event pages by date, one year, three years, or the beginning. It can retrieve only history retained and returned by the homeserver; there is no complete local timeline archive. Delima caches a recent deduplicated timeline working set only for unencrypted conversations (250 messages per conversation by default). A separate search database can retain plaintext projections of decrypted secure messages, but it cannot reconstruct the full event/timeline state.
 - The UI bounds normal timeline rendering to a 320-message window with explicit earlier/newer expansion and browser `content-visibility`; it is not a variable-height virtualizer. Exact prepend anchors are preserved, but exceptionally large histories and room lists still need broader low-memory qualification.
 - Timeline position is remembered in memory for recently viewed conversations, not durably across browser restarts.
@@ -52,7 +52,7 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 
 - Delima detects encrypted rooms, can render/send encrypted events when keys are available, and exposes SDK-reported current-device, secret-storage, and key-backup posture.
 - Delima uses the SDK's signed-device isolation mode. Room keys are shared only with cross-signed devices and events from unsigned/unknown sender devices remain secure placeholders; this can make otherwise retained legacy events unavailable until their sender device is trusted.
-- Guided **own-device SAS verification** supports the emoji and/or decimal comparison presented by the SDK. QR verification, verifying arbitrary other users/devices, a complete verified-device list, device rename/removal, session revocation, and administrative trust policy are not implemented. SAS normally requires another signed-in own device to participate.
+- Device verification uses the SDK’s QR and emoji/decimal flows. Contact verification is available in two-member rooms. Remote session sign-out depends on the homeserver’s authentication flow. Delima can submit a password when the server offers a compatible password flow, and OAuth-managed sessions can require the homeserver account site.
 - Delima can create secure recovery with a generated recovery key when no existing secret storage/backup would be replaced, bootstrap cross-signing/key backup, and unlock an existing trusted backup with a recovery key or compatible passphrase. The SDK then requests message keys on demand as history is browsed; Delima does not start a potentially hours-long full-account backup import. Server/SDK method availability, account state, trusted backup state, interactive-auth requirements, and legacy/alternative backup configurations can cause these operations to be unavailable or fail.
 - Recovery restores only keys actually present in a compatible trusted backup. A successful recovery status cannot guarantee that every old event has a recoverable key, and Delima may not distinguish every temporary key delay from permanent loss.
 - Recovery inputs and generated/raw key material are designed to remain operation-scoped and out of Delima application state/persistence/diagnostics. Choosing copy/download exposes the generated key to the browser clipboard or filesystem, and screenshots, extensions, malware, or an unlocked endpoint can still capture it.
@@ -78,14 +78,14 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 - A Web-Locks-backed account leader prevents restored Delima tabs from concurrently syncing or issuing duplicate browser alerts. Browsers without Web Locks still fall back to the SDK's crypto-store protection; they cannot provide the same explicit leader UX. A follower tab is intentionally read-only until it can take over.
 - Delima supports global All messages/Mentions only/Off, a recurring quiet-hours window in browser-local time, and per-room Default/All/Mentions/Off overrides. The preferences are local to this browser profile. Room Off also attempts to update the Matrix room mute; the other Delima modes and quiet hours are not synchronized as general account push rules.
 - Global notification/quiet-hours preferences are origin-wide rather than account-scoped and are not live-coordinated across open tabs. Delima currently restores only one account, but switching accounts on the same origin retains those browser preferences.
-- A live event must still be marked notifiable by the SDK's evaluated push actions before Delima's local policy runs. Delima is not a complete Matrix push-rule editor: per-keyword rules, contacts/senders, days-of-week schedules, time-zone travel handling, sounds, notification history, and explainable server-rule management are absent.
+- A live event must be marked notifiable by the SDK’s evaluated push actions before Delima applies local notification settings. The Matrix account panel edits keyword alerts and selected account rules. Sender rules, advanced schedules, and a complete push-rule editor remain unavailable.
 - Clicking a browser or service-worker notification focuses/opens Delima and targets its event. The event may still need to arrive through the loaded timeline before Delima can center it; Delima does not yet fetch arbitrary event IDs directly from the server.
 - Notification previews contain the normalized message body. Browser/operating-system lock-screen preview settings—not Delima—control who can see that text outside the page; disable Delima notifications or OS previews where this is inappropriate.
 
 ## Calls and real-time media
 
 - Direct voice and video calls and screen sharing require a compatible Matrix client at both ends. The browser can reduce a 1080p60 capture request. Device selection uses browser defaults, and Delima has no call history or background ringing.
-- Group calls open a configured Element Call deployment. They require a MatrixRTC authorization service and LiveKit backend. [Calling setup](CALLING.md)
+- Group calls run in-app through the Element Call component. They require a MatrixRTC authorization service and LiveKit backend. [Calling setup](CALLING.md)
 
 ## Offline and reconnect behavior
 

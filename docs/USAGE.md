@@ -6,16 +6,29 @@ Enter your full Matrix ID, such as `@alice:example.org`, or enter the homeserver
 
 Use **New conversation** to find people, create a private conversation, or join a Matrix room by alias or ID. Invitations appear in **Activity**. The search bar finds people, rooms, and indexed messages or files. Older results become available as Delima discovers retained history and decrypts messages for which it has keys.
 
+Open **Spaces and room directory** above the chat list to browse joined Spaces, add rooms to a Space you administer, and search the public room directory. Use **Room tools → Room settings** to favorite a room or mark it low priority. Those groups are available from the room browser.
+
 ## Send images, GIFs, and emoji
 
 - Paste an image into the composer with **Ctrl+V** or **Command+V**. Review the attachment, add a caption if needed, then select **Send attachment**. Use the paperclip to attach an existing GIF or another supported file.
 - Select **Copy image** on a loaded image attachment to put it on the clipboard. This button requires browser clipboard support and permission. The attachment’s download control is also available.
 - Open **GIF** to see popular GIFs. Type in the search box to update results or clear it to return to popular GIFs. Choosing a GIF sends its GIPHY link as a Matrix message. Select **Load GIF preview** on a received link to load it in Delima. The deployment provides the shared key. See [Enable popular GIFs and search](DEPLOYMENT.md#enable-popular-gifs-and-search).
 - Use the emoji button in the composer to find Unicode emoji, or use a message’s reaction button to react.
+- Use **Format message** for bold, italic, strikeout, code, and quotes. Use **Record voice message**, then **Stop recording**, to attach a recording for review before sending. Recording requires microphone access and browser support.
+
+## Threads, polls, and shared content
+
+Open a message’s **Message tools** for threads, forwarding, pinning, link previews, or reporting. A thread has its own reply composer. **Room tools → Threads** lists threads in the room. Forwarding sends the selected text or reuploads the attached file to the destination room using its Matrix media and encryption settings. Link previews are requested from the homeserver when you select **Load link preview**.
+
+**Room tools** also provides pinned messages, shared files, polls, widgets, and chat export. Shared files can scan earlier history. Polls use Matrix poll events, and the server and other clients determine which historical polls and votes they can display. Chat export downloads up to 2,000 recent events as text, HTML, or JSON. The export can contain plaintext from encrypted rooms.
+
+Room admins can add HTTPS URL widgets and manage publishing, aliases, avatars, and advanced power levels where the homeserver permits it. Widgets run in sandboxed frames and depend on the destination allowing embedding.
 
 ## Set your appearance and status
 
 Open **Settings**, then **Appearance**, to choose Light, Dark, Ocean, Paper, or System. Open the account menu for **Online**, **Idle**, **Do not disturb**, or **Offline**. Online switches to Idle after five minutes without browser activity and returns to Online when activity resumes. Do not disturb suppresses Delima’s browser notifications. Matrix publishes Idle and Do not disturb as unavailable, with a status message for Do not disturb. Other clients may display these states differently.
+
+In **Settings → Matrix account**, load and edit your profile, rename or sign out other sessions, and configure keyword alerts and account notification rules. Server-specific reauthentication may require the homeserver’s account site. **Verify this device** opens QR and code comparison. To verify someone else, open **Message tools → Verify sender** on a message in your direct chat.
 
 ## Moderate a room
 
@@ -35,4 +48,4 @@ Use the same panel for room name, topic, join rules, and history visibility wher
 
 ## Call and share your screen
 
-In a two-member conversation, use the voice or video call button. Use **Share screen** in the active call to pick a screen or window. Delima requests 1080p at 60 fps for direct-call screen sharing. The browser reports the capture settings it could obtain. Group calls open the configured Element Call service. See [Calling from Delima](CALLING.md) for the network and deployment requirements.
+In a two-member conversation, use the voice or video call button. Use **Share screen** in the active call to pick a screen or window. Delima requests 1080p at 60 fps for direct-call screen sharing. The browser reports the capture settings it could obtain. In a group room, **Open Matrix group call** opens an in-app MatrixRTC call. See [Calling from Delima](CALLING.md) for the network and deployment requirements.

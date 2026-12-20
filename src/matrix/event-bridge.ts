@@ -263,6 +263,7 @@ export class MatrixEventBridge {
   }
 
   private emitConversation(room: MatrixSdkRoom, coalesce = false): void {
+    if (room.isSpaceRoom?.() && room.getMyMembership?.() !== "invite") return;
     const client = this.client;
     const session = this.options.getSession();
     if (!client || !session) return;

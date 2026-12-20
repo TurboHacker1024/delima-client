@@ -151,6 +151,7 @@ interface SearchBackfillTask {
 }
 
 interface PendingSend {
+  readonly formattedBody?: string;
   roomId: string;
   transactionId: string;
   body: string;
@@ -669,6 +670,8 @@ export class DelimaController {
   });
 
   public readonly actions: DelimaActions = {
+    getMatrixWorkspace: () => this.sessionSyncLeader && !this.demoSession ? this.gateway?.workspace : undefined,
+    onSendFormattedMessage: (roomId, body, formattedBody) => this.sendMessage(roomId, body, undefined, formattedBody),
     onLogin: (request) => this.login(request),
     onDiscoverLogin: (input) => this.discoverLogin(input),
     onStartSso: (discovery, providerId) => this.startSso(discovery, providerId),
@@ -1658,6 +1661,10 @@ export class DelimaController {
       useDelimaStore.getState().setCall(event.call);
       return;
     }
+    if (event.type === "profile") {
+      useDelimaStore.getState().updateProfile({ displayName: event.displayName });
+      return;
+    }
     if (event.type === "ignored-users") {
       this.applyBlockedUserIds(event.userIds, event.source);
       return;
@@ -2398,6 +2405,7 @@ export class DelimaController {
         roomId: message.roomId,
         transactionId: message.transactionId,
         body: message.body,
+        formattedBody: message.formattedBody,
       });
     }
   }
@@ -2417,7 +2425,7 @@ export class DelimaController {
     }
   }
 
-  private sendMessage(roomId: string, body: string, replyToMessageId?: string): void {
+  private sendMessage(roomId: string, body: string, replyToMessageId?: string, formattedBody?: string): void {
     this.assertDirectConversationNotBlocked(roomId);
     if (!this.session || !body.trim()) return;
     if (this.demoSession) {
@@ -2446,7 +2454,7 @@ export class DelimaController {
       transactionId: txnId,
       timestamp: Date.now(),
     });
-    const optimistic: TimelineMessage = replyTo && target
+    const optimisticMessage: TimelineMessage = replyTo && target
       ? {
           ...base,
           reply: {
@@ -2458,11 +2466,13 @@ export class DelimaController {
           },
         }
       : base;
+    const optimistic = formattedBody ? { ...optimisticMessage, formattedBody } : optimisticMessage;
     const localId = optimistic.id;
     this.pendingSends.set(localId, {
       roomId,
       transactionId: txnId,
       body,
+      formattedBody,
       ...(replyTo ? { replyTo } : {}),
     });
     this.timelines.set(roomId, reconcileTimeline(this.timelines.get(roomId) ?? [], [optimistic]));
@@ -2476,6 +2486,7 @@ export class DelimaController {
       ?.sendMessage({
         roomId,
         body,
+        formattedBody,
         transactionId: txnId,
         ...(replyTo ? { replyTo } : {}),
       })
@@ -2852,6 +2863,7 @@ export class DelimaController {
     caption: string,
     options: {
       signal: AbortSignal;
+      voiceDurationMs?: number;
       onProgress(loaded: number, total: number): void;
     },
   ): Promise<void> {
@@ -2927,6 +2939,7 @@ export class DelimaController {
         name: validation.name,
         mimeType: validation.mimeType,
         kind: validation.kind,
+        voiceDurationMs: options.voiceDurationMs,
         transactionId: optimistic.transactionId,
         abortController,
         onProgress: options.onProgress,
@@ -4696,6 +4709,7 @@ export class DelimaController {
       .retryMessage({
         roomId,
         body: pending.body,
+        formattedBody: pending.formattedBody,
         transactionId: pending.transactionId,
         ...(pending.replyTo ? { replyTo: pending.replyTo } : {}),
       })

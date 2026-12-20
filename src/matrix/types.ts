@@ -7,6 +7,7 @@ import type {
 import type { AttachmentKind, TimelineAttachment } from "../domain/media";
 import type { AccountStatus } from "../domain/account-status";
 import type { ModerationMember, RoomModerationAction, RoomModerationView } from "../domain/room-moderation";
+import type { MatrixWorkspace } from "./workspace";
 import type { CallCommand, CallView } from "../domain/call";
 import type { EncryptionTrustState } from "../domain/encryption-trust";
 import type {
@@ -94,6 +95,7 @@ export interface SendAttachmentRequest {
   readonly name: string;
   readonly mimeType: string;
   readonly kind: AttachmentKind;
+  readonly voiceDurationMs?: number;
   readonly width?: number;
   readonly height?: number;
   readonly transactionId?: string;
@@ -278,6 +280,7 @@ export interface PendingDeviceVerification {
 
 export type MatrixGatewayEvent =
   | { readonly type: "call"; readonly call?: CallView }
+  | { readonly type: "profile"; readonly displayName: string }
   | { readonly type: "room-power"; readonly roomId: string }
   | {
       readonly type: "connection";
@@ -376,6 +379,7 @@ export interface MatrixGatewayErrorShape {
 export interface MatrixGateway {
   setAccountStatus(status: AccountStatus): void;
   readRoomModeration(roomId: string): Promise<RoomModerationView>;
+  readonly workspace?: MatrixWorkspace;
   readRoomMemberModeration(roomId: string, userId: string): Promise<ModerationMember | undefined>;
   moderateRoom(roomId: string, action: RoomModerationAction): Promise<void>;
   canModerateMessage(roomId: string, eventId: string): boolean;

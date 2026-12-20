@@ -785,7 +785,23 @@
   font-weight: 750;
 }
 
-.conversationListCell { grid-column: 2; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
+.conversationListCell { grid-column: 2; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.conversationListCell > :last-child { flex: 1; min-height: 0; height: auto; }
+.workspaceRoomLauncher { padding: 6px 8px; }
+.workspaceRoomLauncher button { display: inline-flex; align-items: center; gap: 6px; width: 100%; }
+.workspaceRoomLauncher svg { width: 15px; height: 15px; }
+.workspaceDialog { width: min(680px, calc(100vw - 28px)); }
+.workspaceActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 8px; }
+.workspaceActions > .secondaryButton, .workspaceList .secondaryButton { width: auto; }
+.workspaceActions > [aria-pressed="true"] { border-color: var(--r-accent); }
+.workspaceList { list-style: none; display: grid; gap: 6px; padding: 0; margin-block: 10px; }
+.workspaceList > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--r-border); border-radius: var(--r-radius-sm); overflow-wrap: anywhere; }
+.workspaceList > li > div { flex: 1; min-width: 100px; }
+.workspaceList p { margin: 0; white-space: pre-wrap; }
+.workspaceQuote { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; margin-inline: 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--r-accent); }
+.messageQuote { display: inline; padding-inline-start: 7px; border-inline-start: 2px solid var(--r-border); color: var(--r-text-muted); }
+.workspaceFrame { width: 100%; min-height: 350px; border: 1px solid var(--r-border); border-radius: var(--r-radius-sm); }
+.workspaceCall { position: relative; min-height: 350px; height: min(65dvh, 600px); }
 .conversationListPane { width: 100%; height: 100%; min-width: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); background: var(--r-surface); }
 .listHeader { min-height: 69px; display: flex; align-items: center; justify-content: space-between; padding: 13px 16px 8px; }
 .eyebrow { display: block; color: var(--r-text-faint); font-size: 10px; font-weight: 720; letter-spacing: 0.075em; text-transform: uppercase; }

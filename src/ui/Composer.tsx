@@ -1,8 +1,9 @@
 "use client";
 
 import { KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, File, Image as ImageIcon, LoaderCircle, Paperclip, Reply, Send, Smile, WifiOff, X } from "lucide-react";
+import { AlertCircle, File, Image as ImageIcon, LoaderCircle, Mic, Paperclip, Reply, Send, Smile, Square, Type, WifiOff, X } from "lucide-react";
 import { formatFileSize, isSafeInlineImage, validateAttachment } from "@/src/domain/media";
+import { renderFormattedDraft } from "@/src/domain/formatted-draft";
 import type { ConnectionState, ConversationViewModel, MessageViewModel } from "./types";
 import { EmojiPicker } from "./EmojiPicker";
 import { GifPicker } from "./GifPicker";
@@ -17,10 +18,11 @@ interface ComposerProps {
   onDraftChange(value: string): void;
   onTypingChange?(isTyping: boolean): void;
   onSend(body: string, replyToMessageId?: string): void | Promise<void>;
+  onSendFormatted?(body: string, html: string): void | Promise<void>;
   onSendAttachment?(
     file: File,
     caption: string,
-    options: { signal: AbortSignal; onProgress(loaded: number, total: number): void },
+    options: { signal: AbortSignal; voiceDurationMs?: number; onProgress(loaded: number, total: number): void },
   ): Promise<void>;
 }
 
@@ -33,6 +35,7 @@ export function Composer({
   onDraftChange,
   onTypingChange,
   onSend,
+  onSendFormatted,
   onSendAttachment,
 }: ComposerProps) {
   const hintId = useId();
@@ -49,6 +52,12 @@ export function Composer({
   const [uploadProgress, setUploadProgress] = useState<number>();
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [gifOpen, setGifOpen] = useState(false);
+  const [formatting, setFormatting] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [voiceDurationMs, setVoiceDuration] = useState<number>();
+  const recorder = useRef<MediaRecorder | undefined>(undefined);
+  const recordTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mounted = useRef(false);
   const nextCaret = useRef<number | undefined>(undefined);
   const draft = conversation.draft ?? "";
   const latestDraftRef = useRef(draft);
@@ -69,9 +78,16 @@ export function Composer({
     typingChangeRef.current = onTypingChange;
   }, [onTypingChange]);
 
-  useEffect(() => () => {
-    uploadAbortRef.current?.abort();
-    typingChangeRef.current?.(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      uploadAbortRef.current?.abort();
+      typingChangeRef.current?.(false);
+      if (recorder.current?.state === "recording") recorder.current.stop();
+      recorder.current?.stream.getTracks().forEach((track) => track.stop());
+      clearTimeout(recordTimer.current);
+    };
   }, []);
 
   const previewUrl = useMemo(
@@ -112,7 +128,7 @@ export function Composer({
   async function send() {
     const body = draft.trim();
     const draftAtSend = draft;
-    if ((!body && !selectedFile) || sendLock.current) return;
+    if ((!body && !selectedFile) || sendLock.current || recording) return;
     sendLock.current = true;
     setSending(true);
     setError(undefined);
@@ -123,10 +139,16 @@ export function Composer({
         setUploadProgress(0);
         await onSendAttachment(selectedFile, body, {
           signal: controller.signal,
+          voiceDurationMs,
           onProgress: (loaded, total) => setUploadProgress(total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : undefined),
         });
         setSelectedFile(undefined);
+        setVoiceDuration(undefined);
         setUploadProgress(undefined);
+      } else if (formatting && onSendFormatted && !replyTo) {
+        const formatted = renderFormattedDraft(body);
+        if (!formatted.body.trim()) return;
+        await onSendFormatted(formatted.body, formatted.html);
       } else {
         await onSend(body, replyTo?.id);
       }
@@ -157,6 +179,7 @@ export function Composer({
     }
     setError(undefined);
     onCancelReply?.();
+    setVoiceDuration(undefined);
     setSelectedFile(file);
     setUploadProgress(undefined);
   }
@@ -164,8 +187,63 @@ export function Composer({
   function removeFile() {
     if (sending) uploadAbortRef.current?.abort();
     setSelectedFile(undefined);
+    setVoiceDuration(undefined);
     setUploadProgress(undefined);
     setError(undefined);
+  }
+
+  function wrapSelection(startMarker: string, endMarker = startMarker) {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    nextCaret.current = end === start ? start + startMarker.length : end + startMarker.length + endMarker.length;
+    updateDraft(draft.slice(0, start) + startMarker + draft.slice(start, end) + endMarker + draft.slice(end));
+    textarea.focus();
+  }
+
+  async function recordVoice() {
+    if (recorder.current?.state === "recording") {
+      recorder.current.stop();
+      return;
+    }
+    if (recording) return;
+    setRecording(true);
+    setError(undefined);
+    let stream: MediaStream | undefined;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mounted.current) { stream.getTracks().forEach((track) => track.stop()); return; }
+      const mimeType = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/mp4"].find((type) => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) throw new Error("This browser cannot record a supported audio format.");
+      const source = new MediaRecorder(stream, { mimeType });
+      const started = performance.now();
+      const chunks: Blob[] = [];
+      recorder.current = source;
+      source.addEventListener("dataavailable", ({ data }) => { if (data.size) chunks.push(data); });
+      source.addEventListener("error", () => {
+        if (mounted.current) setError("The browser could not finish the recording.");
+      });
+      source.addEventListener("stop", () => {
+        clearTimeout(recordTimer.current);
+        source.stream.getTracks().forEach((track) => track.stop());
+        recorder.current = undefined;
+        if (!mounted.current) return;
+        setRecording(false);
+        if (!chunks.length) return;
+        const type = source.mimeType.split(";")[0];
+        const extension = type === "audio/mp4" ? "m4a" : type.split("/")[1];
+        const file = new globalThis.File(chunks, `Voice message.${extension}`, { type });
+        chooseFile(file);
+        setVoiceDuration(Math.round(performance.now() - started));
+      });
+      source.start(250);
+      recordTimer.current = setTimeout(() => { if (source.state === "recording") source.stop(); }, 120_000);
+    } catch {
+      stream?.getTracks().forEach((track) => track.stop());
+      recorder.current = undefined;
+      if (mounted.current) { setRecording(false); setError("Couldn’t record audio. Check microphone access and browser support."); }
+    }
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -219,6 +297,14 @@ export function Composer({
           <button type="button" onClick={removeFile} aria-label={sending ? "Cancel attachment upload" : "Remove attachment"} title={sending ? "Cancel upload" : "Remove attachment"}><X aria-hidden="true" /></button>
         </div>
       ) : null}
+      {formatting && !replyTo && !selectedFile ? <div className={styles.workspaceActions} aria-label="Text formatting">
+        {([["Bold", "**"], ["Italic", "_"], ["Strikethrough", "~~"], ["Code", "`"]] as const).map(([label, marker]) => (
+          <button type="button" className={styles.secondaryButton} key={label} onMouseDown={(event) => event.preventDefault()}
+            onClick={() => wrapSelection(marker)}>{label}</button>
+        ))}
+        <button type="button" className={styles.secondaryButton} onMouseDown={(event) => event.preventDefault()} onClick={() => wrapSelection("> ", "")}>Quote</button>
+        <button type="button" className={styles.secondaryButton} onMouseDown={(event) => event.preventDefault()} onClick={() => wrapSelection("```\n", "\n```")}>Code block</button>
+      </div> : null}
       <div className={styles.composerBox}>
         {onSendAttachment ? (
           <>
@@ -235,7 +321,7 @@ export function Composer({
             <button
               type="button"
               className={styles.composerAction}
-              disabled={sending || isDisabled}
+              disabled={sending || isDisabled || recording}
               aria-label="Attach a file"
               title="Attach a file"
               onClick={() => openFilePicker("")}
@@ -257,7 +343,7 @@ export function Composer({
           onChange={(event) => updateDraft(event.currentTarget.value)}
           onKeyDown={handleKeyDown}
           onPaste={(event) => {
-            if (!onSendAttachment || sending || isDisabled) return;
+            if (!onSendAttachment || sending || isDisabled || recording) return;
             const clipboard = event.clipboardData;
             const file = Array.from(clipboard.files).find(({ type }) => isSafeInlineImage(type))
               ?? Array.from(clipboard.items).find(({ kind, type }) => kind === "file" && isSafeInlineImage(type))?.getAsFile();
@@ -274,11 +360,18 @@ export function Composer({
           aria-label="Insert emoji" aria-haspopup="dialog" title="Insert emoji" onClick={() => setEmojiOpen(true)}>
           <Smile aria-hidden="true" />
         </button>
+        {onSendFormatted ? <button type="button" className={styles.composerAction} disabled={sending || isDisabled || Boolean(replyTo || selectedFile)}
+          aria-label="Format message" aria-pressed={formatting} title="Format message" onClick={() => setFormatting((value) => !value)}><Type aria-hidden="true" /></button> : null}
+        {onSendAttachment && typeof MediaRecorder !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function" ? (
+          <button type="button" className={styles.composerAction} disabled={sending || isDisabled || Boolean(selectedFile)}
+            aria-label={recording ? "Stop recording" : "Record voice message"} title={recording ? "Stop recording" : "Record voice message"}
+            onClick={() => void recordVoice()}>{recording ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}</button>
+        ) : null}
         <button
           ref={sendButtonRef}
           type="button"
           className={styles.sendButton}
-          disabled={isDisabled || (!draft.trim() && !selectedFile) || sending}
+          disabled={isDisabled || (!draft.trim() && !selectedFile) || sending || recording}
           aria-label={selectedFile ? "Send attachment" : "Send message"}
           title={selectedFile ? "Send attachment" : "Send message (Enter)"}
           onClick={() => void send()}

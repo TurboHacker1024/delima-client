@@ -2,6 +2,8 @@
 
 import {
   Component,
+  lazy,
+  Suspense,
   type CSSProperties,
   type ErrorInfo,
   type PointerEvent as ReactPointerEvent,
@@ -15,6 +17,7 @@ import {
 import {
   AlertTriangle,
   Archive,
+  FolderOpen,
   ArrowLeft,
   Info,
   LockKeyhole,
@@ -40,6 +43,7 @@ import { NewConversationDialog } from "./NewConversationDialog";
 import { SettingsView } from "./SettingsView";
 import { Timeline, type TimelineScrollSnapshot } from "./Timeline";
 import { TopBar } from "./TopBar";
+import { AccountTools, MessageTools, RoomNavigator, RoomTools, ToolDialog } from "./WorkspaceTools";
 import type {
   ConnectionViewModel,
   ConversationViewModel,
@@ -47,12 +51,21 @@ import type {
   DelimaAppProps,
   DelimaSection,
   DelimaSignedInViewModel,
+  MessageViewModel,
 } from "./types";
 import styles from "./DelimaApp.module.css";
 
 const MIN_PANE_WIDTH = 248;
 const MAX_PANE_WIDTH = 440;
 const DEFAULT_PANE_WIDTH = 328;
+const MatrixGroupCall = lazy(() => import("./MatrixGroupCall").catch(() => ({
+  default: function UnavailableGroupCall({ fallbackUrl, close }: { fallbackUrl?: string; close(): void }) {
+    return <ToolDialog title="Matrix group call" close={close}>
+      <p role="alert">Couldn’t load the group call. Close this window and try again.</p>
+      {fallbackUrl ? <a href={fallbackUrl} target="_blank" rel="noopener noreferrer">Open call in a new tab</a> : null}
+    </ToolDialog>;
+  },
+})));
 
 export function DelimaApp({ view, actions, brandName = "Delima" }: DelimaAppProps) {
   return (
@@ -89,6 +102,9 @@ function SignedInShell({
     view.activeConversation ? "conversation" : "list",
   );
   const [newConversationOpen, setNewConversationOpen] = useState(false);
+  const [roomNavigatorOpen, setRoomNavigatorOpen] = useState(false);
+  const [accountToolsOpen, setAccountToolsOpen] = useState<"profile" | "verify">();
+  const workspace = view.connection.isSecondaryTab ? undefined : actions.getMatrixWorkspace?.();
   const [detailsConversationId, setDetailsConversationId] = useState<string>();
   const readDetailsModeration = useCallback(() =>
     actions.onReadRoomModeration!(detailsConversationId!), [actions, detailsConversationId]);
@@ -192,6 +208,8 @@ function SignedInShell({
         {view.section === "chat" ? (
           <>
             <div className={styles.conversationListCell}>
+              {workspace && actions.onJoinRoom ? <div className={styles.workspaceRoomLauncher}><button type="button" className={styles.secondaryButton}
+                onClick={() => setRoomNavigatorOpen(true)}><FolderOpen aria-hidden="true" /> Spaces and room directory</button></div> : null}
               <ConversationList
                 conversations={view.conversations}
                 selectedId={view.activeConversationId}
@@ -260,6 +278,8 @@ function SignedInShell({
             onNotificationModeChange={actions.onNotificationModeChange}
             onQuietHoursChange={actions.onQuietHoursChange}
             onVerifyDevice={actions.onVerifyDevice}
+            onOpenMatrixAccount={workspace ? () => setAccountToolsOpen("profile") : undefined}
+            onOpenDeviceVerification={workspace ? () => setAccountToolsOpen("verify") : undefined}
             onSetupSecureRecovery={actions.onSetupSecureRecovery}
             onRecoverSecureHistory={actions.onRecoverSecureHistory}
             onInterruptEncryptionTrust={actions.onInterruptEncryptionTrust}
@@ -279,6 +299,10 @@ function SignedInShell({
           }}
         />
       ) : null}
+      {workspace && actions.onJoinRoom && roomNavigatorOpen ? <RoomNavigator workspace={workspace} join={actions.onJoinRoom}
+        openRoom={openConversation} close={() => setRoomNavigatorOpen(false)} /> : null}
+      {workspace && accountToolsOpen ? <AccountTools workspace={workspace} verify={accountToolsOpen === "verify"}
+        close={() => setAccountToolsOpen(undefined)} /> : null}
       {detailsConversationId && view.activeConversation?.id === detailsConversationId ? (
         <ConversationDetailsDialog
           conversation={view.activeConversation}
@@ -329,10 +353,15 @@ function ConversationView({
 }) {
   const [replyTo, setReplyTo] = useState<ConversationViewModel["messages"][number]>();
   const [callError, setCallError] = useState("");
+  const [groupCallOpen, setGroupCallOpen] = useState(false);
+  const [roomToolsOpen, setRoomToolsOpen] = useState(false);
+  const [messageTools, setMessageTools] = useState<MessageViewModel & { eventId: string }>();
+  const [openAsThread, setOpenAsThread] = useState(false);
   const interactionsDisabled =
     conversation.isReadOnly === true ||
     conversation.isBlockedDirect === true ||
     conversation.isBlockVerificationPending === true;
+  const workspace = !interactionsDisabled && !connection.isSecondaryTab && connection.state === "connected" ? actions.getMatrixWorkspace?.() : undefined;
   const visibleReplyTo =
     replyTo &&
     conversation.messages.some(
@@ -401,9 +430,10 @@ function ConversationView({
             void actions.onStartCall?.(conversation.id, true).catch(() => setCallError("Couldn’t start a direct call in this room."));
           }}><Video aria-hidden="true" /></button>
         </> : null}
-        {!interactionsDisabled && roomCallUrl ? (
-          <a className={styles.headerAction} href={roomCallUrl} target="_blank" rel="noreferrer" aria-label="Open Matrix group call" title="Open Matrix group call"><Video aria-hidden="true" /></a>
+        {workspace && conversation.participantCount !== 2 ? (
+          <button type="button" className={styles.headerAction} onClick={() => setGroupCallOpen(true)} aria-label="Open Matrix group call" title="Open Matrix group call"><Video aria-hidden="true" /></button>
         ) : null}
+        {workspace ? <button type="button" className={styles.headerAction} onClick={() => setRoomToolsOpen(true)} aria-label="Room tools" title="Room tools"><FolderOpen aria-hidden="true" /></button> : null}
         {actions.onOpenConversationDetails || actions.onInviteUser || actions.onRoomNotificationModeChange || actions.onSetUserBlocked ? (
           <button
             className={styles.headerAction}
@@ -441,8 +471,29 @@ function ConversationView({
         onLoadAttachment={actions.onLoadAttachment ? (messageId, signal) => actions.onLoadAttachment!(conversation.id, messageId, signal) : undefined}
         onMessagesVisible={!conversation.isBlockedDirect && actions.onMessagesVisible ? reportVisibleMessages : undefined}
         onOpenMemberModeration={moderation.open}
+        onMessageTools={workspace ? (message) => { setOpenAsThread(false); setMessageTools(message); } : undefined}
       />
       {moderation.menu}
+      {workspace && roomToolsOpen ? <RoomTools workspace={workspace} room={{ id: conversation.id, name: conversation.name, joined: true }}
+        close={() => setRoomToolsOpen(false)} jump={(id) => { setRoomToolsOpen(false); actions.onOpenConversation(conversation.id, id); }}
+        openThread={(message) => {
+          setRoomToolsOpen(false);
+          setOpenAsThread(true);
+          setMessageTools({ id: message.id, eventId: message.id, senderId: message.sender, senderName: message.sender, body: message.body, timestamp: message.timestamp });
+        }} /> : null}
+      {workspace && messageTools ? <MessageTools workspace={workspace} roomId={conversation.id} message={messageTools}
+        initialThread={openAsThread}
+        forwardAttachment={messageTools.attachment && actions.onLoadAttachment && actions.onSendAttachment ? async (destination) => {
+          const controller = new AbortController();
+          const payload = await actions.onLoadAttachment!(conversation.id, messageTools.id, controller.signal);
+          const file = new File([payload], messageTools.attachment!.name, { type: messageTools.attachment!.mimeType });
+          await actions.onSendAttachment!(destination, file, "", { signal: controller.signal, onProgress: () => undefined });
+        } : undefined}
+        close={() => setMessageTools(undefined)} /> : null}
+      {groupCallOpen && workspace ? <Suspense fallback={<ToolDialog title="Matrix group call" close={() => setGroupCallOpen(false)}>
+        <p role="status">Loading the call…</p>
+      </ToolDialog>}><MatrixGroupCall workspace={workspace} roomId={conversation.id} fallbackUrl={roomCallUrl}
+        close={() => setGroupCallOpen(false)} /></Suspense> : null}
       {conversation.isReadOnly ? (
         <div className={styles.archivedComposer} role="note"><Archive aria-hidden="true" /><span><strong>This chat is archived</strong><small>You can browse retained history, but you can’t send messages after leaving.</small></span></div>
       ) : conversation.isBlockedDirect ? (
@@ -461,6 +512,7 @@ function ConversationView({
           onTypingChange={actions.onTypingChange ? (isTyping) => actions.onTypingChange!(conversation.id, isTyping) : undefined}
           onSend={(body, replyToMessageId) => actions.onSendMessage(conversation.id, body, replyToMessageId)}
           onSendAttachment={actions.onSendAttachment ? (file, caption, options) => actions.onSendAttachment!(conversation.id, file, caption, options) : undefined}
+          onSendFormatted={workspace && actions.onSendFormattedMessage ? (body, html) => actions.onSendFormattedMessage!(conversation.id, body, html) : undefined}
         />
       )}
     </main>

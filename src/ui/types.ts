@@ -1,5 +1,6 @@
 import type { AccountStatus } from "@/src/domain/account-status";
 import type { ModerationMember, RoomModerationAction, RoomModerationView } from "@/src/domain/room-moderation";
+import type { MatrixWorkspace } from "@/src/matrix/workspace";
 import type { CallCommand, CallView } from "@/src/domain/call";
 
 export type DelimaSection = "activity" | "chat" | "settings";
@@ -64,12 +65,13 @@ export interface ConversationListItemViewModel {
 export type MessageStatus = "sent" | "sending" | "failed";
 
 export type MessageSegment =
-  | { type: "text" | "strong" | "emphasis" | "code"; text: string }
+  | { type: "text" | "strong" | "emphasis" | "code" | "strike" | "quote"; text: string }
   | { type: "link"; text: string; href: string };
 
 export interface MessageViewModel {
   /** Stable event or optimistic transaction id. */
   id: string;
+  eventId?: string;
   senderId: string;
   senderName: string;
   senderAvatarUrl?: string;
@@ -342,6 +344,8 @@ export interface VerificationSasViewModel {
 }
 
 export interface DelimaActions {
+  getMatrixWorkspace?(): MatrixWorkspace | undefined;
+  onSendFormattedMessage?(roomId: string, body: string, html: string): void | Promise<void>;
   onLogin(request: LoginRequest): void | Promise<void>;
   onDiscoverLogin?(input: {
     accountAddress?: string;
@@ -376,6 +380,7 @@ export interface DelimaActions {
     caption: string,
     options: {
       signal: AbortSignal;
+      voiceDurationMs?: number;
       onProgress(loaded: number, total: number): void;
     },
   ): Promise<void>;

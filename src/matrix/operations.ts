@@ -1266,6 +1266,7 @@ export function conversationsForClient(
 ): readonly Conversation[] {
   return client
     .getRooms()
+    .filter((room) => !room.isSpaceRoom?.() || room.getMyMembership?.() === "invite")
     .map((room) =>
       normalizeMatrixRoom(room, client, session.serverUrl, session.userId),
     );
@@ -1869,11 +1870,13 @@ export async function sendMatrixAttachment(
         ? request.abortController.signal.reason
         : new DOMException("The attachment upload was cancelled.", "AbortError");
     }
+    const voice = request.kind === "audio" && Number.isFinite(request.voiceDurationMs) && request.voiceDurationMs! > 0;
     const info = {
       mimetype: mimeType,
       size: request.file.size,
       ...(request.width !== undefined ? { w: request.width } : {}),
       ...(request.height !== undefined ? { h: request.height } : {}),
+      ...(voice ? { duration: request.voiceDurationMs } : {}),
     };
     const response = await client.sendEvent(
       request.roomId,
@@ -1883,6 +1886,7 @@ export async function sendMatrixAttachment(
         body: name,
         filename: name,
         info,
+        ...(voice ? { "org.matrix.msc3245.voice": {}, "org.matrix.msc1767.audio": { duration: request.voiceDurationMs } } : {}),
         ...(fileInfo ? { file: fileInfo } : { url: uploaded.content_uri }),
       },
       transactionId,

@@ -11,7 +11,10 @@ Delima is a fast, browser-based Matrix client for workplace conversations. It co
 - Room joining by alias or ID, room leaving, and five appearance options.
 - Online, Idle, Do not disturb, and Offline status, with automatic idle detection.
 - Right-click kick, ban, and posting mute, with staff-only power levels and room access settings.
-- Direct voice and video calls, screen sharing, and an optional link to a room’s MatrixRTC call.
+- Direct calls and in-app MatrixRTC group calls, with voice, video, and screen sharing.
+- Spaces, favorites, low-priority rooms, and a public room browser.
+- Threads, voice messages, rich-text composition, forwarding, polls, pinned messages, shared-file browsing, and chat export.
+- Matrix profile editing, device management, QR verification, and account-level keyword notifications.
 - Encrypted-room decryption, device verification, key backup, and history recovery through `matrix-js-sdk`.
 - Unified local search for people, conversations, messages, links, and attachment metadata.
 - Presence, typing indicators, read receipts, browser notifications, and blocking.
@@ -94,6 +97,6 @@ Sessions, drafts, preferences, recent cache data, the local search index, and Ma
 
 ## Limitations
 
-Delima is early-stage software. The Matrix account service handles OAuth registration and account management. Delima still lacks Spaces, threads, polls, custom emoji packs, sticker sending, built-in group calling, multiple active accounts, background sync after the browser closes, and resumable uploads. Homeserver configuration affects sign-in, media, notifications, retention, and encrypted-history recovery.
+Delima is a browser client. The Matrix account service handles OAuth registration and password recovery. Custom emoji packs, sticker sending, multiple active accounts, closed-browser push delivery, and resumable uploads remain unavailable. Homeserver configuration affects sign-in, media, group calls, notifications, retention, and encrypted-history recovery.
 
 See [Known limitations](docs/KNOWN_LIMITATIONS.md), the [Architecture](docs/ARCHITECTURE.md), and the [Phase 2 roadmap](docs/PHASE_2_ROADMAP.md) for more detail.

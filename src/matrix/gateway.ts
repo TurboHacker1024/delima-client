@@ -31,6 +31,7 @@ import {
 import type { AccountStatus } from "../domain/account-status";
 import type { RoomModerationAction } from "../domain/room-moderation";
 import { moderateRoom, readRoomMemberModeration, readRoomModeration } from "./moderation";
+import { MatrixWorkspace } from "./workspace";
 import { MatrixDirectCalls } from "./direct-calls";
 import type { CallCommand } from "../domain/call";
 import { MatrixEventDeduplicator } from "./deduplicator";
@@ -260,6 +261,12 @@ export async function acquireMatrixCryptoStoreLease(
 }
 
 export class MatrixSdkGateway implements MatrixGateway {
+  public readonly workspace = new MatrixWorkspace(
+    () => this.requireClient() as unknown as MatrixClient,
+    (roomId) => this.assertDirectRoomNotBlocked(this.requireClient(), roomId),
+    (userId) => this.ignoredUserIds.has(userId),
+    (displayName) => this.emit({ type: "profile", displayName }),
+  );
   private readonly calls = new MatrixDirectCalls(
     (call) => this.emit({ type: "call", call }),
     (roomId) => this.canCallInRoom(roomId),
@@ -502,6 +509,7 @@ export class MatrixSdkGateway implements MatrixGateway {
 
     try {
       await client.startClient({
+        threadSupport: true,
         initialSyncLimit: Math.max(
           1,
           Math.min(100, Math.floor(options.initialTimelineLimit ?? 30)),

@@ -77,9 +77,7 @@ export class OfficialMatrixClientFactory implements MatrixClientFactory {
       baseUrl: options.baseUrl,
       timelineSupport: true,
       useAuthorizationHeader: true,
-      // Delima currently presents SAS only. Advertising QR methods without a QR
-      // surface can strand both devices in an unfinishable verification.
-      verificationMethods: ["m.sas.v1"],
+      verificationMethods: ["m.sas.v1", "m.qr_code.show.v1", "m.qr_code.scan.v1", "m.reciprocate.v1"],
       // The broker intentionally accepts a narrower structural description and
       // returns the exact tuple expected by the SDK at runtime.
       cryptoCallbacks: secretStorage.callbacks as never,

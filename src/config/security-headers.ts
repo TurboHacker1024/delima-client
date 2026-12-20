@@ -9,6 +9,7 @@ export function securityHeaders(development = false): Record<string, string> {
       "connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:*",
       "media-src 'self' blob: https:",
       "worker-src 'self' blob:",
+      "frame-src https:",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

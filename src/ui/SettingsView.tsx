@@ -42,6 +42,8 @@ interface SettingsViewProps {
   onNotificationModeChange?(mode: NotificationMode): void;
   onQuietHoursChange?(quietHours: QuietHours): void;
   onVerifyDevice?(presentSas: (sas: VerificationSasViewModel) => Promise<"match" | "mismatch" | "cancel">): Promise<void>;
+  onOpenMatrixAccount?(): void;
+  onOpenDeviceVerification?(): void;
   onSetupSecureRecovery?(
     presentRecoveryKey: (recoveryKey: string) => Promise<"confirmed-saved" | "cancelled">,
     requestAccountPassword?: () => Promise<string | null>,
@@ -82,6 +84,8 @@ export function SettingsView({
   onNotificationModeChange,
   onQuietHoursChange,
   onVerifyDevice,
+  onOpenMatrixAccount,
+  onOpenDeviceVerification,
   onSetupSecureRecovery,
   onRecoverSecureHistory,
   onInterruptEncryptionTrust,
@@ -344,13 +348,14 @@ export function SettingsView({
         </div>
       </header>
       <div className={`${styles.sectionScroll} ${styles.settingsScroll}`}>
-        {settings.accountManagementUrl ? (
+        {settings.accountManagementUrl || onOpenMatrixAccount ? (
           <section className={styles.settingsSection} aria-labelledby="account-title">
             <div className={styles.settingsHeading}>
               <ExternalLink aria-hidden="true" />
-              <div><h2 id="account-title">Matrix account</h2><p>Manage your sign-in and devices through your homeserver.</p></div>
+              <div><h2 id="account-title">Matrix account</h2><p>Manage your profile, devices, and account notification rules.</p></div>
             </div>
-            <a className={styles.secondaryButton} href={settings.accountManagementUrl} target="_blank" rel="noopener noreferrer">Manage Matrix account</a>
+            {onOpenMatrixAccount ? <button type="button" className={styles.secondaryButton} onClick={onOpenMatrixAccount}>Profile, sessions, and keywords</button> : null}
+            {settings.accountManagementUrl ? <a className={styles.secondaryButton} href={settings.accountManagementUrl} target="_blank" rel="noopener noreferrer">Manage Matrix account</a> : null}
           </section>
         ) : null}
         <section className={styles.settingsSection} aria-labelledby="appearance-title">
@@ -447,10 +452,13 @@ export function SettingsView({
           {trust ? <TrustStatus trust={trust} /> : null}
 
           <div className={styles.securityActions}>
-            {security.deviceVerificationAvailable && onVerifyDevice && (Boolean(incomingVerification) || reviewingIncomingVerification || trust?.assessment.deviceTrust !== "verified") ? (
+            {security.deviceVerificationAvailable && (onVerifyDevice || onOpenDeviceVerification) && (Boolean(incomingVerification) || reviewingIncomingVerification || trust?.assessment.deviceTrust !== "verified") ? (
               <button
                 type="button"
-                onClick={(event) => { modalReturnFocusRef.current = event.currentTarget; void verifyDevice(); }}
+                onClick={(event) => {
+                  if (onOpenDeviceVerification) onOpenDeviceVerification();
+                  else { modalReturnFocusRef.current = event.currentTarget; void verifyDevice(); }
+                }}
                 disabled={Boolean(securityAction) || trust?.status === "working"}
                 title={incomingDeviceId ? `Request from Matrix device ${incomingDeviceId}` : undefined}
               >

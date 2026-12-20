@@ -41,6 +41,6 @@ All visitors share the configured key and its quota. Delima sends the key to bro
 - Enter the full Matrix ID when the account domain delegates discovery. If sign-in options fail to load, enter the actual HTTPS homeserver origin in **Server address**. Check the account domain’s `/.well-known/matrix/client` response, the advertised homeserver’s `/_matrix/client/versions` endpoint, and browser access to both.
 - Enable the sign-in method advertised by the homeserver. **Continue in browser** uses Matrix OAuth and requires an HTTPS Delima origin. On HTTP localhost, choose legacy SSO or password sign-in if your homeserver offers it. Check that the homeserver and OAuth issuer allow the required browser requests through CORS.
 - Use the same URL scheme, hostname, and port after upgrading. The browser stores Delima sessions, drafts, history indexes, and SDK device data under that origin.
-- Configure TURN for direct calls across different networks. For group calls, configure MatrixRTC and standalone Element Call. The setup and verification steps are in [Calling from Delima](CALLING.md).
+- Configure TURN for direct calls across different networks. For group calls, configure MatrixRTC on the homeserver. A standalone Element Call origin is optional. The setup and verification steps are in [Calling from Delima](CALLING.md).
 
 For configured sign-in options and daily workflows, see [Using Delima](USAGE.md).

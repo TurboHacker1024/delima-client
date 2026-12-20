@@ -144,6 +144,7 @@ export function messageToViewModel(
 
   return {
     id: message.id,
+    eventId: message.eventId,
     senderId: message.senderId,
     senderName: message.senderName,
     senderAvatarUrl: message.senderAvatarUrl,

@@ -25,6 +25,7 @@ import {
   Image as ImageIcon,
   LoaderCircle,
   LockKeyhole,
+  Ellipsis,
   Pencil,
   Reply,
   RefreshCw,
@@ -57,6 +58,7 @@ interface TimelineProps {
   onLoadAttachment?(messageId: string, signal?: AbortSignal): Promise<Blob>;
   onMessagesVisible?(messageIds: readonly string[]): void;
   onOpenMemberModeration?: OpenMemberModeration;
+  onMessageTools?(message: MessageViewModel & { eventId: string }): void;
   positionStore?: Map<string, TimelineScrollSnapshot>;
 }
 
@@ -131,6 +133,7 @@ function TimelineConversation({
   onLoadAttachment,
   onMessagesVisible,
   onOpenMemberModeration,
+  onMessageTools,
   positionStore,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -880,6 +883,7 @@ function TimelineConversation({
                 onLoadAttachment={onLoadAttachment ? (signal) => onLoadAttachment(message.id, signal) : undefined}
                 onJumpToMessage={jumpToMessage}
                 onOpenMemberModeration={!message.isOwn && message.senderId.startsWith("@") ? onOpenMemberModeration : undefined}
+                onOpenTools={onMessageTools && message.eventId ? () => onMessageTools({ ...message, eventId: message.eventId! }) : undefined}
               />
             </Fragment>
           ))}
@@ -1068,6 +1072,7 @@ function MessageRow({
   onLoadAttachment,
   onJumpToMessage,
   onOpenMemberModeration,
+  onOpenTools,
 }: {
   message: MessageViewModel;
   grouped: boolean;
@@ -1080,6 +1085,7 @@ function MessageRow({
   onLoadAttachment?(signal?: AbortSignal): Promise<Blob>;
   onJumpToMessage(messageId: string): void;
   onOpenMemberModeration?: OpenMemberModeration;
+  onOpenTools?(): void;
 }) {
   const status = message.status ?? "sent";
   const statusLabel = status === "sending" ? "Sending" : status === "failed" ? "Failed to send" : "Sent";
@@ -1228,6 +1234,7 @@ function MessageRow({
             {message.canReact && onToggleReaction ? <button type="button" aria-expanded={reactionPickerOpen} onClick={() => setReactionPickerOpen((open) => !open)} title="Add reaction" aria-label="Add reaction"><SmilePlus aria-hidden="true" /></button> : null}
             {message.canEdit && onEdit ? <button type="button" onClick={() => { setEditValue(message.body); setEditing(true); setConfirmingDelete(false); }} title="Edit" aria-label="Edit message"><Pencil aria-hidden="true" /></button> : null}
             {message.canDelete && onDelete ? <button type="button" onClick={() => { setConfirmingDelete(true); setReactionPickerOpen(false); }} title="Delete" aria-label="Delete message"><Trash2 aria-hidden="true" /></button> : null}
+            {onOpenTools ? <button type="button" onClick={onOpenTools} title="Message tools" aria-label="Message tools"><Ellipsis aria-hidden="true" /></button> : null}
             {reactionPickerOpen ? (
               <div className={styles.reactionPicker} role="menu" aria-label="Choose a reaction">
                 {["👍", "❤️", "😂", "🎉", "👀"].map((emoji) => <button type="button" role="menuitem" key={emoji} onClick={() => void toggleReaction(emoji)} aria-label={`React with ${emoji}`}>{emoji}</button>)}
@@ -1469,6 +1476,10 @@ function MessageSegmentView({ segment }: { segment: MessageSegment }) {
       return <em>{segment.text}</em>;
     case "code":
       return <code>{segment.text}</code>;
+    case "strike":
+      return <s>{segment.text}</s>;
+    case "quote":
+      return <span className={styles.messageQuote}>{segment.text}</span>;
     case "link":
       return isSafeLink(segment.href) ? (
         <a href={segment.href} target="_blank" rel="noopener noreferrer">{segment.text}</a>
