@@ -5,6 +5,7 @@ import { AlertCircle, File, Image as ImageIcon, LoaderCircle, Paperclip, Reply, 
 import { formatFileSize, isSafeInlineImage, validateAttachment } from "@/src/domain/media";
 import type { ConnectionState, ConversationViewModel, MessageViewModel } from "./types";
 import { EmojiPicker } from "./EmojiPicker";
+import { GifPicker } from "./GifPicker";
 import styles from "./DelimaApp.module.css";
 
 interface ComposerProps {
@@ -47,6 +48,7 @@ export function Composer({
   const [selectedFile, setSelectedFile] = useState<File>();
   const [uploadProgress, setUploadProgress] = useState<number>();
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
   const nextCaret = useRef<number | undefined>(undefined);
   const draft = conversation.draft ?? "";
   const latestDraftRef = useRef(draft);
@@ -94,6 +96,11 @@ export function Composer({
     if (value !== draft) nextCaret.current = start + emoji.length;
     updateDraft(value);
     setEmojiOpen(false);
+  }
+
+  function insertGif(link: string) {
+    updateDraft(draft.trim() ? `${draft.trimEnd()}\n${link}` : link);
+    setGifOpen(false);
   }
 
   function openFilePicker(accept: string) {
@@ -235,10 +242,6 @@ export function Composer({
             >
               <Paperclip aria-hidden="true" />
             </button>
-            <button type="button" className={`${styles.composerAction} ${styles.gifButton}`} disabled={sending || isDisabled}
-              aria-label="Attach an animated GIF" title="Attach an animated GIF" onClick={() => openFilePicker("image/gif,.gif")}>
-              GIF
-            </button>
           </>
         ) : null}
         <label className={styles.srOnly} htmlFor={`composer-${conversation.id}`}>Message {conversation.name}</label>
@@ -254,15 +257,19 @@ export function Composer({
           onChange={(event) => updateDraft(event.currentTarget.value)}
           onKeyDown={handleKeyDown}
           onPaste={(event) => {
-            const [file] = Array.from(event.clipboardData.files);
-            if (file?.type === "image/gif" && onSendAttachment && !sending && !isDisabled) {
-              event.preventDefault();
-              chooseFile(file);
-            }
+            if (!onSendAttachment || sending || isDisabled) return;
+            const clipboard = event.clipboardData;
+            const file = Array.from(clipboard.files).find(({ type }) => isSafeInlineImage(type))
+              ?? Array.from(clipboard.items).find(({ kind, type }) => kind === "file" && isSafeInlineImage(type))?.getAsFile();
+            if (!file) return;
+            event.preventDefault();
+            chooseFile(file.name ? file : new globalThis.File([file], `clipboard-image.${file.type.split("/")[1]}`, { type: file.type }));
           }}
           onFocus={() => onTypingChange?.(draft.trim().length > 0)}
           onBlur={() => onTypingChange?.(false)}
         />
+        <button type="button" className={`${styles.composerAction} ${styles.gifButton}`} disabled={sending || isDisabled}
+          aria-label="Find a GIF" aria-haspopup="dialog" title="Find a GIF" onClick={() => setGifOpen(true)}>GIF</button>
         <button type="button" className={styles.composerAction} disabled={sending || isDisabled}
           aria-label="Insert emoji" aria-haspopup="dialog" title="Insert emoji" onClick={() => setEmojiOpen(true)}>
           <Smile aria-hidden="true" />
@@ -281,6 +288,7 @@ export function Composer({
       </div>
       <span className={styles.composerHint}>Enter to send · Shift+Enter for a new line</span>
       {emojiOpen && !isDisabled ? <EmojiPicker title="Insert emoji" onSelect={insertEmoji} onClose={() => setEmojiOpen(false)} /> : null}
+      {gifOpen && !isDisabled ? <GifPicker onSelect={insertGif} onClose={() => setGifOpen(false)} /> : null}
     </div>
   );
 }

@@ -435,23 +435,65 @@ test("Unicode emoji, GIF attachments, and theme preferences work together", asyn
   await picker.getByRole("button", { name: "party popper", exact: true }).click();
   await expect(draft).toHaveValue("Well done🎉");
 
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Attach an animated GIF" }).click();
-  await (await chooser).setFiles({
-    name: "party.gif",
-    mimeType: "image/gif",
-    buffer: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+  await draft.evaluate((input) => {
+    const data = new DataTransfer();
+    const bytes = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (char) => char.charCodeAt(0));
+    data.items.add(new File([bytes], "party.gif", { type: "image/gif" }));
+    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   });
   await page.getByRole("button", { name: "Send attachment" }).click();
   const message = page.getByRole("article").filter({ hasText: "Well done🎉" });
   await message.getByRole("button", { name: "Load preview" }).click();
   await expect(message.getByRole("img", { name: "party.gif" })).toBeVisible();
+  await expect(message.getByRole("button", { name: "Copy image" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  await page.getByRole("menuitemradio", { name: "Do not disturb" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Do not disturb" })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
   await page.getByText("Ocean", { exact: true }).click();
   await expect(page.getByRole("radio", { name: /Ocean/u })).toBeChecked();
   await page.reload();
   await expect(page.locator('html[data-theme="ocean"]')).toBeVisible();
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Do not disturb" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("GIPHY search shares a normal Matrix link and opens its preview on demand", async ({ page }) => {
+  const gif = {
+    id: "bright123",
+    title: "Bright celebration",
+    url: "https://giphy.com/gifs/bright-celebration-bright123",
+    images: { fixed_width: { url: "https://media0.giphy.com/media/bright123/200w.gif?fixture=1" } },
+  };
+  await page.route("https://api.giphy.com/v1/gifs/**", (route) => {
+    const url = new URL(route.request().url());
+    const search = url.pathname.endsWith("/search");
+    if (search) expect(url.searchParams.get("q")).toBe("celebration");
+    return route.fulfill({
+      json: { data: search ? [gif] : gif },
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await page.route("https://media0.giphy.com/**", (route) => route.fulfill({
+    contentType: "image/gif",
+    body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+  }));
+  await signIn(page);
+  await page.getByRole("button", { name: "Find a GIF" }).click();
+  const picker = page.getByRole("dialog", { name: "Find a GIF" });
+  await picker.getByLabel("GIPHY API key").fill("fixture-key");
+  await picker.getByRole("button", { name: "Save key for this browser" }).click();
+  await picker.getByRole("searchbox", { name: "Search GIPHY" }).fill("celebration");
+  await picker.getByRole("button", { name: "Search", exact: true }).click();
+  await picker.getByRole("button", { name: gif.title }).click();
+  await expect(composer(page, "Product design")).toHaveValue(gif.url);
+  await page.getByRole("button", { name: "Send message" }).click();
+  const link = page.getByRole("link", { name: "Open on GIPHY" });
+  await expect(link).toHaveAttribute("href", gif.url);
+  await page.getByRole("button", { name: "Load GIF preview" }).click();
+  await expect(page.getByRole("img", { name: gif.title })).toBeVisible();
 });
 
 test("Stage 2 attachments, people search, invitations, and room controls work together", async ({

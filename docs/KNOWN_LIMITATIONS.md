@@ -16,7 +16,7 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 
 - Delima presents one flat conversation list. Spaces, favorites, folders, custom sections, a dedicated room-directory browser, tags as navigation, and organizational team/channel groupings are absent.
 - Delima can search the homeserver user and public-room directories from global search, create private direct/group conversations with optional encryption, invite a selected account into a loaded conversation, and accept/decline invitations from Activity. Availability and results depend on server directory privacy, federation, permissions, rate limits, and the corresponding SDK methods.
-- Room creation is private. Delima supports joining by room address and leaving from conversation details. Room alias management, visibility, retention, moderation, power levels, public-room creation, and a full membership roster remain unsupported.
+- Room creation is private. Conversation details can manage members, bans, power levels, join rules, and history visibility where permissions allow. Alias management, retention, public listing, bulk moderation, room ACL editing, and cross-room policy lists remain unsupported.
 - The details dialog currently covers security summary, notification override, and invitation. It is not yet the planned participant/shared-files/pins pane.
 - Presence and typing are projected only for direct and small rooms (up to ten joined members). Availability remains homeserver/SDK best effort: it is not a guarantee that a person is actively reading Delima, and large-room rosters intentionally do not expand just to paint status dots.
 
@@ -27,12 +27,12 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 - A blocked joined direct conversation is read-only until unblocked: its composer and send/retry/reply/edit/redact/react/attachment/invite actions are unavailable. A group containing a blocked member remains writable and displays a warning, because blocking does not remove that member from the room.
 - Delima suppresses outgoing typing in every room containing a blocked member. Visibility-gated read state in such a shared room uses only `m.read.private` when that SDK capability is available and does not fall back to a public receipt; blocked direct conversations do not emit the UI's visibility receipt. Public receipts and reaction senders from the blocked account are filtered from Delima's display.
 - Matrix presence has no per-recipient privacy switch. While at least one account is blocked, Delima publishes the current account as offline globally rather than leaking live presence to a blocked member; this also makes the account appear offline to allowed contacts and can still be affected by another concurrently connected Matrix client.
-- **`m.ignored_user_list` is not a room ACL, kick, or ban.** A blocked member of a shared room may still see the current account's profile, membership, state changes, and messages sent there, and blocking does not revoke prior encryption keys. Use suitable room membership/moderation controls when actual exclusion is required; Delima does not yet expose those administrative controls.
+- A blocked member of a shared room may still see the current account’s profile, membership, state changes, and messages. Blocking preserves prior encryption keys. Members with suitable room permissions can use the room’s remove and ban controls.
 - Unblocking can make retained history searchable or visible again after Delima rebuilds local coverage, but availability still depends on homeserver retention/visibility, room membership, loaded context, and encryption keys. A cleared, unavailable, or corrupted browser database can weaken the pre-sync local startup barrier, although the synchronized Matrix ignore list is reapplied when account data becomes available.
 
 ## Messages and history
 
-- Delima supports text, Matrix-hosted files, GIF uploads, and previews of supported images, received stickers, audio, and video. Recording voice messages, sending stickers, searching online GIF catalogs, polls, locations, and link previews remain unsupported.
+- Delima supports text, clipboard images, Matrix-hosted files, GIPHY search and previews, and previews of supported images, received stickers, audio, and video. Recording voice messages, sending stickers, polls, locations, and general link previews remain unsupported.
 - Attachments are limited to one selected local file at a time and 50 MiB per upload; a homeserver may enforce a smaller limit. Delima refuses downloads over 100 MiB. Selected files, upload progress, and failed upload bytes are not durable across reload, so uploads are not resumable or a background outbox.
 - SVG, HTML/XHTML, and JavaScript uploads are rejected. The client plays or previews supported media from local object URLs. Playback depends on the browser’s codec support. Byte-level file inspection, scanning, thumbnail generation, and author-supplied image descriptions remain unsupported.
 - Replies include bounded quoted context and can jump to the parent only when that event is loaded in the current timeline. **Threads and threaded receipts are still not implemented.**
@@ -84,8 +84,8 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 
 ## Calls and real-time media
 
-- Voice calls, video calls, screen sharing, call history, ringing, device selection, and conferencing are not implemented.
-- Camera and microphone are explicitly disabled by the current Worker permissions policy because no feature needs them. Adding calls requires a deliberate policy/security change, not only new UI buttons.
+- Direct voice and video calls and screen sharing require a compatible Matrix client at both ends. The browser can reduce a 1080p60 capture request. Device selection uses browser defaults, and Delima has no call history or background ringing.
+- Group calls open a configured Element Call deployment. They require a MatrixRTC authorization service and LiveKit backend. [Calling setup](CALLING.md)
 
 ## Offline and reconnect behavior
 
@@ -135,7 +135,7 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 - Delima supplies a strong keyboard/semantic baseline, reduced-motion behavior, forced-colors selected states, and narrow-window layouts. This is not a formal WCAG conformance statement.
 - `Ctrl/Command+F` in-conversation-only search is not implemented and therefore is not intercepted; browser Find remains the fallback. Global search is a separate top-bar workflow.
 - Large dynamic datasets, screen-reader live-region verbosity, 200%+ zoom, IME behavior, and cross-browser focus handling need continued assistive-technology testing as features grow.
-- Attachment previews use the normalized filename as alternative text; Delima does not yet collect a deliberate user-authored image description. Media captions/transcripts and call accessibility remain absent because playback/calls are unsupported.
+- Attachment previews use the normalized filename as alternative text. Author-supplied descriptions, media captions or transcripts, and call accessibility beyond labeled controls remain unsupported.
 
 ## Operational maturity
 

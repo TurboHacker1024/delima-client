@@ -5,6 +5,9 @@ import type {
   TimelineMessage,
 } from "../domain/models";
 import type { AttachmentKind, TimelineAttachment } from "../domain/media";
+import type { AccountStatus } from "../domain/account-status";
+import type { RoomModerationAction, RoomModerationView } from "../domain/room-moderation";
+import type { CallCommand, CallView } from "../domain/call";
 import type { EncryptionTrustState } from "../domain/encryption-trust";
 import type {
   PresentGeneratedRecoveryKey,
@@ -274,6 +277,7 @@ export interface PendingDeviceVerification {
 }
 
 export type MatrixGatewayEvent =
+  | { readonly type: "call"; readonly call?: CallView }
   | {
       readonly type: "connection";
       readonly state: ConnectionState;
@@ -369,6 +373,12 @@ export interface MatrixGatewayErrorShape {
 
 /** The only Matrix-facing interface application stores and UI should consume. */
 export interface MatrixGateway {
+  setAccountStatus(status: AccountStatus): void;
+  readRoomModeration(roomId: string): Promise<RoomModerationView>;
+  moderateRoom(roomId: string, action: RoomModerationAction): Promise<void>;
+  canModerateMessage(roomId: string, eventId: string): boolean;
+  startDirectCall(roomId: string, video: boolean): Promise<void>;
+  controlCall(command: CallCommand): Promise<void>;
   readonly connectionState: ConnectionState;
   readonly cryptoState: CryptoState;
   readonly encryptionTrustState: EncryptionTrustState;

@@ -35,6 +35,8 @@ import {
 } from "lucide-react";
 import { formatFileSize, inlineAttachmentKind } from "@/src/domain/media";
 import { EmojiPicker } from "./EmojiPicker";
+import { GiphyMessage } from "./GifPicker";
+import { giphyId } from "@/src/services/giphy";
 import { Avatar } from "./Avatar";
 import { formatDateSeparator, formatTime, isSafeLink, isSameCalendarDay } from "./format";
 import type { ConversationViewModel, MessageSegment, MessageViewModel } from "./types";
@@ -1304,6 +1306,8 @@ function AttachmentView({
   const [objectUrl, setObjectUrl] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
+  const [copyStatus, setCopyStatus] = useState<string>();
+  const loadedImage = useRef<Blob | undefined>(undefined);
   const abortRef = useRef<AbortController | undefined>(undefined);
   const inline = attachment.kind === inlineAttachmentKind(attachment.mimeType) ? attachment.kind : "file";
   const canPreview = inline !== "file";
@@ -1319,6 +1323,7 @@ function AttachmentView({
       const blob = await onLoad(controller.signal);
       if (controller.signal.aborted) return undefined;
       const url = URL.createObjectURL(blob);
+      loadedImage.current = blob;
       setObjectUrl(url);
       return url;
     } catch {
@@ -1345,6 +1350,36 @@ function AttachmentView({
     anchor.download = attachment.name;
     anchor.rel = "noopener";
     anchor.click();
+  }
+
+  async function copyImage() {
+    const original = loadedImage.current;
+    if (!original) return;
+    setCopyStatus(undefined);
+    try {
+      const png = (async () => {
+        if (original.type === "image/png") return original;
+        const bitmap = await createImageBitmap(original);
+        try {
+          if (bitmap.width * bitmap.height > 40_000_000) throw new Error("Image is too large to copy.");
+          const canvas = document.createElement("canvas");
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("Canvas is unavailable.");
+          context.drawImage(bitmap, 0, 0);
+          return await new Promise<Blob>((resolve, reject) =>
+            canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not encode image.")), "image/png"),
+          );
+        } finally {
+          bitmap.close();
+        }
+      })();
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      setCopyStatus("Image copied.");
+    } catch {
+      setCopyStatus("The browser couldn’t copy this image.");
+    }
   }
 
   return (
@@ -1375,6 +1410,10 @@ function AttachmentView({
         </button>
       </div>
       {error ? <p role="alert"><AlertCircle aria-hidden="true" />{error}<button type="button" onClick={() => void load()}>Try again</button></p> : null}
+      {inline === "image" && objectUrl && typeof ClipboardItem !== "undefined" && navigator.clipboard ? (
+        <button type="button" className={styles.secondaryButton} onClick={() => void copyImage()}>Copy image</button>
+      ) : null}
+      {copyStatus ? <small role="status">{copyStatus}</small> : null}
     </div>
   );
 }
@@ -1391,6 +1430,13 @@ function accessibleMessageText(message: MessageViewModel): string {
 }
 
 function MessageContent({ message }: { message: MessageViewModel }) {
+  const lines = message.body.trimEnd().split("\n");
+  const link = lines.at(-1)?.trim();
+  const gif = link && giphyId(link);
+  if (gif && link) return <>
+    {lines.length > 1 ? lines.slice(0, -1).join("\n") : null}
+    <GiphyMessage key={gif} id={gif} link={link} />
+  </>;
   if (!message.segments?.length) return <>{message.body}</>;
   return (
     <>

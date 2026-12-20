@@ -128,6 +128,7 @@ export function conversationToListItem(
 export function messageToViewModel(
   message: TimelineMessage,
   currentUserId: string,
+  moderatorCanDelete = false,
 ): MessageViewModel {
   const body =
     message.kind === "redacted"
@@ -170,7 +171,7 @@ export function messageToViewModel(
     readBy: message.readBy,
     canReply: canReplyToMessage(message),
     canEdit: canEditMessage(message, currentUserId),
-    canDelete: canRedactMessage(message, currentUserId),
+    canDelete: canRedactMessage(message, currentUserId) || (moderatorCanDelete && message.kind !== "redacted"),
     canReact: canReactToMessage(message),
   };
 }
@@ -206,6 +207,7 @@ export function buildConversationView(
   messages: readonly TimelineMessage[],
   currentUserId: string,
   draft?: string,
+  canModerate?: (eventId: string) => boolean,
 ): ConversationViewModel {
   const participantCount = authoritativeParticipantCount(conversation);
   const archived = conversation.membership === "left";
@@ -259,7 +261,9 @@ export function buildConversationView(
     isBlockVerificationPending: blockVerificationPending,
     isEncrypted: conversation.isEncrypted,
     isReadOnly: conversation.membership === "left",
-    messages: messages.map((message) => messageToViewModel(message, currentUserId)),
+    messages: messages.map((message) => messageToViewModel(message, currentUserId,
+      Boolean(message.eventId && canModerate?.(message.eventId)),
+    )),
     firstUnreadMessageId: firstUnread?.id,
     draft,
     historyState: "idle",

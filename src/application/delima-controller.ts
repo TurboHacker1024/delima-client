@@ -9,6 +9,7 @@ import {
   type EncryptionTrustAssessment,
   type EncryptionTrustState,
 } from "@/src/domain/encryption-trust";
+import { accountStatuses, type AccountStatus } from "@/src/domain/account-status";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   decideAdvancedNotification,
@@ -651,6 +652,10 @@ export class DelimaController {
     | undefined;
   private lifecycle = 0;
   private demoSession = false;
+  private selectedStatus: AccountStatus = "online";
+  private autoIdle = false;
+  private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  private activityDeadline = 0;
   private storageUnavailable = false;
   private notificationEnabled = loadNotificationPreference();
   private notificationPreferences = loadNotificationRules();
@@ -672,6 +677,17 @@ export class DelimaController {
       window.location.assign(await startMatrixOAuth(discovery.serverUrl));
     },
     onLogout: () => this.logout(),
+    onSetAccountStatus: (status) => {
+      if (!this.session || !this.sessionSyncLeader) return;
+      this.selectedStatus = status;
+      try {
+        localStorage.setItem(`delima:status:${this.session.id}`, status);
+      } catch {
+        // The current session can still use this choice.
+      }
+      this.handlePresenceActivity();
+      this.applyAccountStatus();
+    },
     onJoinRoom: async (address) => {
       const gateway = this.gateway;
       if (!gateway) throw new Error("Room joining requires an active Matrix session.");
@@ -685,6 +701,21 @@ export class DelimaController {
     onLeaveRoom: async (roomId) => {
       if (!this.gateway) throw new Error("Leaving a room requires an active Matrix session.");
       await this.gateway.leaveRoom(roomId);
+    },
+    onReadRoomModeration: async (roomId) => {
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
+      return this.gateway.readRoomModeration(roomId);
+    },
+    onModerateRoom: async (roomId, action) => {
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
+      await this.gateway.moderateRoom(roomId, action);
+    },
+    onStartCall: async (roomId, video) => {
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Calls require an active Matrix session.");
+      await this.gateway.startDirectCall(roomId, video);
+    },
+    onControlCall: async (command) => {
+      await this.gateway?.controlCall(command);
     },
     onNavigate: (section) => useDelimaStore.getState().setSection(section),
     onOpenConversation: (conversationId, messageId) =>
@@ -1238,7 +1269,7 @@ export class DelimaController {
       ? connectionToViewModel(this.gateway.connectionState)
       : { state: "connecting" as const, message: "Connecting…" };
     useDelimaStore.getState().startWorkspace({
-      profile: profileFromSession(session),
+      profile: this.profileWithStatus(profileFromSession(session), session),
       conversations: buildConversationList(
         this.conversations,
         Object.fromEntries(this.drafts),
@@ -1310,7 +1341,7 @@ export class DelimaController {
     }
     const connection = { state: "connected" as const, message: "Connected" };
     useDelimaStore.getState().startWorkspace({
-      profile: fixture.profile,
+      profile: this.profileWithStatus(fixture.profile, session),
       conversations: buildConversationList(
         this.conversations,
         Object.fromEntries(this.drafts),
@@ -1451,6 +1482,7 @@ export class DelimaController {
           this.timelines.get(conversation.id) ?? [],
           currentUserId,
           this.drafts.get(conversation.id),
+          (id) => this.gateway?.canModerateMessage?.(conversation.id, id) === true,
         );
         const old = previous[conversation.id];
         return [
@@ -1615,6 +1647,10 @@ export class DelimaController {
 
   private readonly handleGatewayEvent = (event: MatrixGatewayEvent): void => {
     if (!this.session) return;
+    if (event.type === "call") {
+      useDelimaStore.getState().setCall(event.call);
+      return;
+    }
     if (event.type === "ignored-users") {
       this.applyBlockedUserIds(event.userIds, event.source);
       return;
@@ -1624,6 +1660,7 @@ export class DelimaController {
       useDelimaStore.getState().setConnection(connection);
       useDelimaStore.getState().setActivity(this.activityFor(connection));
       if (event.state.status === "connected") {
+        this.applyAccountStatus();
         this.searchBackfillCoveredRoomIds.clear();
         this.scheduleSearchBackfill(true);
       }
@@ -1789,6 +1826,7 @@ export class DelimaController {
     const removed = [...this.blockedUserIds].filter((userId) => !next.has(userId));
     const changed = added.length > 0 || removed.length > 0;
     this.blockedUserIds = next;
+    if (changed) this.applyAccountStatus();
     if (changed) this.blockedUsersRevision += 1;
     if (added.length) this.notificationService.hideSenders(added);
 
@@ -1933,6 +1971,7 @@ export class DelimaController {
         this.timelines.get(roomId) ?? [],
         this.session.userId,
         this.drafts.get(roomId),
+        (id) => this.gateway?.canModerateMessage?.(roomId, id) === true,
       );
       details[roomId] = {
         ...built,
@@ -2036,6 +2075,7 @@ export class DelimaController {
       this.timelines.get(roomId) ?? [],
       this.session.userId,
       this.drafts.get(roomId),
+      (id) => this.gateway?.canModerateMessage?.(roomId, id) === true,
     );
     const detail: ConversationViewModel = {
       ...built,
@@ -2606,6 +2646,9 @@ export class DelimaController {
     const timeline = this.timelines.get(roomId) ?? [];
     const target = timeline.find(({ id }) => id === messageId);
     if (!target?.eventId) throw new Error("That message can no longer be removed.");
+    if (target.senderId !== this.session?.userId && !this.gateway?.canModerateMessage(roomId, target.eventId)) {
+      throw new Error("You don’t have permission to remove this message.");
+    }
     const optimisticTarget: TimelineMessage = {
       ...target,
       kind: "redacted",
@@ -4949,7 +4992,7 @@ export class DelimaController {
   }
 
   private notifyForMessages(roomId: string, messages: readonly TimelineMessage[]): void {
-    if (!this.sessionSyncLeader || !this.notificationEnabled || !this.session) return;
+    if (!this.sessionSyncLeader || !this.notificationEnabled || !this.session || this.selectedStatus === "dnd") return;
     const conversation = this.conversations.find(({ id }) => id === roomId);
     if (!conversation) return;
     const state = useDelimaStore.getState();
@@ -5455,16 +5498,23 @@ export class DelimaController {
   private installWindowListeners(): void {
     window.addEventListener("offline", this.handleOffline);
     window.addEventListener("online", this.handleOnline);
+    window.addEventListener("pointerdown", this.handlePresenceActivity, { passive: true });
+    window.addEventListener("keydown", this.handlePresenceActivity);
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", this.handleSystemTheme);
   }
 
   private removeWindowListeners(): void {
     window.removeEventListener("offline", this.handleOffline);
     window.removeEventListener("online", this.handleOnline);
+    window.removeEventListener("pointerdown", this.handlePresenceActivity);
+    window.removeEventListener("keydown", this.handlePresenceActivity);
     window.matchMedia("(prefers-color-scheme: dark)").removeEventListener("change", this.handleSystemTheme);
   }
 
   private clearTimers(): void {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    this.autoIdle = false;
     this.stopAllTyping();
     this.abortAttachmentUploads();
     this.receiptTimers.forEach(clearTimeout);
@@ -5476,6 +5526,53 @@ export class DelimaController {
     this.pendingConversationUpdates.clear();
     this.conversationPersistDirty = false;
   }
+
+  private profileWithStatus(profile: ReturnType<typeof profileFromSession>, session: AppSession) {
+    this.selectedStatus = "online";
+    try {
+      const saved = localStorage.getItem(`delima:status:${session.id}`);
+      const selected = accountStatuses.find((status) => status === saved);
+      if (selected) this.selectedStatus = selected;
+    } catch {
+      // Presence preferences are optional on browsers with blocked storage.
+    }
+    this.handlePresenceActivity();
+    const displayedStatus = this.blockedUserIds.size ? "offline" : this.selectedStatus;
+    this.gateway?.setAccountStatus?.(this.selectedStatus);
+    return { ...profile, accountStatus: this.selectedStatus, displayedStatus };
+  }
+
+  private applyAccountStatus(): void {
+    const status = this.selectedStatus === "online" && this.autoIdle ? "idle" : this.selectedStatus;
+    useDelimaStore.getState().updateProfile({
+      accountStatus: this.selectedStatus,
+      displayedStatus: this.blockedUserIds.size ? "offline" : status,
+    });
+    if (this.sessionSyncLeader) this.gateway?.setAccountStatus?.(status);
+  }
+
+  private readonly handlePresenceActivity = (): void => {
+    if (!this.session) return;
+    this.activityDeadline = Date.now() + 5 * 60_000;
+    if (this.autoIdle) {
+      this.autoIdle = false;
+      this.applyAccountStatus();
+    }
+    this.idleTimer ??= setTimeout(this.checkPresenceIdle, 5 * 60_000);
+  };
+
+  private readonly checkPresenceIdle = (): void => {
+    const remaining = this.activityDeadline - Date.now();
+    if (remaining > 0) {
+      this.idleTimer = setTimeout(this.checkPresenceIdle, remaining);
+      return;
+    }
+    this.idleTimer = undefined;
+    if (this.selectedStatus === "online") {
+      this.autoIdle = true;
+      this.applyAccountStatus();
+    }
+  };
 
   private abortAttachmentUploads(roomId?: string): void {
     const entries = roomId

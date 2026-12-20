@@ -19,6 +19,8 @@ import {
   Info,
   LockKeyhole,
   MessageCircle,
+  Phone,
+  Video,
   RefreshCw,
   ShieldAlert,
   UserX,
@@ -27,6 +29,8 @@ import {
 import { ActivityView } from "./ActivityView";
 import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
+import { CallPanel } from "./CallPanel";
+import { elementCallRoomUrl } from "@/src/domain/call";
 import { ConversationList } from "./ConversationList";
 import { ConversationDetailsDialog } from "./ConversationDetailsDialog";
 import { LoginView } from "./LoginView";
@@ -166,8 +170,10 @@ function SignedInShell({
         onOpenSettings={() => navigate("settings")}
         onLogout={actions.onLogout}
         onRetryConnection={actions.onRetryConnection}
+        onSetAccountStatus={actions.onSetAccountStatus}
         onOpenHelp={actions.onOpenHelp}
       />
+      {view.call && actions.onControlCall ? <CallPanel key={view.call.roomId} call={view.call} control={actions.onControlCall} /> : null}
 
       <div
         className={`${styles.appBody} ${view.section === "chat" ? styles.chatBody : styles.sectionBody}`}
@@ -211,6 +217,7 @@ function SignedInShell({
             <div className={styles.mainConversation}>
               {view.activeConversation ? (
                 <ConversationView
+                  roomCallUrl={elementCallRoomUrl(process.env.NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL, view.activeConversation.id, view.profile.accountAddress)}
                   key={view.activeConversation.id}
                   conversation={view.activeConversation}
                   connection={view.connection}
@@ -281,6 +288,10 @@ function SignedInShell({
           onSetUserBlocked={actions.onSetUserBlocked}
           onLeaveRoom={actions.onLeaveRoom && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
             ? () => actions.onLeaveRoom!(detailsConversationId) : undefined}
+          onReadRoomModeration={actions.onReadRoomModeration && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
+            ? () => actions.onReadRoomModeration!(detailsConversationId) : undefined}
+          onModerateRoom={actions.onModerateRoom && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
+            ? (action) => actions.onModerateRoom!(detailsConversationId, action) : undefined}
           onNotificationModeChange={actions.onRoomNotificationModeChange ? (mode) => actions.onRoomNotificationModeChange!(detailsConversationId, mode) : undefined}
         />
       ) : null}
@@ -292,6 +303,7 @@ function ConversationView({
   conversation,
   connection,
   actions,
+  roomCallUrl,
   timelinePositionStore,
   onBack,
   onOpenDetails,
@@ -299,11 +311,13 @@ function ConversationView({
   conversation: ConversationViewModel;
   connection: ConnectionViewModel;
   actions: DelimaActions;
+  roomCallUrl?: string;
   timelinePositionStore: Map<string, TimelineScrollSnapshot>;
   onBack(): void;
   onOpenDetails(): void;
 }) {
   const [replyTo, setReplyTo] = useState<ConversationViewModel["messages"][number]>();
+  const [callError, setCallError] = useState("");
   const interactionsDisabled =
     conversation.isReadOnly === true ||
     conversation.isBlockedDirect === true ||
@@ -357,6 +371,19 @@ function ConversationView({
           </h1>
           <p>{conversation.statusText || conversation.participantSummary || "Conversation"}</p>
         </div>
+        {!interactionsDisabled && !connection.isSecondaryTab && connection.state === "connected" && conversation.participantCount === 2 && actions.onStartCall ? <>
+          <button type="button" className={styles.headerAction} aria-label="Start voice call" title="Start voice call" onClick={() => {
+            setCallError("");
+            void actions.onStartCall?.(conversation.id, false).catch(() => setCallError("Couldn’t start a direct call in this room."));
+          }}><Phone aria-hidden="true" /></button>
+          <button type="button" className={styles.headerAction} aria-label="Start video call" title="Start video call" onClick={() => {
+            setCallError("");
+            void actions.onStartCall?.(conversation.id, true).catch(() => setCallError("Couldn’t start a direct call in this room."));
+          }}><Video aria-hidden="true" /></button>
+        </> : null}
+        {!interactionsDisabled && roomCallUrl ? (
+          <a className={styles.headerAction} href={roomCallUrl} target="_blank" rel="noreferrer" aria-label="Open Matrix group call" title="Open Matrix group call"><Video aria-hidden="true" /></a>
+        ) : null}
         {actions.onOpenConversationDetails || actions.onInviteUser || actions.onRoomNotificationModeChange || actions.onSetUserBlocked ? (
           <button
             className={styles.headerAction}
@@ -371,6 +398,7 @@ function ConversationView({
       </header>
 
       <div className={styles.conversationNotices}>
+        {callError ? <p role="alert">{callError}</p> : null}
         <ConnectionNotice connection={connection} onRetry={actions.onRetryConnection} />
         <BlockedConversationNotice conversation={conversation} />
       </div>

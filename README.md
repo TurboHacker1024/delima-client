@@ -7,8 +7,11 @@ Delima is a fast, browser-based Matrix client for workplace conversations. It co
 - Matrix OAuth 2.0 browser sign-in with session refresh and revocation, plus homeserver discovery, password sign-in, and Matrix SSO.
 - Direct messages, rooms, invitations, drafts, unread counts, and archived conversations.
 - Replies, edits, redactions, searchable Unicode emoji for messages and reactions, and multi-year history navigation.
-- GIF attachments, received stickers, and playback of supported audio and video files.
+- Clipboard image paste and copy, GIF uploads and GIPHY search, received stickers, and playback of supported audio and video files.
 - Room joining by alias or ID, room leaving, and five appearance options.
+- Online, Idle, Do not disturb, and Offline status, with automatic idle detection.
+- Room moderation for members, power levels, message removal, and access settings.
+- Direct voice and video calls, screen sharing, and an optional link to a room’s MatrixRTC call.
 - Encrypted-room decryption, device verification, key backup, and history recovery through `matrix-js-sdk`.
 - Unified local search for people, conversations, messages, links, and attachment metadata.
 - Presence, typing indicators, read receipts, browser notifications, and blocking.
@@ -67,8 +70,14 @@ Tests use controlled fixtures and do not require a public Matrix account.
 | --- | --- |
 | `NEXT_PUBLIC_DELIMA_DEFAULT_SERVER` | Optional Matrix server origin shown in the sign-in form. |
 | `NEXT_PUBLIC_DELIMA_ENABLE_DEMO` | Enables controlled demo fixtures for local QA. Keep it disabled in production. |
+| `NEXT_PUBLIC_DELIMA_GIPHY_API_KEY` | Optional public GIPHY browser key. The GIF picker can also save a key locally. |
+| `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` | Optional HTTPS origin for a standalone Element Call deployment. |
 
 These values are compiled into browser code. Never put passwords, access tokens, recovery keys, or other secrets in `NEXT_PUBLIC_*` variables.
+
+The GIF picker sends GIPHY links as Matrix messages. Delima requests a preview from GIPHY when a recipient selects **Load GIF preview**. Files pasted from the clipboard or chosen from disk use Matrix’s normal attachment handling.
+
+See [Calling from Delima](docs/CALLING.md) for TURN and MatrixRTC setup.
 
 To run the demo fixtures locally:
 
@@ -86,6 +95,6 @@ Sessions, drafts, preferences, recent cache data, the local search index, and Ma
 
 ## Limitations
 
-Delima is early-stage software. The Matrix account service handles OAuth registration and account management. Delima still lacks Spaces, threads, polls, custom emoji packs, sticker sending, calls, screen sharing, multiple active accounts, background sync after the browser closes, and resumable uploads. Homeserver configuration affects sign-in, media, notifications, retention, and encrypted-history recovery.
+Delima is early-stage software. The Matrix account service handles OAuth registration and account management. Delima still lacks Spaces, threads, polls, custom emoji packs, sticker sending, built-in group calling, multiple active accounts, background sync after the browser closes, and resumable uploads. Homeserver configuration affects sign-in, media, notifications, retention, and encrypted-history recovery.
 
 See [Known limitations](docs/KNOWN_LIMITATIONS.md), the [Architecture](docs/ARCHITECTURE.md), and the [Phase 2 roadmap](docs/PHASE_2_ROADMAP.md) for more detail.

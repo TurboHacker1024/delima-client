@@ -1,5 +1,8 @@
-export type DelimaSection = "activity" | "chat" | "settings";
+import type { AccountStatus } from "@/src/domain/account-status";
+import type { RoomModerationAction, RoomModerationView } from "@/src/domain/room-moderation";
+import type { CallCommand, CallView } from "@/src/domain/call";
 
+export type DelimaSection = "activity" | "chat" | "settings";
 export type ThemePreference = "light" | "dark" | "system" | "ocean" | "paper";
 
 export type ConnectionState =
@@ -24,6 +27,8 @@ export interface ProfileViewModel {
   accountAddress: string;
   avatarUrl?: string;
   presenceLabel?: string;
+  accountStatus?: AccountStatus;
+  displayedStatus?: AccountStatus;
 }
 
 export type ConversationKind = "direct" | "group";
@@ -218,6 +223,7 @@ export interface DelimaSignedOutViewModel {
 }
 
 export interface DelimaSignedInViewModel {
+  call?: CallView;
   mode: "app";
   section: DelimaSection;
   theme: ThemePreference;
@@ -345,6 +351,11 @@ export interface DelimaActions {
   onStartOAuth?(discovery: LoginDiscoveryViewModel): Promise<void>;
   onJoinRoom?(address: string): Promise<string>;
   onLeaveRoom?(roomId: string): Promise<void>;
+  onSetAccountStatus?(status: AccountStatus): void;
+  onReadRoomModeration?(roomId: string): Promise<RoomModerationView>;
+  onModerateRoom?(roomId: string, action: RoomModerationAction): Promise<void>;
+  onStartCall?(roomId: string, video: boolean): Promise<void>;
+  onControlCall?(command: CallCommand): Promise<void>;
   onLogout(): void | Promise<void>;
   onNavigate(section: DelimaSection): void;
   onOpenConversation(conversationId: string, messageId?: string): void;

@@ -4,6 +4,8 @@ import { useId, useRef, useState } from "react";
 import { AlertCircle, Bell, Check, LoaderCircle, LockKeyhole, ShieldAlert, UserPlus, Users, UserX, X } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { UserPicker } from "./UserPicker";
+import { RoomModeration } from "./RoomModeration";
+import type { RoomModerationAction, RoomModerationView } from "@/src/domain/room-moderation";
 import { useModalFocus } from "./useModalFocus";
 import type {
   ConversationViewModel,
@@ -19,6 +21,8 @@ interface ConversationDetailsDialogProps {
   onSearchUsers?(query: string): Promise<readonly UserDirectoryItemViewModel[]>;
   onInviteUser?(userId: string): Promise<void>;
   onLeaveRoom?(): Promise<void>;
+  onReadRoomModeration?(): Promise<RoomModerationView>;
+  onModerateRoom?(action: RoomModerationAction): Promise<void>;
   onNotificationModeChange?(mode: NotificationMode | "default"): void | Promise<void>;
   onSetUserBlocked?(userId: string, blocked: boolean): Promise<void>;
 }
@@ -37,6 +41,8 @@ export function ConversationDetailsDialog({
   onSearchUsers,
   onInviteUser,
   onLeaveRoom,
+  onReadRoomModeration,
+  onModerateRoom,
   onNotificationModeChange,
   onSetUserBlocked,
 }: ConversationDetailsDialogProps) {
@@ -249,6 +255,7 @@ export function ConversationDetailsDialog({
               {savedInvite ? <p className={styles.inlineSuccess}><Check aria-hidden="true" />Invitation sent to {savedInvite}.</p> : null}
             </section>
           ) : null}
+          {onReadRoomModeration && onModerateRoom ? <RoomModeration load={onReadRoomModeration} submit={onModerateRoom} /> : null}
           {error ? <p className={styles.dialogError} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}
         </div>
         <footer className={styles.dialogFooter}>

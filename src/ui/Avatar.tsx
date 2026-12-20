@@ -8,7 +8,7 @@ interface AvatarProps {
   name: string;
   src?: string;
   size?: "small" | "medium" | "large";
-  presence?: "available" | "away" | "offline";
+  presence?: "available" | "away" | "offline" | "dnd";
 }
 
 export const Avatar = memo(function Avatar({
@@ -24,7 +24,7 @@ export const Avatar = memo(function Avatar({
       ? "Available"
       : presence === "away"
         ? "Away"
-        : "Offline"
+        : presence === "dnd" ? "Do not disturb" : "Offline"
     : undefined;
 
   return (
