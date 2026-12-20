@@ -1481,6 +1481,24 @@ export class MatrixSdkGateway implements MatrixGateway {
     return downloadMatrixAttachment(this.requireClient(), request);
   }
 
+  /** Only expand a lazy roster after the user explicitly starts a mention. */
+  public async getMentionCandidates(roomId: string) {
+    const client = this.requireClient();
+    const session = this.requireSession();
+    const epoch = this.operationEpoch;
+    const room = client.getRoom(roomId);
+    if (!room || room.getMyMembership?.() !== "join") return [];
+    if (!room.membersLoaded?.() && this._connectionState.status === "connected") {
+      await room.loadMembersIfNeeded?.().catch(() => undefined);
+    }
+    if (!this.isCurrent(client, session, epoch) || client.getRoom(roomId) !== room) return [];
+    return (room.getJoinedMembers?.() ?? room.getMembers?.() ?? [])
+      .filter(({ userId, membership }) =>
+        userId !== session.userId && !this.ignoredUserIds.has(userId) &&
+        (membership === undefined || membership === "join"))
+      .map(({ userId, name, rawDisplayName }) => ({ userId, displayName: name ?? rawDisplayName }));
+  }
+
   public async searchUsers(
     query: string,
     limit?: number,
@@ -1625,50 +1643,32 @@ export class MatrixSdkGateway implements MatrixGateway {
       MatrixGateway["setupSecureRecovery"]
     >[0],
     requestAccountPassword?: RequestAccountPassword,
+    decryptionPassword?: string,
   ) {
     return this.requireTrustService().setupSecureRecovery({
       presentGeneratedRecoveryKey,
       requestAccountPassword,
+      decryptionPassword,
     });
   }
 
   public async recoverSecureHistory(
-    withRecoveryCredential: Parameters<
-      MatrixGateway["recoverSecureHistory"]
-    >[0],
+    withRecoveryCredential: Parameters<MatrixGateway["recoverSecureHistory"]>[0],
+    activeRoomId?: string,
   ) {
     const client = this.requireClient();
     const session = this.requireSession();
-    const roomIds = client.getRooms().map(({ roomId }) => roomId);
-    roomIds.forEach((roomId) => this.eventBridge.beginHistoryBatch(roomId));
-    let refreshed = false;
-    try {
-      const state = await this.requireTrustService().recoverSecureHistory({
-        withRecoveryCredential,
-      });
-      if (
-        !state.issue &&
-        state.status !== "error" &&
-        state.status !== "interrupted" &&
-        state.status !== "unavailable"
-      ) {
-        await this.retryLoadedDecryptionAfterRecovery(
-          client,
-          session,
-          roomIds,
-        );
-        refreshed = true;
-      }
-      return state;
-    } finally {
-      const current =
-        this.handle?.client === client && this._session?.id === session.id;
-      roomIds.forEach((roomId) =>
-        this.eventBridge.endHistoryBatch(roomId, {
-          flush: current && !refreshed,
-        }),
-      );
+    const state = await this.requireTrustService().recoverSecureHistory({
+      withRecoveryCredential,
+    });
+    if (!state.issue && state.assessment.keyBackup === "ready" &&
+        this.handle?.client === client && this._session?.id === session.id) {
+      const rooms = new Set(client.getRooms().map(({ roomId }) => roomId));
+      const roomIds = activeRoomId && rooms.delete(activeRoomId) ? [activeRoomId, ...rooms] : [...rooms];
+      // New keys are usable now. Do not keep Settings waiting for every room.
+      void this.retryLoadedDecryptionAfterRecovery(client, session, roomIds).catch(() => undefined);
     }
+    return state;
   }
 
   public interruptEncryptionTrust(): boolean {
@@ -1698,6 +1698,12 @@ export class MatrixSdkGateway implements MatrixGateway {
     if (!handle) return;
     let serverError: MatrixGatewayError | undefined;
     this.eventBridge.detach();
+    if (!this.started && this.trustService?.getState().activeOperation === "inspect") {
+      // A sign-out from the cached shell can race the SDK's initial backup
+      // check. Join that request before stopClient frees the Rust machine.
+      await handle.client.getCrypto?.()?.getKeyBackupInfo().catch(() => undefined);
+    }
+    this.disposeEncryptionTrust();
     this.started = false;
     try {
       if (handle.revokeOAuth) {
@@ -1865,37 +1871,27 @@ export class MatrixSdkGateway implements MatrixGateway {
         return;
       }
       const room = client.getRoom(roomId);
-      if (room) {
-        const conversation = normalizeMatrixRoom(
-          room,
-          client,
-          session.serverUrl,
-          session.userId,
-        );
-        if (isBlockedDirectConversation(conversation)) continue;
+      if (!room?.getLiveTimeline().getEvents().some((event) =>
+        (event.isEncrypted?.() || event.getWireType?.() === "m.room.encrypted") &&
+        (event.isDecryptionFailure?.() || !event.getClearContent?.()) &&
+        !this.ignoredUserIds.has(event.getSender() ?? ""),
+      )) continue;
+      const conversation = normalizeMatrixRoom(room, client, session.serverUrl, session.userId);
+      if (isBlockedDirectConversation(conversation)) continue;
+
+      // Batch only the room being refreshed. Other rooms keep receiving live updates.
+      this.eventBridge.beginHistoryBatch(roomId);
+      let emitted = false;
+      try {
+        const messages = await retryMatrixDecryption(client, session, roomId, undefined, this.deduplicator);
+        if (this.handle?.client !== client || this._session?.id !== session.id) return;
+        this.emit({ type: "messages", roomId, messages, mode: "replace" });
+        emitted = true;
+      } catch {
+        // A room can disappear during recovery. The backup is still unlocked.
+      } finally {
+        this.eventBridge.endHistoryBatch(roomId, { flush: !emitted && this.handle?.client === client });
       }
-      if (
-        !room?.getLiveTimeline()
-          .getEvents()
-          .some(
-            (event) =>
-              event.isEncrypted?.() === true ||
-              event.getWireType?.() === "m.room.encrypted",
-          )
-      ) {
-        continue;
-      }
-      const messages = await retryMatrixDecryption(
-        client,
-        session,
-        roomId,
-        undefined,
-        this.deduplicator,
-      );
-      if (this.handle?.client !== client || this._session?.id !== session.id) {
-        return;
-      }
-      this.emit({ type: "messages", roomId, messages, mode: "replace" });
     }
   }
 
@@ -2564,6 +2560,10 @@ export class MatrixSdkGateway implements MatrixGateway {
     this.trustInspectionTimer = setTimeout(() => {
       this.trustInspectionTimer = null;
       const service = this.trustService;
+      if (service?.getState().activeOperation === "inspect") {
+        this.scheduleTrustInspection();
+        return;
+      }
       if (!service || service.getState().activeOperation) return;
       void service.inspect();
     }, 120);

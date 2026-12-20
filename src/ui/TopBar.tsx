@@ -12,6 +12,7 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
+import { themeOptions } from "./themes";
 import { Avatar } from "./Avatar";
 import { GlobalSearch } from "./GlobalSearch";
 import type {
@@ -22,6 +23,7 @@ import type {
   GlobalSearchResponseViewModel,
   GlobalSearchResultViewModel,
   ProfileViewModel,
+  ThemePreference,
 } from "./types";
 import styles from "./DelimaApp.module.css";
 
@@ -29,6 +31,8 @@ interface TopBarProps {
   brandName: string;
   connection: ConnectionViewModel;
   profile: ProfileViewModel;
+  theme: ThemePreference;
+  onThemeChange(theme: ThemePreference): void;
   conversations: readonly ConversationListItemViewModel[];
   activeConversation?: ConversationViewModel;
   blockedUserIds?: readonly string[];
@@ -49,6 +53,8 @@ export function TopBar({
   brandName,
   connection,
   profile,
+  theme,
+  onThemeChange,
   conversations,
   activeConversation,
   blockedUserIds,
@@ -102,16 +108,16 @@ export function TopBar({
   }, [profileOpen]);
 
   function handleProfileMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     const items = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)"),
+      event.currentTarget.querySelectorAll<HTMLButtonElement>(":is([role=menuitem], [role=menuitemradio]):not(:disabled)"),
     );
     if (!items.length) return;
     event.preventDefault();
     const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
     let nextIndex = currentIndex;
-    if (event.key === "ArrowDown") nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
-    if (event.key === "ArrowUp") nextIndex = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
+    if (event.key === "ArrowUp" || event.key === "ArrowLeft") nextIndex = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length;
     if (event.key === "Home") nextIndex = 0;
     if (event.key === "End") nextIndex = items.length - 1;
     items[nextIndex]?.focus();
@@ -187,6 +193,17 @@ export function TopBar({
               <div className={styles.profileSummary}>
                 <Avatar name={profile.displayName} src={profile.avatarUrl} />
                 <span><strong>{profile.displayName}</strong><small>{profile.accountAddress}</small></span>
+              </div>
+              <div className={styles.menuDivider} />
+              <div className={styles.profileThemes} role="group" aria-label="Theme">
+                <strong>Theme</strong>
+                {themeOptions.map(({ value, label, Icon, description }) => (
+                  <button type="button" key={value} role="menuitemradio" aria-checked={theme === value}
+                    title={description} onClick={() => onThemeChange(value)}>
+                    <Icon aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
               </div>
               <div className={styles.menuDivider} />
               {profileError ? <p className={styles.profileMenuError} role="alert">{profileError}</p> : null}

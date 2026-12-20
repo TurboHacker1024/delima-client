@@ -228,6 +228,66 @@ function emitSdk(
 }
 
 describe("MatrixSdkGateway", () => {
+  it("recognizes password recovery after initial sync and retries the active chat first", async () => {
+    let synced = false;
+    let unlocked = false;
+    const retried: string[] = [];
+    const rooms = ["other", "readable", "active"].map((name) => {
+      const roomId = `!${name}:example.test`;
+      const event: MatrixSdkEvent = {
+        ...fakeEvent(`$${name}`, roomId),
+        isEncrypted: () => true,
+        isDecryptionFailure: () => name !== "readable",
+        getClearContent: () => name === "readable" ? { body: "already readable" } : null,
+        attemptDecryption: async () => { retried.push(name); },
+      };
+      return { ...fakeRoom([event]), roomId };
+    });
+    const client = fakeClient(rooms[0]);
+    const crypto = fakeCryptoApi({
+      getSecretStorageStatus: async () => ({ ready: synced, defaultKeyId: synced ? "default" : null }),
+      getCrossSigningStatus: async () => ({
+        publicKeysOnDevice: true, privateKeysInSecretStorage: true,
+        privateKeysCachedLocally: { masterKey: true, selfSigningKey: true, userSigningKey: true },
+      }),
+      getKeyBackupInfo: async () => ({ version: "1" }),
+      getSessionBackupPrivateKey: async () => unlocked ? new Uint8Array(32) : null,
+      isKeyBackupTrusted: async () => ({ trusted: true, matchesDecryptionKey: unlocked }),
+      loadSessionBackupPrivateKeyFromSecretStorage: async () => { unlocked = true; },
+    });
+    Object.assign(client, {
+      getCrypto: () => crypto,
+      getRooms: () => rooms,
+      getRoom: (id: string) => rooms.find((room) => room.roomId === id),
+      getAccountData: (type: string) => type === "m.secret_storage.key.default" && synced
+        ? { getContent: () => ({ algorithm: "m.secret_storage.v1.aes-hmac-sha2", passphrase: { algorithm: "m.pbkdf2" } }) }
+        : undefined,
+    });
+    const { factory } = queuedFactory([{
+      client, storageNamespace: "recovery-test",
+      secretStorage: {
+        callbacks: { getSecretStorageKey: async () => null, cacheSecretStorageKey: vi.fn() },
+        withCredential: async (_kind, _secret, action) => action(),
+        withRawKey: async (_key, action) => action(),
+        clear: vi.fn(),
+      },
+    }]);
+    const gateway = new MatrixSdkGateway({ factory });
+    try {
+      await gateway.restoreSession(session());
+      await gateway.start();
+      await vi.waitFor(() => expect(gateway.encryptionTrustState.assessment.secureRecovery).toBe("not-configured"));
+      synced = true;
+      emitSdk(client, "sync", "PREPARED", null, { fromCache: false });
+      await vi.waitFor(() => expect(gateway.encryptionTrustState.assessment.recoveryMethods).toContain("passphrase"));
+      const state = await gateway.recoverSecureHistory((consumer) => consumer("passphrase", "example"), rooms[2].roomId);
+      expect(state.assessment.keyBackup).toBe("ready");
+      await vi.waitFor(() => expect(retried).toEqual(["active", "other"]));
+    } finally {
+      await gateway.dispose();
+    }
+  });
+
   it("maps password-login rejection without exposing credentials", async () => {
     const anonymous = fakeClient();
     anonymous.loginRequest.mockRejectedValueOnce({

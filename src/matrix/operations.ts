@@ -1585,6 +1585,41 @@ async function encryptionEnabledForRoom(
   }
 }
 
+// Full Matrix IDs survive plain-text drafts and retries. Resolve them against
+// the room at send time, before adding any quoted reply fallback.
+function messageMentions(client: MatrixSdkClient, room: MatrixSdkRoom, body: string) {
+  if (!body.includes("@") || !room.getMember) return;
+  const blocked = ignoredUserIdsForClient(client);
+  const ownId = client.getUserId();
+  const userIds = new Set<string>();
+  let formatted = "";
+  let offset = 0;
+  const tokens = /(?:^|[\s([{])(@[^\s:@]+:(?:\[[\da-fA-F:.]+\]|[\w.-]*[\w-])(?::\d+)?)(?=$|[\s.,!?;:)}\]])/gu;
+  for (const match of body.matchAll(tokens)) {
+    const id = match[1];
+    if (id === ownId || blocked.has(id)) continue;
+    const member = room.getMember(id);
+    if (!member || (member.membership && member.membership !== "join")) continue;
+    const end = match.index + match[0].length;
+    formatted += escapeMessageText(body.slice(offset, end - id.length));
+    const name = member.name || member.rawDisplayName || id;
+    const label = name.startsWith("@") ? name : `@${name}`;
+    formatted += `<a href="https://matrix.to/#/${encodeURIComponent(id)}">${escapeMessageText(label)}</a>`;
+    offset = end;
+    userIds.add(id);
+  }
+  if (!userIds.size) return;
+  return {
+    "m.mentions": { user_ids: [...userIds] },
+    format: "org.matrix.custom.html",
+    formatted_body: formatted + escapeMessageText(body.slice(offset)),
+  };
+}
+
+function escapeMessageText(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\n", "<br>");
+}
+
 export async function sendMatrixMessage(
   client: MatrixSdkClient,
   request: SendMessageRequest,
@@ -1597,7 +1632,7 @@ export async function sendMatrixMessage(
       true,
     );
   }
-  requireRoom(client, request.roomId);
+  const room = requireRoom(client, request.roomId);
   if (!client.sendEvent) {
     throw new MatrixGatewayError(
       "send-failed",
@@ -1607,6 +1642,7 @@ export async function sendMatrixMessage(
   }
   const content: Record<string, unknown> = {
     msgtype: "m.text",
+    ...messageMentions(client, room, request.body),
     body: request.replyTo
       ? `${request.replyTo.body
           .split("\n")
@@ -1688,7 +1724,10 @@ export async function editMatrixMessage(
       true,
     );
   }
-  requireEvent(client, request.roomId, request.eventId);
+  const original = requireEvent(client, request.roomId, request.eventId);
+  const mentions = messageMentions(client, requireRoom(client, request.roomId), body);
+  const previous = original.getContent()["m.mentions"] as { user_ids?: unknown } | undefined;
+  const previousIds = new Set(Array.isArray(previous?.user_ids) ? previous.user_ids : []);
   if (!client.sendEvent) {
     throw new MatrixGatewayError(
       "relation-failed",
@@ -1703,7 +1742,10 @@ export async function editMatrixMessage(
       {
         msgtype: "m.text",
         body: `* ${body}`,
-        "m.new_content": { msgtype: "m.text", body },
+        ...(mentions || previousIds.size ? {
+          "m.mentions": { user_ids: mentions?.["m.mentions"].user_ids.filter((id) => !previousIds.has(id)) ?? [] },
+        } : {}),
+        "m.new_content": { msgtype: "m.text", body, ...mentions },
         "m.relates_to": {
           rel_type: "m.replace",
           event_id: request.eventId,

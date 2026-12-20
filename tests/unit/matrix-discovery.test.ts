@@ -111,6 +111,40 @@ describe("Matrix login discovery", () => {
     expect(stopClient).toHaveBeenCalledTimes(1);
   });
 
+  it("follows well-known when an entered server name delegates its client API", async () => {
+    const loginFlows = vi.fn()
+      .mockRejectedValueOnce({ httpStatus: 404 })
+      .mockResolvedValueOnce({ flows: [{ type: "m.login.password" }] });
+    const stopClient = vi.fn();
+    const factory = factoryFor({ loginFlows, stopClient });
+    const fetcher = vi.fn(async () => Response.json({
+      "m.homeserver": { base_url: "https://matrix.example.org" },
+    }));
+
+    await expect(discoverMatrixLogin({ serverAddress: "example.org" }, { factory, fetcher }))
+      .resolves.toMatchObject({
+        serverUrl: "https://matrix.example.org",
+        source: "well-known",
+        passwordSupported: true,
+      });
+    expect(fetcher).toHaveBeenCalledWith("https://example.org/.well-known/matrix/client", expect.anything());
+    expect(factory.create).toHaveBeenNthCalledWith(1, { baseUrl: "https://example.org" });
+    expect(factory.create).toHaveBeenNthCalledWith(2, { baseUrl: "https://matrix.example.org" });
+    expect(stopClient).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports the HTTP failure when a server name has no usable delegated address", async () => {
+    const factory = factoryFor({
+      loginFlows: vi.fn().mockRejectedValue({ httpStatus: 404 }),
+    });
+    const fetcher = vi.fn(async () => Response.json({
+      "m.homeserver": { base_url: "http://matrix.example.org" },
+    }));
+    await expect(discoverMatrixLogin({ serverAddress: "example.org" }, { factory, fetcher }))
+      .rejects.toMatchObject({ code: "invalid-server", technicalCode: "HTTP_404" });
+    expect(factory.create).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects unsafe well-known homeservers and ignores unsafe identity servers", async () => {
     const factory = factoryFor({
       loginFlows: vi.fn(async () => ({ flows: [{ type: "m.login.password" }] })),
@@ -169,7 +203,7 @@ describe("Matrix login discovery", () => {
     await expect(
       discoverMatrixLogin(
         { serverAddress: "https://matrix.example.org" },
-        { factory },
+        { factory, fetcher: async () => new Response(null, { status: 404 }) },
       ),
     ).rejects.toMatchObject({ code: "server-unavailable" });
     expect(stopClient).toHaveBeenCalledTimes(1);

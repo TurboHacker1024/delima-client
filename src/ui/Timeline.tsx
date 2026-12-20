@@ -33,6 +33,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { isNearTimelineBottom } from "@/src/domain/timeline";
 import { formatFileSize, inlineAttachmentKind } from "@/src/domain/media";
 import { EmojiPicker } from "./EmojiPicker";
 import { Avatar } from "./Avatar";
@@ -66,10 +67,14 @@ export interface TimelineScrollSnapshot {
   windowStartId?: string;
   scrollTop: number;
   scrollHeight: number;
+  clientHeight: number;
+  readingAnchor?: { messageId: string; offsetTop: number };
   nearLatest: boolean;
 }
 
 const LATEST_THRESHOLD = 88;
+// Allow rounding at fractional zoom without snapping a reader who scrolled up.
+const BOTTOM_TOLERANCE = 2;
 const AUTO_LOAD_THRESHOLD = 96;
 const GROUP_WINDOW = 5 * 60 * 1000;
 const MESSAGE_WINDOW_SIZE = 320;
@@ -129,6 +134,7 @@ function TimelineConversation({
   positionStore,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const goToDateButtonRef = useRef<HTMLButtonElement>(null);
   const pendingAnchorRef = useRef<PendingScrollAnchor | undefined>(undefined);
   const loadingOlderRef = useRef(false);
@@ -211,13 +217,11 @@ function TimelineConversation({
   const captureScrollAnchor = useCallback((waitForPrepend: boolean) => {
     const viewport = scrollRef.current;
     if (!viewport) return;
-    const viewportRect = viewport.getBoundingClientRect();
-    const nodes = Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]"));
-    const anchor = nodes.find((node) => node.getBoundingClientRect().bottom > viewportRect.top) ?? nodes[0];
+    const anchor = firstVisibleMessage(viewport);
     pendingAnchorRef.current = {
       conversationId: conversation.id,
-      messageId: anchor?.dataset.messageId,
-      offsetTop: anchor ? anchor.getBoundingClientRect().top - viewportRect.top : 0,
+      messageId: anchor?.messageId,
+      offsetTop: anchor?.offsetTop ?? 0,
       loadedFirstId: firstId,
       waitForPrepend,
     };
@@ -272,10 +276,13 @@ function TimelineConversation({
         viewport.scrollTop += viewport.scrollHeight - previous.scrollHeight;
       } else if (wasAppended && previous.nearLatest) {
         viewport.scrollTop = viewport.scrollHeight;
+      } else if (!pending && !pendingJumpId) {
+        restoreAfterResize(viewport, previous);
       }
     }
 
-    const nextNearLatest = hiddenNewerCount === 0 && isNearLatest(viewport);
+    const position = readPosition(viewport, hiddenNewerCount);
+    const nextNearLatest = position.nearLatest;
     if (nextNearLatest) {
       setLatestAnchor((current) =>
         current.conversationId === conversation.id && current.messageId === lastId
@@ -290,9 +297,7 @@ function TimelineConversation({
       renderedFirstId,
       renderedLastId,
       windowStartId: selectedStartId,
-      scrollTop: viewport.scrollTop,
-      scrollHeight: viewport.scrollHeight,
-      nearLatest: nextNearLatest,
+      ...position,
     });
     renderedConversationRef.current = conversation.id;
     if (pendingReady && pending?.waitForPrepend && firstId) {
@@ -307,7 +312,7 @@ function TimelineConversation({
       });
     }
     const frame = requestAnimationFrame(() => {
-      setNearLatest(nextNearLatest);
+      setNearLatest(snapshots.get(conversation.id)?.nearLatest ?? nextNearLatest);
     });
     return () => cancelAnimationFrame(frame);
   }, [
@@ -315,6 +320,7 @@ function TimelineConversation({
     firstId,
     hiddenNewerCount,
     lastId,
+    pendingJumpId,
     renderedFirstId,
     renderedLastId,
     renderedMessages,
@@ -322,6 +328,25 @@ function TimelineConversation({
     shouldFreezeForAppend,
     snapshots,
   ]);
+
+  // Images, inline editors and the composer can resize without a new message
+  // array. Observe the two boxes once, and correct scroll before the next paint.
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current;
+    const content = contentRef.current;
+    if (!viewport || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const previous = snapshots.get(conversation.id);
+      if (!previous || !viewport.clientHeight || pendingAnchorRef.current || pendingJumpId) return;
+      if (!restoreAfterResize(viewport, previous)) return;
+      const position = readPosition(viewport, hiddenNewerCount);
+      Object.assign(previous, position);
+      setNearLatest(position.nearLatest);
+    });
+    observer.observe(content);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [conversation.id, hiddenNewerCount, pendingJumpId, snapshots]);
 
   useLayoutEffect(() => {
     if (!pendingJumpId) return;
@@ -460,7 +485,14 @@ function TimelineConversation({
   const handleScroll = useCallback(() => {
     const viewport = scrollRef.current;
     if (!viewport) return;
-    const nextNearLatest = hiddenNewerCount === 0 && isNearLatest(viewport);
+    // A queued scroll can arrive between two layout changes, before the
+    // resize observer runs. Reconcile sizes before replacing the snapshot.
+    const snapshot = snapshots.get(conversation.id);
+    if (snapshot?.clientHeight && !pendingAnchorRef.current && !pendingJumpId) {
+      restoreAfterResize(viewport, snapshot);
+    }
+    const position = readPosition(viewport, hiddenNewerCount);
+    const nextNearLatest = position.nearLatest;
     if (nextNearLatest) {
       setLatestAnchor((current) =>
         current.conversationId === conversation.id && current.messageId === lastId
@@ -469,14 +501,13 @@ function TimelineConversation({
       );
     }
     setNearLatest((current) => (current === nextNearLatest ? current : nextNearLatest));
-    const snapshot = snapshots.get(conversation.id);
-    if (snapshot) {
-      snapshot.scrollTop = viewport.scrollTop;
-      snapshot.scrollHeight = viewport.scrollHeight;
-      snapshot.nearLatest = nextNearLatest;
-    }
+    if (snapshot) Object.assign(snapshot, position);
 
-    if (viewport.scrollTop <= AUTO_LOAD_THRESHOLD) {
+    // A short chat can be within both thresholds. Following the bottom must
+    // not start a prepend that later restores an obsolete reading position.
+    const atScrollableEnd = nextNearLatest && position.scrollHeight > position.clientHeight &&
+      isNearTimelineBottom(position, BOTTOM_TOLERANCE);
+    if (viewport.scrollTop <= AUTO_LOAD_THRESHOLD && !atScrollableEnd) {
       const actionKey = `${renderedFirstId ?? "empty"}:${firstId ?? "empty"}:${conversation.historyState ?? "idle"}`;
       if (nearTopActionRef.current !== actionKey) {
         nearTopActionRef.current = actionKey;
@@ -497,6 +528,7 @@ function TimelineConversation({
     hiddenEarlierCount,
     hiddenNewerCount,
     lastId,
+    pendingJumpId,
     renderedFirstId,
     revealEarlierLoaded,
     snapshots,
@@ -786,7 +818,7 @@ function TimelineConversation({
         onScroll={handleScroll}
         onKeyDown={handleTimelineKeyDown}
       >
-        <div className={styles.timelineContent}>
+        <div ref={contentRef} className={styles.timelineContent}>
           {hiddenEarlierCount > 0 || conversation.historyState !== "complete" ? (
             <div className={styles.historyControl}>
               {hiddenEarlierCount > 0 ? (
@@ -1433,8 +1465,46 @@ function TimelineSkeleton() {
   );
 }
 
-function isNearLatest(element: HTMLElement): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight <= LATEST_THRESHOLD;
+function firstVisibleMessage(viewport: HTMLElement) {
+  const rows = viewport.getElementsByTagName("article");
+  const top = viewport.getBoundingClientRect().top;
+  // The rendered window is ordered. Avoid measuring every row on each scroll.
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (rows[mid].getBoundingClientRect().bottom <= top) low = mid + 1;
+    else high = mid;
+  }
+  const row = rows[low] ?? rows[0];
+  const messageId = row?.dataset.messageId;
+  return messageId ? { messageId, offsetTop: row.getBoundingClientRect().top - top } : undefined;
+}
+
+function readPosition(viewport: HTMLElement, hiddenNewerCount: number) {
+  const { scrollTop, scrollHeight, clientHeight } = viewport;
+  const metrics = { scrollTop, scrollHeight, clientHeight };
+  const nearLatest = hiddenNewerCount === 0 && isNearTimelineBottom(metrics, LATEST_THRESHOLD);
+  const pinned = nearLatest && isNearTimelineBottom(metrics, BOTTOM_TOLERANCE);
+  return { ...metrics, nearLatest, readingAnchor: pinned ? undefined : firstVisibleMessage(viewport) };
+}
+
+function restoreAfterResize(viewport: HTMLElement, previous: TimelineScrollSnapshot) {
+  if (viewport.scrollHeight === previous.scrollHeight && viewport.clientHeight === previous.clientHeight) return false;
+  // A scroll event can be queued behind a layout change. Respect any movement
+  // the user has already made, even if the saved snapshot hasn't caught up.
+  if (Math.abs(viewport.scrollTop - previous.scrollTop) > BOTTOM_TOLERANCE) return true;
+  if (previous.nearLatest && isNearTimelineBottom(previous, BOTTOM_TOLERANCE)) {
+    viewport.scrollTop = viewport.scrollHeight;
+  } else if (previous.readingAnchor) {
+    const { messageId, offsetTop } = previous.readingAnchor;
+    const row = viewport.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`);
+    if (row) {
+      const delta = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offsetTop;
+      if (Math.abs(delta) >= 0.5) viewport.scrollTop += delta;
+    }
+  }
+  return true;
 }
 
 function settle(action: () => void | Promise<void>) {

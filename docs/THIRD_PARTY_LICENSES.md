@@ -6,7 +6,7 @@ This inventory is based on `package.json`, `package-lock.json`, and the installe
 
 See the repository’s [LICENSE](../LICENSE) for Delima’s license text.
 
-Third-party components remain governed by their own licenses regardless of Delima's eventual license.
+Third-party components retain their own licenses.
 
 ## Direct runtime dependencies
 
@@ -57,38 +57,34 @@ These dependencies can contribute code or assets to the browser/worker applicati
 
 Source/project links for these packages are available in their installed manifests and lockfile. The relevant upstream projects are [Cloudflare Workers SDK](https://github.com/cloudflare/workers-sdk), [Playwright](https://playwright.dev), [Testing Library](https://testing-library.com), [DefinitelyTyped](https://github.com/DefinitelyTyped/DefinitelyTyped), [Vite](https://vite.dev), [ESLint](https://eslint.org), [TypeScript](https://www.typescriptlang.org), [Vitest](https://vitest.dev), and [Vinext](https://github.com/cloudflare/vinext).
 
-## Transitive security override
+## Dependency checks
 
-`package.json` pins transitive `postcss` to `8.5.20` through npm `overrides`. Next `16.2.10`'s stable dependency path otherwise resolves an older affected PostCSS release; upstream characterizes the relevant exposure as build-time-only for standard Next users, but Delima keeps the audited patched pin as defense in depth. PostCSS `8.5.20` declares the `MIT` license.
+The npm override pins PostCSS to `8.5.35` (MIT). Review it when upgrading Next or Vinext. Run `npm audit --omit=dev` and `npm audit` against the current lockfile before release.
 
-With the current lockfile, both `npm audit --omit=dev` and full `npm audit` report zero vulnerabilities. Audit results describe this exact dependency graph and can change as the advisory database changes.
+## Locked license inventory
 
-Do not leave the override unexplained or remove it just to simplify `package.json`. On each Next/Vinext upgrade, check whether the ordinary resolution is already an audited version at least as safe as the override, regenerate the lockfile, run both audits, and run typecheck, lint, tests, and the production build. Remove the override only after those checks pass; otherwise keep it current so it does not block a later security release.
-
-## Locked transitive license inventory
-
-All 695 non-root package entries in the current `package-lock.json` declare license metadata. The counts below include nested copies and platform-specific optional variants; they are lockfile entries, not a count of unique projects or a statement that every entry ships in every target.
+The lockfile contains 742 non-root entries, including nested copies and optional platform variants. The shipped subset depends on the build target.
 
 | Declared license expression | Locked entries |
 | --- | ---: |
-| `MIT` | 555 |
-| `Apache-2.0` | 54 |
-| `ISC` | 23 |
+| `MIT` | 572 |
+| `Apache-2.0` | 67 |
+| `ISC` | 24 |
+| `LGPL-3.0-or-later` | 20 |
 | `MPL-2.0` | 16 |
 | `BSD-2-Clause` | 13 |
-| `LGPL-3.0-or-later` | 10 |
+| `Apache-2.0 AND LGPL-3.0-or-later` | 6 |
 | `BSD-3-Clause` | 6 |
-| `Apache-2.0 AND LGPL-3.0-or-later` | 3 |
+| `Apache-2.0 AND LGPL-3.0-or-later AND MIT` | 3 |
 | `CC0-1.0` | 3 |
 | `MIT OR Apache-2.0` | 3 |
 | `BlueOak-1.0.0` | 2 |
 | `MIT-0` | 2 |
 | `(MPL-2.0 OR Apache-2.0)` | 1 |
 | `0BSD` | 1 |
-| `Apache-2.0 AND LGPL-3.0-or-later AND MIT` | 1 |
 | `CC-BY-4.0` | 1 |
+| `OFL-1.1` | 1 |
 | `Python-2.0` | 1 |
-| **Missing license metadata** | **0** |
 
 Common SPDX license texts are available from the SPDX License List: [MIT](https://spdx.org/licenses/MIT.html), [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html), [ISC](https://spdx.org/licenses/ISC.html), [MPL-2.0](https://spdx.org/licenses/MPL-2.0.html), [LGPL-3.0-or-later](https://spdx.org/licenses/LGPL-3.0-or-later.html), [BSD-2-Clause](https://spdx.org/licenses/BSD-2-Clause.html), [BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html), [CC-BY-4.0](https://spdx.org/licenses/CC-BY-4.0.html), and [Python-2.0](https://spdx.org/licenses/Python-2.0.html).
 
@@ -100,7 +96,7 @@ Common SPDX license texts are available from the SPDX License List: [MIT](https:
 - **Compatibility data:** `caniuse-lite` declares `CC-BY-4.0`; attribution requirements must be preserved if that data is redistributed in an applicable form.
 - **Crypto WASM:** `@matrix-org/matrix-sdk-crypto-wasm` is part of encrypted-room support and may be emitted as a separate WASM artifact. Preserve Apache-2.0 notices with it.
 - **Playwright browsers:** browser binaries downloaded by `npx playwright install` have their own upstream third-party notices and are outside npm lock metadata. They are test infrastructure and should not be bundled into Delima distributions unintentionally.
-- **Fonts:** `app/layout.tsx` uses `next/font/google` for Geist variants. A production build normally self-hosts generated font assets; font license/notices are outside this npm-only count and must be captured from the exact emitted font files before distribution.
+- The `geist` package supplies Geist Sans and Geist Mono locally through `app/layout.tsx`. Include the OFL notice for distributed font assets.
 - **Platform artifacts:** Cloudflare `workerd`, image tooling, and future Electron/Tauri/native packages can have binary-level notices that a JavaScript lockfile scanner misses.
 
 There are no direct GPL or AGPL dependencies in the current manifests. This statement is not a claim that the complete release has no reciprocal-license obligations: the lock contains LGPL/MPL packages, and vendored/generated/binary artifacts require separate inspection.

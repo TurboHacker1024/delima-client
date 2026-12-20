@@ -397,6 +397,7 @@ export interface MatrixGateway {
   hydrateConversationSummaries(): Promise<void>;
   /** Loads the complete joined-member list only when the room is small. */
   hydrateRoomMembers(roomId: string, maxMembers?: number): Promise<void>;
+  getMentionCandidates(roomId: string): Promise<readonly UserDirectoryResult[]>;
   paginate(roomId: string, limit?: number): Promise<TimelinePage>;
   /** Retries one failed encrypted event, or every loaded encrypted event. */
   retryDecryption(roomId: string, eventId?: string): Promise<void>;
@@ -438,9 +439,11 @@ export interface MatrixGateway {
   setupSecureRecovery(
     presentGeneratedRecoveryKey: PresentGeneratedRecoveryKey,
     requestAccountPassword?: RequestAccountPassword,
+    decryptionPassword?: string,
   ): Promise<EncryptionTrustState>;
   recoverSecureHistory(
     withRecoveryCredential: UseRecoveryCredential,
+    activeRoomId?: string,
   ): Promise<EncryptionTrustState>;
   interruptEncryptionTrust(): boolean;
   /** Announces active composing state; callers must always clear it on blur/send. */

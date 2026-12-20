@@ -106,6 +106,8 @@ export function useModalFocus(
     lockBodyScroll();
     const frame = requestAnimationFrame(() => {
       const dialog = dialogRef.current;
+      // A click, autofill, or Tab may already have moved focus into the dialog.
+      if (dialog?.contains(document.activeElement)) return;
       const initialFocus = dialog?.querySelector<HTMLElement>(
         "[data-modal-initial-focus]",
       ) ?? focusableElements(dialog)[0];

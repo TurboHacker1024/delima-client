@@ -577,7 +577,7 @@ export class MatrixEncryptionTrustAdapter implements EncryptionTrustAdapter {
       throw new EncryptionTrustAdapterError("recovery-already-configured");
     }
     context.reportProgress({ step: "creating-recovery" });
-    const generated = await crypto.createRecoveryKeyFromPassphrase();
+    const generated = await crypto.createRecoveryKeyFromPassphrase(context.decryptionPassword);
     try {
       if (!generated.encodedPrivateKey) {
         throw new EncryptionTrustAdapterError("unknown");
