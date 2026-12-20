@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Delima",
+  "version": "0.1.0",
+  "identifier": "com.github.jbrgilbrech.delima",
+  "build": {
+    "beforeDevCommand": "npm run desktop:web:dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run desktop:web:build",
+    "frontendDist": "../dist/desktop"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost https: wss: http://localhost:* http://127.0.0.1:*; media-src 'self' blob: https:; worker-src 'self' blob:; frame-src https:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "resources": {
+      "../LICENSE": "licenses/Delima.txt",
+      "../docs/THIRD_PARTY_LICENSES.md": "licenses/third-party.md",
+      "../node_modules/@element-hq/element-call-component/LICENSE-AGPL-3.0": "licenses/Element-Call-AGPL.txt"
+    },
+    "shortDescription": "Delima Matrix client",
+    "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" } }
+  }
+}

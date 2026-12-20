@@ -109,8 +109,9 @@ test("OAuth signs in, refreshes a rotated token, restores the session, and revok
   expect(new URL(page.url()).hash).toBe("");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Chat" })).toBeVisible();
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /account menu/i }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
-  expect(revoked).toBe(true);
+  await expect.poll(() => revoked).toBe(true);
 });

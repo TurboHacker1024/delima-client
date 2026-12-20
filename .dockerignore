@@ -17,6 +17,8 @@ node_modules
 .parcel-cache
 build-cache
 dist
+src-tauri/target
+src-tauri/gen/schemas
 out
 outputs
 work

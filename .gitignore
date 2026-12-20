@@ -24,6 +24,8 @@
 /.vinext/
 /out/
 /dist/
+/src-tauri/target/
+/src-tauri/gen/schemas/
 /build-cache/
 /.cache/
 /.vite/

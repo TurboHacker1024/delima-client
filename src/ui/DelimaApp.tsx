@@ -80,6 +80,7 @@ export function DelimaApp({ view, actions, brandName = "Delima" }: DelimaAppProp
             onDiscoverLogin={actions.onDiscoverLogin}
             onStartSso={actions.onStartSso}
             onStartOAuth={actions.onStartOAuth}
+            onCancelBrowserLogin={actions.onCancelBrowserLogin}
           />
         ) : (
           <SignedInShell brandName={brandName} view={view} actions={actions} />

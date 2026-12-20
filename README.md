@@ -22,6 +22,8 @@ Delima is a fast, browser-based Matrix client for workplace conversations. It co
 
 ## Run locally
 
+For the Rust/Tauri Windows app and NSIS installer, see [Delima for Windows](docs/WINDOWS_DESKTOP.md).
+
 Use Node.js `>=22.13.0`, npm, and a modern browser.
 
 ```bash

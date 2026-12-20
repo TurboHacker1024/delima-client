@@ -353,6 +353,7 @@ export interface DelimaActions {
   }): Promise<LoginDiscoveryViewModel>;
   onStartSso?(discovery: LoginDiscoveryViewModel, providerId?: string): Promise<void>;
   onStartOAuth?(discovery: LoginDiscoveryViewModel): Promise<void>;
+  onCancelBrowserLogin?(): Promise<void>;
   onJoinRoom?(address: string): Promise<string>;
   onLeaveRoom?(roomId: string): Promise<void>;
   onSetAccountStatus?(status: AccountStatus): void;

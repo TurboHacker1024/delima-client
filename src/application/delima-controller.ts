@@ -10,6 +10,7 @@ import {
   type EncryptionTrustState,
 } from "@/src/domain/encryption-trust";
 import { accountStatuses, type AccountStatus } from "@/src/domain/account-status";
+import { cancelDesktopSignIn, desktopSignIn, isDesktop } from "@/src/platform/desktop";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   decideAdvancedNotification,
@@ -677,8 +678,19 @@ export class DelimaController {
     onStartSso: (discovery, providerId) => this.startSso(discovery, providerId),
     onStartOAuth: async (discovery) => {
       const { startMatrixOAuth } = await import("@/src/services/matrix-service");
-      window.location.assign(await startMatrixOAuth(discovery.serverUrl));
+      if (!isDesktop()) {
+        window.location.assign(await startMatrixOAuth(discovery.serverUrl));
+        return;
+      }
+      const callback = await desktopSignIn("oauth", async (redirectUri) => {
+        const authorizationUrl = await startMatrixOAuth(discovery.serverUrl, redirectUri);
+        const expectedState = new URL(authorizationUrl).searchParams.get("state");
+        if (!expectedState) throw new Error("Browser sign-in could not start.");
+        return { authorizationUrl, expectedState };
+      });
+      await this.completeSsoLogin(this.lifecycle, callback);
     },
+    onCancelBrowserLogin: isDesktop() ? cancelDesktopSignIn : undefined,
     onLogout: () => this.logout(),
     onSetAccountStatus: (status) => {
       if (!this.session || !this.sessionSyncLeader) return;
@@ -911,28 +923,38 @@ export class DelimaController {
   ): Promise<void> {
     const { createMatrixSsoUrl } = await import("@/src/services/matrix-service");
     const state = ssoState();
-    const returnUrl = new URL(window.location.href);
-    returnUrl.searchParams.delete("loginToken");
-    returnUrl.searchParams.set("delima_sso_state", state);
     sessionStorage.setItem(SSO_STATE_KEY, state);
     sessionStorage.setItem(SSO_SERVER_KEY, discovery.serverUrl);
-    const url = await createMatrixSsoUrl({
-      serverUrl: discovery.serverUrl,
-      redirectUrl: returnUrl.toString(),
-      ...(providerId ? { providerId } : {}),
-    });
-    window.location.assign(url);
+    const makeSsoUrl = (returnAddress: string) => {
+      const returnUrl = new URL(returnAddress);
+      returnUrl.searchParams.delete("loginToken");
+      returnUrl.searchParams.set("delima_sso_state", state);
+      return createMatrixSsoUrl({
+        serverUrl: discovery.serverUrl,
+        redirectUrl: returnUrl.toString(),
+        ...(providerId ? { providerId } : {}),
+      });
+    };
+    if (isDesktop()) {
+      const callback = await desktopSignIn("sso", async (redirectUri) => ({
+        authorizationUrl: await makeSsoUrl(redirectUri),
+        expectedState: state,
+      }));
+      await this.completeSsoLogin(this.lifecycle, callback);
+    } else {
+      window.location.assign(await makeSsoUrl(window.location.href));
+    }
   }
 
   /** Exchanges a single-use SSO token without ever putting it in application state. */
-  private async completeSsoLogin(run: number): Promise<boolean> {
-    const url = new URL(window.location.href);
+  private async completeSsoLogin(run: number, desktopCallback?: URL): Promise<boolean> {
+    const url = desktopCallback ?? new URL(window.location.href);
     const loginToken = url.searchParams.get("loginToken");
     let oauthCallback: (() => Promise<MatrixSession>) | undefined;
     if (url.searchParams.has("state") || url.hash.includes("state=")) {
       const { takeMatrixOAuthCallback } = await import("@/src/services/matrix-service");
       if (run !== this.lifecycle) return true;
-      oauthCallback = takeMatrixOAuthCallback(url);
+      oauthCallback = takeMatrixOAuthCallback(url, !desktopCallback);
     }
     if (!loginToken && !oauthCallback) return false;
 
@@ -942,7 +964,7 @@ export class DelimaController {
     const removeCallbackParameters = (): void => {
       url.searchParams.delete("loginToken");
       url.searchParams.delete("delima_sso_state");
-      history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      if (!desktopCallback) history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
       sessionStorage.removeItem(SSO_STATE_KEY);
       sessionStorage.removeItem(SSO_SERVER_KEY);
     };
@@ -958,7 +980,7 @@ export class DelimaController {
         : await gateway.loginWithToken({
           serverAddress: serverAddress!,
           loginToken: loginToken!,
-          deviceName: "Delima Web",
+          deviceName: isDesktop() ? "Delima for Windows" : "Delima Web",
         });
       if (run !== this.lifecycle) return true;
       this.session = session;
@@ -1057,7 +1079,7 @@ export class DelimaController {
         serverAddress: request.serverAddress,
         username: request.username,
         password: request.password,
-        deviceName: "Delima Web",
+        deviceName: isDesktop() ? "Delima for Windows" : "Delima Web",
       });
       this.session = session;
       const privacyRefreshed = await gateway

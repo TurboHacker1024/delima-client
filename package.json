@@ -10,6 +10,10 @@
     "build": "vinext build",
     "build:container": "next build",
     "start": "vinext start",
+    "desktop:web:dev": "vite --config desktop/vite.config.ts",
+    "desktop:web:build": "vite build --config desktop/vite.config.ts",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
@@ -19,6 +23,7 @@
   },
   "dependencies": {
     "@element-hq/element-call-component": "^0.30.2",
+    "@tauri-apps/api": "^2.13.0",
     "@vector-im/compound-design-tokens": "^11.3.1",
     "@vector-im/compound-web": "^10.10.1",
     "dompurify": "^3.5.1",
@@ -39,6 +44,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.45.1",
     "@playwright/test": "^1.61.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/node": "22.19.19",
