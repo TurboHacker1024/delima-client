@@ -24,17 +24,17 @@ Priority meanings:
 | Rank | Status | Priority | Initiative and included requested features | User | Reliability risk | Architecture risk | Business | Effort | Why here |
 | ---: | --- | :---: | --- | :---: | :---: | :---: | :---: | :---: | --- |
 | 1 | Implemented baseline; qualification remains | P0 | **Encrypted account trust and retained history:** own-device SAS verification, guarded recovery setup, recovery-key/passphrase backup unlock, multi-year pagination, archived rooms | H | H | H | H | L | This closes the largest UI gap in encrypted-room support, while real-device/homeserver matrices and independent review remain release work. |
-| 2 | Implemented baseline | P0 | **Core message relations:** replies, reactions, own-message editing, own-message redaction | H | H | H | H | L | One normalized relation model now handles canonical and optimistic identity. Threads, edit history, power-level moderation, and broader interoperability remain separate work. |
+| 2 | Implemented baseline | P0 | **Core message relations:** replies, reactions, own-message editing, and permission-gated redaction | H | H | H | H | L | One normalized relation model handles canonical and optimistic identity. Threads, edit history, and broader interoperability remain separate work. |
 | 3 | Implemented baseline; qualification remains | P0 | **Secure media:** Matrix-hosted files and allowlisted image previews, including encrypted attachments | H | H | H | H | L | The client has authenticated upload/download, encryption, limits, progress/cancel, and object-URL cleanup; scanning, resume, and broad media-server qualification remain. |
-| 4 | Implemented baseline; provider/server variance remains | P0 | **Workplace onboarding:** `.well-known` discovery, advertised Matrix SSO/CAS, user search, invitations, private room/direct-message creation | H | H | H | H | XL | The standards-oriented baseline is wired without provider-specific assumptions; registration, provider policy, full public-directory/alias workflows, and enterprise qualification remain. |
+| 4 | Implemented baseline; provider/server variance remains | P0 | **Workplace onboarding:** discovery, Matrix OAuth and legacy sign-in, user search, invitations, room creation, and room joins | H | H | H | H | XL | Provider policy, a dedicated public-room directory, and enterprise qualification remain. |
 | 5 | Implemented browser baseline; deployment gate remains | P0 | **Notification trust:** All/Mentions/Off, quiet hours, per-room overrides, one-tab leadership, service-worker event deep links | H | H | M | H | M | Delima now explains and applies browser-local policy, avoids duplicate tab alerts, and is ready to receive web push. A deployed Matrix push gateway/credentials and a complete Matrix push-rule editor remain unresolved. |
 | 6 | Planned | P1 | **Desktop foundation:** desktop packaging, native notifications, background synchronization, deep links, protocol-handler registration, automatic application updates | H | H | H | H | XL | These are one platform program, not independent checkboxes. A Tauri/Electron compatibility and security spike can begin now, but a distributable wrapper should follow proven credential, notification, and lifecycle contracts. |
 | 7 | Implemented baseline; progressive qualification remains | P1 | **Unified search:** people, conversations, messages, files, encrypted history, and exact-event navigation | H | M | H | H | L | A session-scoped plaintext local index serves encrypted content without uploading decrypted text; Matrix directory/plaintext search supplements discovery. Large-account performance, storage limits, and real-server variance remain release work. |
-| 8 | Partial details shell; content planned | P1 | **Conversation context:** participant details, shared-files view, pinned messages | M | M | M | H | M | The current details dialog hosts security, notifications, and invitations. Participant inventory, shared files, and pins can reuse the new onboarding/media/search primitives. |
+| 8 | Participant and moderation views available | P1 | **Conversation context:** participant details, shared-files view, pinned messages | M | M | M | H | M | Conversation details includes participants, moderation, security, notifications, and invitations. Shared-file and pinned-message views remain planned. |
 | 9 | Planned | P1 | **Structured collaboration:** threads, Spaces | M | H | H | H | L | Both affect navigation, unread counts, receipts, notification routing, and URL/deep-link identity. Threads should build on the relation model; Spaces should preserve the simple flat default. |
 | 10 | Planned | P1 | **Account/device protection:** multiple accounts, application lock | M | H | H | H | L | Storage is already account-scoped, but safe concurrent sessions, notification routing, crypto stores, logout cleanup, lock-key handling, and desktop credential storage require a full lifecycle design. |
-| 11 | Planned | P2 | **Governance:** moderation tools, administrative policies | M | H | M | H | L | Important for organizational deployment, but scope ranges from room-level actions to managed-client policy. Build after identity, participant, and audit-safe action contracts exist. |
-| 12 | Planned | P2 | **Synchronous communication:** voice calls, video calls, screen sharing | H | H | H | H | XL | High value, high failure/support cost. Requires Matrix call interoperability, TURN, permissions, device switching, ringing/background lifecycle, E2EE decisions, accessibility, CSP changes, and desktop behavior. |
+| 11 | Room moderation available | P2 | **Governance:** moderation tools, administrative policies | M | H | M | H | L | Right-click kick, ban, and posting mute follow Matrix power levels. Managed policies, bulk actions, and a room audit view remain planned. |
+| 12 | Direct calls available | P2 | **Synchronous communication:** voice calls, video calls, screen sharing | H | H | H | H | XL | Direct voice, video, and screen sharing use WebRTC. Group calls open standalone Element Call. Broader call interoperability and native background behavior remain release work. |
 | 13 | Planned | P3 | **Asynchronous convenience:** scheduled messages | M | H | M | M | M | Useful, but correct server/client authority, time zones, offline behavior, edits/cancellation, and encryption make a dependable scheduler larger than its UI suggests. |
 | 14 | Planned | P3 | **Expression and rich capture:** custom emoji, stickers, voice messages | M | M | M | L | M | Adds polish after media, upload, encryption, cache, accessibility, and moderation primitives are stable. |
 
@@ -59,7 +59,7 @@ Delivered interaction order:
 
 1. Replies with accessible quoted context and jump-to-parent.
 2. Own-message editing with optimistic UI and an edited marker; edit-history presentation remains deferred.
-3. Own-message deletion/redaction with irreversible-action confirmation; moderator power-level actions remain deferred.
+3. Confirmed redaction for the current user's messages and for other members' messages where room permissions allow it.
 4. Reactions with deduplicated sender aggregation and optimistic rollback.
 
 ### 3. Secure media pipeline
@@ -70,9 +70,9 @@ Remaining release gate: encrypted and unencrypted real-server round trips, cance
 
 ### 4. Identity and conversation onboarding
 
-Server discovery, advertised authentication-method selection, and account session activation are now separate contracts. Browser Matrix SSO/CAS uses a per-attempt state and a single-use login token; user-directory search, private direct/group creation with optional initial encryption, invitations, and Activity accept/decline are wired through the gateway.
+Server discovery, sign-in method selection, and account session activation are separate contracts. Delima supports Matrix OAuth browser sign-in, refresh, and revocation alongside advertised legacy SSO/CAS and password flows. Users can search the directory, create a private conversation, join a room by alias or ID, and manage invitations.
 
-The baseline intentionally avoids provider-specific UI/domain assumptions. Global search can query a compatible public-room directory, but a dedicated directory browser and direct alias-join workflow remain absent. Other remaining work includes registration/password reset, broader delegated-auth/OIDC policy, interactive-auth variants, room administration, enterprise configuration, federation/privacy guidance, and a supported homeserver/provider matrix.
+Global search can query compatible public-room directories. A dedicated directory browser, broader interactive-auth coverage, enterprise configuration, and a published homeserver compatibility matrix remain future work. OAuth registration and password resets live on the server's account site.
 
 ### 5. Notification rules, then desktop spike
 
@@ -106,9 +106,9 @@ Participant details, shared files, and pins should then reuse the search/media/i
 
 ### 8. Administration and calls
 
-Moderation should start with auditable room-level permissions and safe confirmation/recovery behavior. Administrative policies need a separate managed-deployment design: configuration authenticity, precedence, user visibility, retention, export, and privacy cannot be inferred from ordinary Matrix power levels.
+Room moderation uses Matrix permissions and explicit confirmation. Managed deployment policies still need a design for configuration authenticity, precedence, visibility, retention, export, and privacy.
 
-Calls require a dedicated interoperability project. Begin with a capability spike and one-to-one voice; do not show call controls until incoming/outgoing/ringing/failure/device-permission flows all work. Add video and screen sharing only after background/native lifecycle, TURN diagnostics, accessibility, and security are proven.
+Direct voice, video, and screen sharing are available. Remaining work includes wider client interoperability, TURN diagnostics, accessibility, native background ringing, and deeper MatrixRTC integration.
 
 ## Cross-cutting acceptance criteria
 

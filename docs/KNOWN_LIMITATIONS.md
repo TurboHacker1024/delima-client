@@ -17,7 +17,7 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 - Delima presents one flat conversation list. Spaces, favorites, folders, custom sections, a dedicated room-directory browser, tags as navigation, and organizational team/channel groupings are absent.
 - Delima can search the homeserver user and public-room directories from global search, create private direct/group conversations with optional encryption, invite a selected account into a loaded conversation, and accept/decline invitations from Activity. Availability and results depend on server directory privacy, federation, permissions, rate limits, and the corresponding SDK methods.
 - Room creation is private. Conversation details can manage members, bans, power levels, join rules, and history visibility where permissions allow. Alias management, retention, public listing, bulk moderation, room ACL editing, and cross-room policy lists remain unsupported.
-- The details dialog currently covers security summary, notification override, and invitation. It is not yet the planned participant/shared-files/pins pane.
+- Conversation details includes participants, security, notifications, invitations, and moderation. Shared-file and pinned-message views are planned. See [Moderate a room](USAGE.md#moderate-a-room).
 - Presence and typing are projected only for direct and small rooms (up to ten joined members). Availability remains homeserver/SDK best effort: it is not a guarantee that a person is actively reading Delima, and large-room rosters intentionally do not expand just to paint status dots.
 
 ## Blocking and privacy
@@ -37,7 +37,7 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 - SVG, HTML/XHTML, and JavaScript uploads are rejected. The client plays or previews supported media from local object URLs. Playback depends on the browser’s codec support. Byte-level file inspection, scanning, thumbnail generation, and author-supplied image descriptions remain unsupported.
 - Replies include bounded quoted context and can jump to the parent only when that event is loaded in the current timeline. **Threads and threaded receipts are still not implemented.**
 - Reactions are grouped and toggleable, with a five-item quick picker and searchable Unicode emoji. Custom emoji, reaction rosters, and reactions scoped to threads remain unsupported.
-- Users can edit their own sent text/notice events and redact their own sent events with confirmation. Delima does not show edit history, resolve edit conflicts, restore a redaction, or yet expose moderator/power-level deletion of another user's message.
+- Users can edit their own sent text and notice events. Redaction can remove a user's own events or another member's event when the room permits it. Edit history, edit-conflict resolution, and redaction recovery are unavailable.
 - No pins, bookmarks, shared-files view, link previews, custom emoji, scheduled messages, or message forwarding.
 - Timeline pagination automatically loads near the top and can seek across multiple 100-event pages by date, one year, three years, or the beginning. It can retrieve only history retained and returned by the homeserver; there is no complete local timeline archive. Delima caches a recent deduplicated timeline working set only for unencrypted conversations (250 messages per conversation by default). A separate search database can retain plaintext projections of decrypted secure messages, but it cannot reconstruct the full event/timeline state.
 - The UI bounds normal timeline rendering to a 320-message window with explicit earlier/newer expansion and browser `content-visibility`; it is not a variable-height virtualizer. Exact prepend anchors are preserved, but exceptionally large histories and room lists still need broader low-memory qualification.
@@ -120,7 +120,7 @@ Delima is a browser-first Matrix client with a Phase 1 messaging foundation and 
 - Delima is a web application. No Electron/Tauri package, native menu, tray, badge, secure OS credential store, auto-update system, protocol registration, desktop deep link, or background service exists.
 - A future desktop wrapper is architecturally planned but not selected. Desktop packaging will require a security and Matrix crypto/runtime compatibility review.
 - Mobile browser support is secondary. The narrow layout preserves the core workflow, but touch-specific gestures, mobile push, virtual-keyboard edge cases, and small-screen polish are not complete product commitments.
-- Ten Playwright scenarios cover the controlled Chromium desktop workflow, including representative Stage 2 security, multi-year history, and archived-chat journeys. This demo suite is not a substitute for automated real-server interoperability, encryption, Firefox, WebKit/Safari, mobile, screen-reader, high-contrast, or enterprise-policy qualification, and it intentionally runs separately from `npm run check`.
+- Playwright runs controlled Chromium desktop workflows for sign-in, moderation, messaging, history, and other client features. Broader homeserver, browser, mobile, and assistive-technology qualification requires separate testing. Run the browser suite with `npm run test:e2e`.
 
 ## Browser storage and local security
 

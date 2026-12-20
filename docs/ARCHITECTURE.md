@@ -59,7 +59,7 @@ The selected section/conversation and current normalized workspace live in appli
 The boundary has four parts:
 
 1. `sdk-types.ts` defines the small structural surface the adapter needs. Tests can provide controlled fake clients without importing or booting the full SDK.
-2. `gateway.ts` exposes Delima operations: discovery-backed password/SSO login and restore, sync lifecycle, global ignored-user account data, conversations/membership, timeline/pagination and bounded history scanning, server event/user/public-room search, event context, message/relation/media operations, receipts, typing, notification mute, encryption-trust operations, logout, and cleanup.
+2. `gateway.ts` exposes discovery and session management, sync, ignored-user account data, conversation membership and moderation, timeline history, search, message and media operations, account presence, direct calls, notifications, encryption-trust operations, and cleanup.
 3. `event-bridge.ts` owns one fixed set of SDK listener bindings for the active client. `attach` first detaches any previous client; `stop`, logout, account replacement, session expiry, and cleanup detach them.
 4. `normalize.ts` and `operations.ts` translate rooms/events/errors into Delima domain models and plain error shapes. The UI never calls SDK methods.
 
@@ -69,7 +69,8 @@ The factory namespaces SDK stores with a non-secret hash of server, user, and de
 
 - Server input is normalized to an origin. Remote HTTP and embedded URL credentials are rejected; loopback HTTP is permitted for development.
 - Login discovery accepts either an explicit safe server origin or a full Matrix account address. Account-address discovery fetches `/.well-known/matrix/client` with a bounded response and timeout, validates discovered URLs, then queries the homeserver's advertised login flows.
-- Password authentication uses an anonymous SDK client. The password exists only for that request and is not stored by Delima. Delima does not request or retain refresh tokens; an expired or revoked access token requires sign-in again.
+- Matrix OAuth uses discovery, dynamic client registration, and an authorization-code flow with PKCE. OAuth session data supports access-token refresh, refresh-token rotation, and revocation at sign-out.
+- Password authentication uses an anonymous SDK client and keeps the password in memory for the request. Expired legacy password or SSO sessions require fresh sign-in.
 - Browser SSO uses the SDK-generated homeserver SSO/CAS URL, a per-attempt random state stored in session storage, and a single-use Matrix login token. Callback state is verified before exchange, and the login token/state parameters are removed from the URL and storage whether the exchange succeeds or fails.
 - A restored session is normalized and checked for local expiry, then validated with `whoami` before it becomes active.
 - Activating another session releases the prior client and listeners before installing the new one.
@@ -89,16 +90,22 @@ The event bridge handles room metadata, unread changes, timeline append/prepend/
 
 | Matrix capability | Current adapter behavior |
 | --- | --- |
-| Authentication | Safe direct origin or `.well-known` account discovery; advertised `m.login.password`, Matrix SSO/CAS provider selection, single-use token exchange, and saved access-token validation with `whoami`. No refresh-token lifecycle, registration, or guarantee for provider-specific extensions. |
-| Sync/rooms | Joined/invited/left membership is normalized. The UI supports user/public-room directory search, private direct/group creation with optional initial encryption, inviting into a loaded room, and Activity accept/decline. A dedicated directory browser, direct alias joins, Spaces, and complete room administration remain unsupported. |
+| Authentication | Direct origin or `.well-known` discovery, published OAuth metadata, OAuth browser sign-in and refresh, legacy SSO/CAS, advertised password login, and session validation with `whoami`. OAuth registration and password resets run on the account service. |
+| Sync/rooms | Normalizes joined, invited, and left membership. Supports user and public-room directory search, private direct/group creation, joins by alias or ID, invitations, and leaving. Room moderation follows Matrix state. |
 | Search/history context | Uses Matrix user/public-room directories for discovery, optional homeserver event search only for server-plaintext content, bounded `/messages` pages for recent-first local indexing, and bounded event context for result navigation. Unsupported server search is a normal provider state; decrypted encrypted-room text is never submitted as a server search query. |
 | Blocking/privacy | Reads and writes the global `m.ignored_user_list`, maintains a fail-closed local startup snapshot, filters blocked senders at live/history/context/search/cache boundaries, suppresses blocked invitations and directory results, and prevents direct-room interaction until unblocked. This is not a room ban or content erasure. |
 | Messages | Sends/receives text plus Matrix `m.file`/`m.image` attachments. Incoming emote and notice content is normalized; unsupported event/message types remain explicit. |
-| Relations | Normalizes replies, replacements, redactions, and annotations; projects effective edited/redacted bodies and grouped reactions; sends replies, own-message edits/redactions, and reaction add/remove actions. Threads, edit history, and moderation permissions are not complete features. |
+| Relations | Normalizes replies, replacements, redactions, and annotations. Sends replies, edits of your own messages, permission-gated redactions, and reaction changes. |
 | Receipts | Advances the loaded, meaningfully visible main-timeline position while the room/window are active. Ordinary rooms use `m.fully_read` plus an unthreaded public receipt; rooms containing a blocked participant use only `m.read.private` when supported and never fall back to public. Threaded receipts are unsupported. |
 | Encryption | Initializes official Rust crypto behind a single-tab store lease, delegates room encryption/decryption, prewarms encrypted rooms, reacts to live trust/backup events, supports incoming/outgoing own-device SAS verification, creates recovery/key backup without replacing an existing setup, and unlocks on-demand history with a recovery key/passphrase when compatible SDK APIs and account state are available. QR verification, device management, and independent cryptographic assurance are absent. |
 | Push/notifications | Starts from the SDK's evaluated live-event push action, then applies browser permission, global All/Mentions/Off mode, local quiet hours, per-room override, server mute, own/active suppression, and in-page deduplication. Room Off is synced to a Matrix mute when supported; other Delima policy is local to the browser profile. |
-| Media/calls | Uses authenticated Matrix media URLs for files/images; encrypted rooms encrypt attachment bytes before upload and decrypt locally from validated encrypted-file metadata. Delima caps uploads at 50 MiB and downloads at 100 MiB, and previews only inert local blobs for allowlisted raster formats. Matrix calling remains unsupported. |
+| Media/calls | Uses authenticated Matrix media with client-side attachment encryption in encrypted rooms. Direct calls use Matrix SDK signaling and browser WebRTC. Group calls link to a configured standalone Element Call service. |
+
+### Room moderation and presence
+
+`src/matrix/moderation.ts` converts current membership and `m.room.power_levels` into permitted member actions and optional staff-only power details. Kick and ban use the Matrix membership APIs. Posting mute adjusts the target's power level and unmute returns the account to the room default. The gateway serializes Delima's moderation writes per room and reads current state before applying a change. The homeserver authorizes the writes. Power-level sync events cause open menus and the moderation panel to recheck permissions. See [Moderate a room](USAGE.md#moderate-a-room).
+
+The controller tracks local activity to derive Idle and suppresses browser alerts in Do not disturb. The gateway maps these choices to Matrix presence and publishes Offline when the block list requires presence protection.
 
 ## Blocking and privacy boundary
 
@@ -108,7 +115,7 @@ SDK-level ignore filtering is not treated as sufficient for historical or persis
 
 Blocked joined direct rooms are non-interactive across the UI, controller, and gateway. The gateway rejects text, retry, edit, redaction, reaction, and attachment sends; the UI/controller remove the composer, invite and message actions, typing, and visibility-receipt paths. Shared rooms remain writable and display a warning. In every room intersecting the block set, outgoing typing is stopped and visibility receipts use only `m.read.private`; lack of that SDK capability fails private rather than emitting a public receipt. Because Matrix cannot suppress presence for one recipient, a non-empty list moves the account's Delima presence offline globally.
 
-This boundary is deliberately not described as access control. `m.ignored_user_list` neither removes a member nor revokes their ability to receive future room events or existing encryption keys. A blocked member of a shared room may still observe the current account's membership/profile and any message the current account sends there. The SDK's own sync/crypto databases and the homeserver may retain underlying events even after Delima removes its reconstructible projections. Administrative exclusion requires room membership/moderation controls outside Delima's current feature set.
+A blocked member of a shared room may still see the current account's profile, membership, and messages. The SDK's sync/crypto databases and the homeserver may retain underlying events after Delima removes its local projections. Room admins and moderators can use the kick and ban controls to change room membership.
 
 ## Unified search and progressive history indexing
 
@@ -145,7 +152,7 @@ Timeline normalization accepts text, emote, notice, file, image, encrypted, and 
 
 `src/domain/relations.ts` owns reply/edit/redaction/reaction identity and projection. Canonical relation events reconcile by event ID, transaction ID, or stable fallback identity. Only a same-sender replacement can become an edit; a redaction removes effective message content; reactions deduplicate per key/sender; and failed optimistic relations remain recoverable metadata without changing the visible message. Reply previews are inert bounded text and disclose no cross-room target content. Matrix normalization uses per-event semantic caching and indexed relation projection, invalidating only affected events and relation targets as history pages, decryptions, and redactions arrive. Threads and threaded receipts are deliberately separate future models.
 
-Relation controls are capability- and identity-gated. Replies/reactions require a canonical sent event; edits require the current user's sent text/notice; ordinary deletion requires the current user's sent event. Delima does not infer moderator power levels yet. Redaction is confirmed because its server effect is irreversible from the client's point of view.
+Replies and reactions require a canonical sent event. Edits require the current user's sent text or notice. For redacting someone else's message, Delima checks the Matrix SDK's room permissions. Redaction requires confirmation.
 
 ## Attachment pipeline
 

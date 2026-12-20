@@ -10,7 +10,7 @@ Delima is a fast, browser-based Matrix client for workplace conversations. It co
 - Clipboard image paste and copy, GIF uploads and GIPHY search, received stickers, and playback of supported audio and video files.
 - Room joining by alias or ID, room leaving, and five appearance options.
 - Online, Idle, Do not disturb, and Offline status, with automatic idle detection.
-- Room moderation for members, power levels, message removal, and access settings.
+- Right-click kick, ban, and posting mute, with staff-only power levels and room access settings.
 - Direct voice and video calls, screen sharing, and an optional link to a room’s MatrixRTC call.
 - Encrypted-room decryption, device verification, key backup, and history recovery through `matrix-js-sdk`.
 - Unified local search for people, conversations, messages, links, and attachment metadata.
@@ -19,19 +19,22 @@ Delima is a fast, browser-based Matrix client for workplace conversations. It co
 
 ## Run locally
 
-Requirements: Node.js `>=22.13.0`, npm, and a modern browser.
+Use Node.js `>=22.13.0`, npm, and a modern browser.
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/jbrgilbrech/delima-client.git
 cd delima-client
 npm ci
-cp .env.example .env.local
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
+For optional local configuration, copy `.env.example` to `.env.local` and set the values described below.
+
 For Matrix.org, find the sign-in options using your full Matrix ID or `https://matrix-client.matrix.org`. On an HTTPS deployment, choose **Continue in browser** to sign in through the Matrix account service. For an HTTP localhost deployment, use **Continue with Single sign-on** if the server requires an HTTPS OAuth callback.
+
+See [Using Delima](docs/USAGE.md) for GIFs, clipboard images, status, moderation, and calling.
 
 ## Run with Docker
 
@@ -40,15 +43,7 @@ docker build -t delima-client .
 docker run --rm -p 127.0.0.1:3000:3000 delima-client
 ```
 
-Open [http://localhost:3000](http://localhost:3000). For a shared deployment, put the container behind an HTTPS reverse proxy. The image starts as an unprivileged user and defaults to Matrix.org. To change the default homeserver, pass `--build-arg NEXT_PUBLIC_DELIMA_DEFAULT_SERVER=https://your.homeserver.example` during the build.
-
-The container serves the web client. Delima connects to your Matrix homeserver from the browser and keeps its local session and history in that browser.
-
-For browser tests, install Chromium once:
-
-```bash
-npx playwright install chromium
-```
+Open [http://localhost:3000](http://localhost:3000). See the [deployment guide](docs/DEPLOYMENT.md) for a self-hosted homeserver, HTTPS, the shared GIPHY key, and container upgrades.
 
 ## Commands
 
@@ -62,7 +57,7 @@ npx playwright install chromium
 | `npm run test:e2e` | Run Playwright browser tests. |
 | `npm run check` | Run typecheck, lint, tests, and the build. |
 
-Tests use controlled fixtures and do not require a public Matrix account.
+Install the browser test dependency once with `npx playwright install chromium`. The tests use controlled fixtures and require no public Matrix account.
 
 ## Configuration
 
@@ -73,9 +68,7 @@ Tests use controlled fixtures and do not require a public Matrix account.
 | `DELIMA_GIPHY_API_KEY` | Optional GIPHY web key shared by all visitors to this deployment. Set it at runtime, such as with Docker’s `--env-file`. |
 | `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` | Optional HTTPS origin for a standalone Element Call deployment. |
 
-The `NEXT_PUBLIC_*` values are compiled into browser code. Delima delivers the runtime GIPHY web key to browsers for direct GIPHY requests. The picker loads popular GIFs on opening and searches as you type.
-
-The GIF picker sends GIPHY links as Matrix messages. Delima requests a preview from GIPHY when a recipient selects **Load GIF preview**. Files pasted from the clipboard or chosen from disk use Matrix’s normal attachment handling.
+The `NEXT_PUBLIC_*` values are compiled into browser code. Delima delivers the runtime GIPHY web key to browsers for direct GIPHY requests. The picker loads popular GIFs on opening and searches as you type. [GIPHY API documentation](https://developers.giphy.com/docs/api/)
 
 See [Calling from Delima](docs/CALLING.md) for TURN and MatrixRTC setup.
 
@@ -86,6 +79,12 @@ NEXT_PUBLIC_DELIMA_ENABLE_DEMO=true npm run dev
 ```
 
 Use disposable test credentials with the demo server address shown in `.env.example`. Demo mode tests the interface, not Matrix server or encryption interoperability.
+
+## Contributing
+
+Run `npm ci`, `npm run check`, and `npm run test:e2e` before submitting changes. Update the matching page in `docs/` when a change affects setup, user workflows, or a known limitation.
+
+Commit source, dependency lockfiles, and configuration templates with placeholder values. Keep runtime env files, local credentials, browser test sessions, generated reports, framework caches, databases, and exported Docker images in ignored local paths. The Docker context filters those artifacts separately.
 
 ## Data and encryption
 
