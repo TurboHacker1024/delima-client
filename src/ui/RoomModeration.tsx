@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import type { RoomHistoryVisibility, RoomJoinRule, RoomModerationAction, RoomModerationView, RoomPermission } from "@/src/domain/room-moderation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ModerationMember, RoomHistoryVisibility, RoomJoinRule, RoomModerationAction, RoomModerationView, RoomPermission } from "@/src/domain/room-moderation";
+import { type WatchRoomPower, memberActionDescription, memberActionLabels, useMemberModerationMenu } from "./MemberModerationMenu";
 import styles from "./DelimaApp.module.css";
 
 const permissionNames: Record<RoomPermission, string> = {
@@ -12,9 +13,11 @@ const permissionNames: Record<RoomPermission, string> = {
   events_default: "Send messages",
 };
 
-export function RoomModeration({ load, submit }: {
+export function RoomModeration({ load, readMember, submit, watch }: {
   load(): Promise<RoomModerationView>;
+  readMember?(userId: string): Promise<ModerationMember | undefined>;
   submit(action: RoomModerationAction): Promise<void>;
+  watch?: WatchRoomPower;
 }) {
   const [view, setView] = useState<RoomModerationView>();
   const [busy, setBusy] = useState(false);
@@ -24,18 +27,30 @@ export function RoomModeration({ load, submit }: {
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState<RoomModerationAction>();
   const [limit, setLimit] = useState(20);
-
-  async function refresh() {
+  const request = useRef(0);
+  const refresh = useCallback(async () => {
+    const id = ++request.current;
     setBusy(true);
     setError("");
     try {
-      setView(await load());
+      const next = await load();
+      if (id === request.current) setView(next);
     } catch {
-      setError("Couldn’t load room membership or permissions.");
+      if (id === request.current) {
+        setView(undefined);
+        setError("Couldn’t load room membership or permissions.");
+      }
     } finally {
-      setBusy(false);
+      if (id === request.current) setBusy(false);
     }
-  }
+  }, [load]);
+
+  useEffect(() => watch?.(() => {
+    if (!request.current) return;
+    setView(undefined);
+    setPending(undefined);
+    void refresh();
+  }), [refresh, watch]);
 
   async function apply(action: RoomModerationAction) {
     setBusy(true);
@@ -53,6 +68,11 @@ export function RoomModeration({ load, submit }: {
     await refresh();
   }
 
+  const moderation = useMemberModerationMenu(readMember, async (action) => {
+    await submit(action);
+    setNotice("Room updated.");
+    await refresh();
+  }, watch);
   const search = query.trim().toLowerCase();
   const members = view?.members.filter((member) =>
     !search || member.name.toLowerCase().includes(search) || member.userId.toLowerCase().includes(search),
@@ -66,25 +86,35 @@ export function RoomModeration({ load, submit }: {
           <input aria-label="Filter room members" type="search" placeholder="Filter by name or Matrix ID" value={query} onChange={(event) => { setQuery(event.currentTarget.value); setLimit(20); }} />
           <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void refresh()}>Refresh</button>
         </div>
-        <label className={styles.dialogFields}>Reason for member actions
+        {view.canBan || view.members.some(({ actions }) => actions.includes("kick")) ? <label className={styles.dialogFields}>Reason for member actions
           <input value={reason} maxLength={500} onChange={(event) => setReason(event.currentTarget.value)} />
-        </label>
+        </label> : null}
         <ul className={styles.moderationMembers}>
           {members.slice(0, limit).map((member) => (
-            <li key={member.userId}>
+            <li key={member.userId} tabIndex={moderation.open ? 0 : undefined}
+              aria-keyshortcuts={moderation.open ? "Shift+F10" : undefined}
+              onContextMenu={moderation.open ? (event) => {
+                if (event.target instanceof HTMLElement && event.target.closest("input, button")) return;
+                moderation.open?.(event, member.userId, member.name);
+              } : undefined}
+              onKeyDown={moderation.open ? (event) => {
+                if (event.target === event.currentTarget && (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) {
+                  moderation.open?.(event, member.userId, member.name);
+                }
+              } : undefined}>
               <strong>{member.name}</strong>
-              <small>{member.userId} · {member.membership} · Power {Number.isFinite(member.powerLevel) ? member.powerLevel : "creator"}</small>
-              <div className={styles.moderationActions}>
-                {member.canKick ? <button type="button" disabled={busy} onClick={() => setPending({ type: "kick", userId: member.userId, reason })}>Remove</button> : null}
-                {member.canBan ? <button type="button" disabled={busy} onClick={() => setPending({ type: "ban", userId: member.userId, reason })}>Ban</button> : null}
-                {member.canUnban ? <button type="button" disabled={busy} onClick={() => setPending({ type: "unban", userId: member.userId })}>Unban</button> : null}
-              </div>
-              {member.canSetPower ? <form className={styles.emojiFilters} onSubmit={(event) => {
+              <small>{member.userId} · {member.membership}{member.powerLevel !== undefined
+                ? ` · Power ${Number.isFinite(member.powerLevel) ? member.powerLevel : "Creator"}` : ""}</small>
+              {member.actions.length ? <div className={styles.moderationActions}>
+                {member.actions.map((type) => <button key={type} type="button" disabled={busy}
+                  onClick={() => setPending({ type, userId: member.userId, reason })}>{memberActionLabels[type]}</button>)}
+              </div> : null}
+              {member.canSetPower && view.power ? <form key={member.powerLevel} className={styles.emojiFilters} onSubmit={(event) => {
                 event.preventDefault();
                 const value = String(new FormData(event.currentTarget).get("power") ?? "").trim();
                 setPending({ type: "power", userId: member.userId, level: value ? Number(value) : undefined });
               }}>
-                <input aria-label={`Power level for ${member.name}`} name="power" type="number" step={1} max={view.maxPower}
+                <input aria-label={`Power level for ${member.name}`} name="power" type="number" step={1} max={view.power.max}
                   defaultValue={Number.isFinite(member.powerLevel) ? member.powerLevel : ""} />
                 <button type="submit" disabled={busy}>Change power</button>
               </form> : null}
@@ -97,6 +127,7 @@ export function RoomModeration({ load, submit }: {
         ) : null}
         {pending && "userId" in pending ? <div className={styles.moderationActions}>
           <p>Confirm {pending.type === "power" ? "power change" : pending.type} for {pending.userId}?</p>
+          {pending.type !== "power" && memberActionDescription(pending.type) ? <p>{memberActionDescription(pending.type)}</p> : null}
           <button type="button" disabled={busy} onClick={() => void apply(pending)}>Confirm</button>
           <button type="button" disabled={busy} onClick={() => setPending(undefined)}>Cancel</button>
         </div> : null}
@@ -108,17 +139,21 @@ export function RoomModeration({ load, submit }: {
         {view.history !== undefined ? <RoomSetting label="History visibility" value={view.history} busy={busy}
           options={{ joined: "Members after joining", invited: "Members after invitation", shared: "All room history for members", world_readable: "Anyone" }}
           save={(value) => apply({ type: "history", value: value as RoomHistoryVisibility })} /> : null}
-        {view.canSetPower ? <details>
+        {view.power ? <details>
           <summary>Power required for room actions</summary>
-          {Object.entries(permissionNames).map(([key, name]) => (
-            <RoomSetting key={key} label={name} value={String(view.permissions[key as RoomPermission])} busy={busy} numericMax={view.maxPower}
-              save={(value) => apply({ type: "permission", key: key as RoomPermission, level: Number(value) })} />
-          ))}
+          {Object.entries(view.power.permissions).map(([id, permission]) => {
+            const key = id as RoomPermission;
+            const name = permissionNames[key];
+            return permission.canEdit ? <RoomSetting key={key} label={name} value={String(permission.level)} busy={busy} numericMax={view.power?.max}
+              save={(value) => apply({ type: "permission", key, level: Number(value) })} />
+              : <p key={key}>{name} · {permission.level}</p>;
+          })}
         </details> : null}
       </>}
       {busy ? <p role="status">Updating room information…</p> : null}
       {notice ? <p role="status">{notice}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
+      {moderation.menu}
     </details>
   );
 }

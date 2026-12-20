@@ -38,6 +38,7 @@ import { EmojiPicker } from "./EmojiPicker";
 import { GiphyMessage } from "./GifPicker";
 import { giphyId } from "@/src/services/giphy";
 import { Avatar } from "./Avatar";
+import type { OpenMemberModeration } from "./MemberModerationMenu";
 import { formatDateSeparator, formatTime, isSafeLink, isSameCalendarDay } from "./format";
 import type { ConversationViewModel, MessageSegment, MessageViewModel } from "./types";
 import { useModalFocus } from "./useModalFocus";
@@ -55,6 +56,7 @@ interface TimelineProps {
   onToggleReaction?(messageId: string, key: string): Promise<void>;
   onLoadAttachment?(messageId: string, signal?: AbortSignal): Promise<Blob>;
   onMessagesVisible?(messageIds: readonly string[]): void;
+  onOpenMemberModeration?: OpenMemberModeration;
   positionStore?: Map<string, TimelineScrollSnapshot>;
 }
 
@@ -128,6 +130,7 @@ function TimelineConversation({
   onToggleReaction,
   onLoadAttachment,
   onMessagesVisible,
+  onOpenMemberModeration,
   positionStore,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -876,6 +879,7 @@ function TimelineConversation({
                 onToggleReaction={onToggleReaction ? (key) => onToggleReaction(message.id, key) : undefined}
                 onLoadAttachment={onLoadAttachment ? (signal) => onLoadAttachment(message.id, signal) : undefined}
                 onJumpToMessage={jumpToMessage}
+                onOpenMemberModeration={!message.isOwn && message.senderId.startsWith("@") ? onOpenMemberModeration : undefined}
               />
             </Fragment>
           ))}
@@ -1063,6 +1067,7 @@ function MessageRow({
   onToggleReaction,
   onLoadAttachment,
   onJumpToMessage,
+  onOpenMemberModeration,
 }: {
   message: MessageViewModel;
   grouped: boolean;
@@ -1074,6 +1079,7 @@ function MessageRow({
   onToggleReaction?(key: string): Promise<void>;
   onLoadAttachment?(signal?: AbortSignal): Promise<Blob>;
   onJumpToMessage(messageId: string): void;
+  onOpenMemberModeration?: OpenMemberModeration;
 }) {
   const status = message.status ?? "sent";
   const statusLabel = status === "sending" ? "Sending" : status === "failed" ? "Failed to send" : "Sent";
@@ -1133,10 +1139,18 @@ function MessageRow({
       className={`${styles.message} ${grouped ? styles.messageGrouped : ""}`}
       data-message-id={message.id}
       aria-label={`${message.senderName}, ${formatTime(message.timestamp)}: ${accessibleMessageText(message)}`}
-      aria-keyshortcuts="F10"
+      aria-keyshortcuts={onOpenMemberModeration ? "F10 Shift+F10" : "F10"}
       tabIndex={-1}
+      onContextMenu={onOpenMemberModeration ? (event) => {
+        if (event.target instanceof HTMLElement && event.target.closest("a, button, input, textarea, [contenteditable='true']")) return;
+        onOpenMemberModeration(event, message.senderId, message.senderName);
+      } : undefined}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
+        if (onOpenMemberModeration && (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) {
+          onOpenMemberModeration(event, message.senderId, message.senderName);
+          return;
+        }
         if (event.key === "Tab" && !event.shiftKey) {
           const composer = event.currentTarget
             .closest("main")

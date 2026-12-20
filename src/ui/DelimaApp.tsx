@@ -34,6 +34,7 @@ import { elementCallRoomUrl } from "@/src/domain/call";
 import { ConversationList } from "./ConversationList";
 import { ConversationDetailsDialog } from "./ConversationDetailsDialog";
 import { LoginView } from "./LoginView";
+import { useMemberModerationMenu } from "./MemberModerationMenu";
 import { NavigationRail } from "./NavigationRail";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { SettingsView } from "./SettingsView";
@@ -89,6 +90,13 @@ function SignedInShell({
   );
   const [newConversationOpen, setNewConversationOpen] = useState(false);
   const [detailsConversationId, setDetailsConversationId] = useState<string>();
+  const readDetailsModeration = useCallback(() =>
+    actions.onReadRoomModeration!(detailsConversationId!), [actions, detailsConversationId]);
+  const readDetailsMember = useCallback((userId: string) =>
+    actions.onReadRoomMemberModeration!(detailsConversationId!, userId), [actions, detailsConversationId]);
+  const watchDetailsPower = useCallback((invalidate: () => void) =>
+    detailsConversationId ? actions.onWatchRoomPower?.(detailsConversationId, invalidate) : undefined,
+  [actions, detailsConversationId]);
   const [paneWidth, setPaneWidth] = useState(() => initialPaneWidth(view.preferredConversationPaneWidth));
   const paneWidthRef = useRef(paneWidth);
   const resizeStart = useRef<{ pointerX: number; width: number } | undefined>(undefined);
@@ -289,7 +297,10 @@ function SignedInShell({
           onLeaveRoom={actions.onLeaveRoom && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
             ? () => actions.onLeaveRoom!(detailsConversationId) : undefined}
           onReadRoomModeration={actions.onReadRoomModeration && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
-            ? () => actions.onReadRoomModeration!(detailsConversationId) : undefined}
+            ? readDetailsModeration : undefined}
+          onReadRoomMemberModeration={actions.onReadRoomMemberModeration && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
+            ? readDetailsMember : undefined}
+          onWatchRoomPower={watchDetailsPower}
           onModerateRoom={actions.onModerateRoom && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
             ? (action) => actions.onModerateRoom!(detailsConversationId, action) : undefined}
           onNotificationModeChange={actions.onRoomNotificationModeChange ? (mode) => actions.onRoomNotificationModeChange!(detailsConversationId, mode) : undefined}
@@ -351,6 +362,15 @@ function ConversationView({
   const reportVisibleMessages = useCallback(
     (messageIds: readonly string[]) => actions.onMessagesVisible?.(conversation.id, messageIds),
     [actions, conversation.id],
+  );
+  const readMember = useCallback((userId: string) =>
+    actions.onReadRoomMemberModeration!(conversation.id, userId), [actions, conversation.id]);
+  const watchPower = useCallback((invalidate: () => void) =>
+    actions.onWatchRoomPower?.(conversation.id, invalidate), [actions, conversation.id]);
+  const moderation = useMemberModerationMenu(
+    !interactionsDisabled && !connection.isSecondaryTab && actions.onReadRoomMemberModeration ? readMember : undefined,
+    actions.onModerateRoom ? (action) => actions.onModerateRoom!(conversation.id, action) : undefined,
+    watchPower,
   );
 
   return (
@@ -420,7 +440,9 @@ function ConversationView({
         onToggleReaction={!interactionsDisabled && actions.onToggleReaction ? (messageId, key) => actions.onToggleReaction!(conversation.id, messageId, key) : undefined}
         onLoadAttachment={actions.onLoadAttachment ? (messageId, signal) => actions.onLoadAttachment!(conversation.id, messageId, signal) : undefined}
         onMessagesVisible={!conversation.isBlockedDirect && actions.onMessagesVisible ? reportVisibleMessages : undefined}
+        onOpenMemberModeration={moderation.open}
       />
+      {moderation.menu}
       {conversation.isReadOnly ? (
         <div className={styles.archivedComposer} role="note"><Archive aria-hidden="true" /><span><strong>This chat is archived</strong><small>You can browse retained history, but you can’t send messages after leaving.</small></span></div>
       ) : conversation.isBlockedDirect ? (

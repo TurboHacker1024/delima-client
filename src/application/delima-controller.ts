@@ -706,6 +706,13 @@ export class DelimaController {
       if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
       return this.gateway.readRoomModeration(roomId);
     },
+    onReadRoomMemberModeration: async (roomId, userId) => {
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
+      return this.gateway.readRoomMemberModeration(roomId, userId);
+    },
+    onWatchRoomPower: (roomId, invalidate) => this.gateway?.subscribe((event) => {
+      if (event.type === "room-power" && event.roomId === roomId) invalidate();
+    }),
     onModerateRoom: async (roomId, action) => {
       if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
       await this.gateway.moderateRoom(roomId, action);

@@ -30,7 +30,7 @@ import {
 } from "./authentication";
 import type { AccountStatus } from "../domain/account-status";
 import type { RoomModerationAction } from "../domain/room-moderation";
-import { moderateRoom, readRoomModeration } from "./moderation";
+import { moderateRoom, readRoomMemberModeration, readRoomModeration } from "./moderation";
 import { MatrixDirectCalls } from "./direct-calls";
 import type { CallCommand } from "../domain/call";
 import { MatrixEventDeduplicator } from "./deduplicator";
@@ -290,6 +290,7 @@ export class MatrixSdkGateway implements MatrixGateway {
   private readonly pendingSummaryRoomIds = new Set<string>();
   private readonly attemptedSummaryRoomIds = new Set<string>();
   private readonly memberHydrationRequests = new Map<string, Promise<void>>();
+  private readonly roomModerationRequests = new Map<string, Promise<void>>();
   private readonly attemptedProfileAvatarUserIds = new Set<string>();
   private readonly pendingProfileAvatarUserIds = new Set<string>();
   private readonly profileAvatarRoomIdsByUser = new Map<string, Set<string>>();
@@ -1504,8 +1505,23 @@ export class MatrixSdkGateway implements MatrixGateway {
     return readRoomModeration(this.requireClient() as unknown as MatrixClient, roomId);
   }
 
+  public readRoomMemberModeration(roomId: string, userId: string) {
+    return readRoomMemberModeration(this.requireClient() as unknown as MatrixClient, roomId, userId);
+  }
+
   public async moderateRoom(roomId: string, action: RoomModerationAction): Promise<void> {
-    await moderateRoom(this.requireClient() as unknown as MatrixClient, roomId, action);
+    const client = this.requireClient();
+    const previous = this.roomModerationRequests.get(roomId);
+    const request = (previous?.catch(() => undefined) ?? Promise.resolve()).then(() => {
+      if (client !== this.requireClient()) throw new Error("Your Matrix session changed.");
+      return moderateRoom(client as unknown as MatrixClient, roomId, action);
+    });
+    this.roomModerationRequests.set(roomId, request);
+    try {
+      await request;
+    } finally {
+      if (this.roomModerationRequests.get(roomId) === request) this.roomModerationRequests.delete(roomId);
+    }
   }
 
   public async sendReaction(

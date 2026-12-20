@@ -1329,6 +1329,42 @@ button.activityItem:hover { background: var(--r-surface-hover); }
 .moderationMembers li { padding: 8px; border: 1px solid var(--r-border); border-radius: var(--r-radius-sm); }
 .moderationMembers small { display: block; color: var(--r-text-muted); overflow-wrap: anywhere; }
 .moderationActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 5px; }
+.memberModerationMenu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(245px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--r-border);
+  border-radius: var(--r-radius-sm);
+  color: var(--r-text);
+  background: var(--r-surface-raised);
+  box-shadow: var(--r-shadow);
+}
+.memberModerationHeading { display: grid; gap: 3px; padding: 7px 9px; overflow-wrap: anywhere; }
+.memberModerationHeading small, .memberModerationMenu p { color: var(--r-text-muted); }
+.memberModerationMenu p { margin: 6px 9px; font-size: 12px; }
+.memberModerationMenu > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--r-radius-xs);
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.memberModerationMenu > button:hover, .memberModerationMenu > button:focus-visible { background: var(--r-surface-hover); }
+.memberModerationMenu > button svg { width: 16px; height: 16px; }
+.memberModerationMenu label { display: grid; gap: 4px; padding: 4px 9px; font-size: 12px; }
+.memberModerationMenu input { width: 100%; min-width: 0; padding: 5px; }
+.memberModerationConfirm { display: flex; justify-content: flex-end; gap: 6px; padding: 5px; }
+.memberModerationConfirm > button { width: auto; min-height: 34px; padding-inline: 9px; }
 .callPanel {
   position: fixed;
   z-index: 20;

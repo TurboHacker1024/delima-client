@@ -1,5 +1,5 @@
 import type { AccountStatus } from "@/src/domain/account-status";
-import type { RoomModerationAction, RoomModerationView } from "@/src/domain/room-moderation";
+import type { ModerationMember, RoomModerationAction, RoomModerationView } from "@/src/domain/room-moderation";
 import type { CallCommand, CallView } from "@/src/domain/call";
 
 export type DelimaSection = "activity" | "chat" | "settings";
@@ -353,6 +353,8 @@ export interface DelimaActions {
   onLeaveRoom?(roomId: string): Promise<void>;
   onSetAccountStatus?(status: AccountStatus): void;
   onReadRoomModeration?(roomId: string): Promise<RoomModerationView>;
+  onReadRoomMemberModeration?(roomId: string, userId: string): Promise<ModerationMember | undefined>;
+  onWatchRoomPower?(roomId: string, invalidate: () => void): (() => void) | undefined;
   onModerateRoom?(roomId: string, action: RoomModerationAction): Promise<void>;
   onStartCall?(roomId: string, video: boolean): Promise<void>;
   onControlCall?(command: CallCommand): Promise<void>;

@@ -4,8 +4,9 @@ import { useId, useRef, useState } from "react";
 import { AlertCircle, Bell, Check, LoaderCircle, LockKeyhole, ShieldAlert, UserPlus, Users, UserX, X } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { UserPicker } from "./UserPicker";
+import { type WatchRoomPower, useMemberModerationMenu } from "./MemberModerationMenu";
 import { RoomModeration } from "./RoomModeration";
-import type { RoomModerationAction, RoomModerationView } from "@/src/domain/room-moderation";
+import type { ModerationMember, RoomModerationAction, RoomModerationView } from "@/src/domain/room-moderation";
 import { useModalFocus } from "./useModalFocus";
 import type {
   ConversationViewModel,
@@ -22,6 +23,8 @@ interface ConversationDetailsDialogProps {
   onInviteUser?(userId: string): Promise<void>;
   onLeaveRoom?(): Promise<void>;
   onReadRoomModeration?(): Promise<RoomModerationView>;
+  onReadRoomMemberModeration?(userId: string): Promise<ModerationMember | undefined>;
+  onWatchRoomPower?: WatchRoomPower;
   onModerateRoom?(action: RoomModerationAction): Promise<void>;
   onNotificationModeChange?(mode: NotificationMode | "default"): void | Promise<void>;
   onSetUserBlocked?(userId: string, blocked: boolean): Promise<void>;
@@ -42,6 +45,8 @@ export function ConversationDetailsDialog({
   onInviteUser,
   onLeaveRoom,
   onReadRoomModeration,
+  onReadRoomMemberModeration,
+  onWatchRoomPower,
   onModerateRoom,
   onNotificationModeChange,
   onSetUserBlocked,
@@ -55,6 +60,7 @@ export function ConversationDetailsDialog({
   const [unblocking, setUnblocking] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const moderation = useMemberModerationMenu(onReadRoomMemberModeration, onModerateRoom, onWatchRoomPower);
   const blockedParticipantIds = conversation.blockedParticipantIds ?? [];
   const participantNames = conversation.participantNames ?? [];
   const participantPresence = new Map(
@@ -164,8 +170,15 @@ export function ConversationDetailsDialog({
                 {participantNames.map((name, index) => (
                   (() => {
                     const participant = participantPresence.get(name);
+                    // Display names need not be unique. Only bind actions to a mapped account.
+                    const open = participant && participantNames.indexOf(name) === participantNames.lastIndexOf(name) ? moderation.open : undefined;
                     return (
-                      <li key={`${index}:${name}`}>
+                      <li key={`${index}:${name}`} tabIndex={open ? 0 : undefined}
+                        aria-keyshortcuts={open ? "Shift+F10" : undefined}
+                        onContextMenu={open ? (event) => open(event, participant!.userId, name) : undefined}
+                        onKeyDown={open ? (event) => {
+                          if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) open(event, participant!.userId, name);
+                        } : undefined}>
                         <Avatar
                           name={name}
                           src={participant?.avatarUrl}
@@ -255,7 +268,8 @@ export function ConversationDetailsDialog({
               {savedInvite ? <p className={styles.inlineSuccess}><Check aria-hidden="true" />Invitation sent to {savedInvite}.</p> : null}
             </section>
           ) : null}
-          {onReadRoomModeration && onModerateRoom ? <RoomModeration load={onReadRoomModeration} submit={onModerateRoom} /> : null}
+          {onReadRoomModeration && onModerateRoom ? <RoomModeration load={onReadRoomModeration} readMember={onReadRoomMemberModeration} submit={onModerateRoom} watch={onWatchRoomPower} /> : null}
+          {moderation.menu}
           {error ? <p className={styles.dialogError} role="alert"><AlertCircle aria-hidden="true" />{error}</p> : null}
         </div>
         <footer className={styles.dialogFooter}>
