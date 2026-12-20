@@ -53,9 +53,9 @@ export function LoginView({
   const passwordId = useId();
   const errorId = useId();
   const serverInputRef = useRef<HTMLInputElement>(null);
-  const [serverAddress, setServerAddress] = useState(authentication.initialServerAddress ?? "");
+  const [serverAddress, setServerAddress] = useState("");
   const [serverEdited, setServerEdited] = useState(false);
-  const [username, setUsername] = useState(authentication.initialUsername ?? "");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<{ message: string; details?: string }>();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -224,7 +224,6 @@ export function LoginView({
               autoCorrect="off"
               spellCheck={false}
               autoComplete="url"
-              placeholder="https://example.org"
               value={serverAddress}
               required
               disabled={busy}
@@ -248,7 +247,6 @@ export function LoginView({
               autoCorrect="off"
               spellCheck={false}
               autoComplete="username"
-              placeholder="alex or @alex:example.org"
               value={username}
               required
               disabled={busy}

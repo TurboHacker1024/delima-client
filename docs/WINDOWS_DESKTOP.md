@@ -36,6 +36,6 @@ Use `npm run desktop:dev` for the Tauri window with live frontend changes. The s
 
 ### Optional configuration
 
-Set `NEXT_PUBLIC_DELIMA_DEFAULT_SERVER` before building to prefill a homeserver. Set `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` to include the optional external call fallback.
+Set `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` to include the optional external call fallback.
 
 For GIPHY, set the `DELIMA_GIPHY_API_KEY` environment variable before launching or set the same variable in `%LOCALAPPDATA%\Delima\giphy.env`. Restart Delima after changing it. Windows and the local Docker setup can use the same file. The key is delivered to the web UI for direct GIPHY requests. Keep the configuration file outside the repository and installer.

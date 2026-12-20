@@ -8,7 +8,6 @@ const desktop = fileURLToPath(new URL("./", import.meta.url));
 export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, project, "NEXT_PUBLIC_DELIMA_");
   const publicSettings = [
-    "NEXT_PUBLIC_DELIMA_DEFAULT_SERVER",
     "NEXT_PUBLIC_DELIMA_ENABLE_DEMO",
     "NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL",
   ];

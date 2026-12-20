@@ -11,10 +11,10 @@ docker build -t delima-client:local .
 docker run --rm -d --name delima -p 127.0.0.1:3308:3000 delima-client:local
 ```
 
-Open [http://localhost:3308](http://localhost:3308). To prefill a self-hosted server or add a standalone Element Call deployment, rebuild with the corresponding public origins. The first is a sign-in convenience and users can still choose another homeserver.
+Open [http://localhost:3308](http://localhost:3308). Enter your Matrix account address or homeserver to sign in. To add a standalone Element Call deployment, rebuild with its public origin.
 
 ```sh
-docker build --build-arg NEXT_PUBLIC_DELIMA_DEFAULT_SERVER=https://matrix.example.org --build-arg NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL=https://call.example.org -t delima-client:local .
+docker build --build-arg NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL=https://call.example.org -t delima-client:local .
 ```
 
 Check startup with `docker ps --filter name=delima` and inspect errors with `docker logs delima`. The health check tests the Delima HTTP server. Sign in to verify Matrix connectivity separately. [Docker run reference](https://docs.docker.com/reference/cli/docker/container/run/)
