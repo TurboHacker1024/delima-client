@@ -1,4 +1,5 @@
 export { MatrixEventDeduplicator } from "./deduplicator";
+export { startMatrixOAuth, takeMatrixOAuthCallback } from "./oauth";
 export {
   createMatrixSsoUrl,
   discoverMatrixLogin,

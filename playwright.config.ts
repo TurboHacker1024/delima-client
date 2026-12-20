@@ -24,7 +24,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `NEXT_PUBLIC_DELIMA_ENABLE_DEMO=true npm run dev -- --port ${port}`,
+    command: `npm run dev -- --port ${port}`,
+    env: { NEXT_PUBLIC_DELIMA_ENABLE_DEMO: "true" },
     url: baseURL,
     reuseExistingServer: !process.env.CI && !requestedPort,
     timeout: 120_000,

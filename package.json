@@ -6,9 +6,10 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext dev",
-    "build": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build",
-    "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
+    "dev": "vinext dev",
+    "build": "vinext build",
+    "build:container": "next build",
+    "start": "vinext start",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
@@ -17,12 +18,15 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "dependencies": {
-    "dompurify": "^3.4.12",
+    "dompurify": "^3.5.1",
+    "emojibase-data": "^18.0.0",
+    "geist": "^1.10.0",
     "idb": "^8.0.3",
     "lucide-react": "^1.25.0",
     "matrix-encrypt-attachment": "1.0.3",
     "matrix-js-sdk": "41.9.0",
-    "next": "16.2.10",
+    "next": "^16.5.3",
+    "oidc-client-ts": "3.5.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "zustand": "^5.0.14"
@@ -49,7 +53,7 @@
     "wrangler": "4.112.0"
   },
   "overrides": {
-    "postcss": "8.5.20"
+    "postcss": "8.5.35"
   },
   "type": "module"
 }

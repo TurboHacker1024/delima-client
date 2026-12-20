@@ -4,7 +4,7 @@ This inventory is based on `package.json`, `package-lock.json`, and the installe
 
 ## Delima source license
 
-Delima is currently marked `private` in `package.json`, has no `license` field, and this repository has no root `LICENSE` file. No open-source license for Delima's own application source should be inferred from its dependencies. If the project is distributed or opened to third parties, choose a project license (or proprietary terms), add its complete text, and add a matching SPDX identifier to `package.json`.
+See the repository’s [LICENSE](../LICENSE) for Delima’s license text.
 
 Third-party components remain governed by their own licenses regardless of Delima's eventual license.
 
@@ -14,12 +14,15 @@ These dependencies can contribute code or assets to the browser/worker applicati
 
 | Package | Declared → locked | Declared license | Use in Delima | Project/source |
 | --- | --- | --- | --- | --- |
-| `dompurify` | `^3.4.12` → `3.4.12` | `(MPL-2.0 OR Apache-2.0)` | Sanitizes untrusted Matrix formatted bodies before they become inert UI segments. | [DOMPurify](https://github.com/cure53/DOMPurify) |
+| `dompurify` | `^3.5.1` → `3.5.1` | `(MPL-2.0 OR Apache-2.0)` | Sanitizes untrusted Matrix formatted bodies before they become inert UI segments. | [DOMPurify](https://github.com/cure53/DOMPurify) |
+| `emojibase-data` | `^18.0.0` → `18.0.0` | `MIT` | Unicode emoji names, categories, and search data. | [Emojibase](https://github.com/milesj/emojibase) |
+| `geist` | `^1.10.0` → `1.10.0` | `OFL-1.1` | Locally bundled Geist and Geist Mono fonts. | [Geist Font](https://github.com/vercel/geist-font) |
 | `idb` | `^8.0.3` → `8.0.3` | `ISC` | Promise-based IndexedDB database, migrations, and transactions. | [idb](https://github.com/jakearchibald/idb) |
 | `lucide-react` | `^1.25.0` → `1.25.0` | `ISC` | Original open-source SVG icon components. | [Lucide](https://lucide.dev) |
 | `matrix-encrypt-attachment` | `1.0.3` → `1.0.3` | `Apache-2.0` | Implements the Matrix encrypted-attachment envelope for client-side file encryption/decryption. | [matrix-encrypt-attachment](https://github.com/matrix-org/matrix-encrypt-attachment) |
 | `matrix-js-sdk` | `41.9.0` → `41.9.0` | `Apache-2.0` | Official Matrix authentication, sync, messaging, receipts, and encryption integration. | [matrix-js-sdk](https://github.com/matrix-org/matrix-js-sdk) |
-| `next` | `16.2.10` → `16.2.10` | `MIT` | Next App Router APIs and runtime used through Vinext. | [Next.js](https://nextjs.org) |
+| `next` | `^16.5.3` → `16.5.3` | `MIT` | Next App Router APIs and standalone Docker runtime. | [Next.js](https://nextjs.org) |
+| `oidc-client-ts` | `3.5.0` → `3.5.0` | `Apache-2.0` | Browser OAuth authorization-code flow and PKCE state handling. | [oidc-client-ts](https://github.com/authts/oidc-client-ts) |
 | `react` | `19.2.7` → `19.2.7` | `MIT` | UI and server component runtime. | [React](https://react.dev) |
 | `react-dom` | `19.2.7` → `19.2.7` | `MIT` | Browser DOM rendering and hydration. | [React](https://react.dev) |
 | `zustand` | `^5.0.14` → `5.0.14` | `MIT` | Current application/view-model state. | [Zustand](https://github.com/pmndrs/zustand) |

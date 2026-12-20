@@ -84,6 +84,6 @@ export function formattedBodyToSegments(
     if (tag === "p" && node.nextSibling) appendText(segments, "text", "\n");
   };
 
-  fragment.childNodes.forEach((node) => visit(node));
+  fragment?.childNodes.forEach((node) => visit(node));
   return segments.length > 0 ? segments : [{ type: "text", text: plainBody }];
 }

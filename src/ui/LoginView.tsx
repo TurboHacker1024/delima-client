@@ -28,6 +28,7 @@ interface LoginViewProps {
     serverAddress?: string;
   }): Promise<LoginDiscoveryViewModel>;
   onStartSso?(discovery: LoginDiscoveryViewModel, providerId?: string): Promise<void>;
+  onStartOAuth?(discovery: LoginDiscoveryViewModel): Promise<void>;
 }
 
 export function LoginView({
@@ -36,6 +37,7 @@ export function LoginView({
   onLogin,
   onDiscoverLogin,
   onStartSso,
+  onStartOAuth,
 }: LoginViewProps) {
   const serverId = useId();
   const usernameId = useId();
@@ -43,6 +45,7 @@ export function LoginView({
   const errorId = useId();
   const serverInputRef = useRef<HTMLInputElement>(null);
   const [serverAddress, setServerAddress] = useState(authentication.initialServerAddress ?? "");
+  const [serverEdited, setServerEdited] = useState(false);
   const [username, setUsername] = useState(authentication.initialUsername ?? "");
   const [password, setPassword] = useState("");
   const [localError, setLocalError] = useState<string>();
@@ -64,7 +67,8 @@ export function LoginView({
     try {
       const result = await onDiscoverLogin({
         accountAddress: username.trim() || undefined,
-        serverAddress: serverAddress.trim() || undefined,
+        serverAddress: (serverEdited || !/^@[^\s:]+:[^\s]+$/u.test(username.trim()))
+          ? serverAddress.trim() || undefined : undefined,
       });
       setDiscovery(result);
       setServerAddress(result.serverUrl);
@@ -82,7 +86,21 @@ export function LoginView({
     try {
       await onStartSso(discovery, providerId);
     } catch {
-      setLocalError("Single sign-on couldn’t be started. Try again or use your password.");
+      setLocalError("Single sign-on couldn’t be started. Check the server address and try again.");
+      setStartingSso(undefined);
+    }
+  }
+
+  async function startOAuth() {
+    if (!discovery || !onStartOAuth || busy) return;
+    setStartingSso("oauth");
+    setLocalError(undefined);
+    try {
+      await onStartOAuth(discovery);
+    } catch {
+      setLocalError(discovery.ssoSupported
+        ? "Browser sign-in couldn’t start. Try the single sign-on option below."
+        : "Browser sign-in couldn’t start. Check the server address and try again.");
       setStartingSso(undefined);
     }
   }
@@ -178,6 +196,7 @@ export function LoginView({
               disabled={busy}
               onChange={(event) => {
                 setServerAddress(event.currentTarget.value);
+                setServerEdited(true);
                 setDiscovery(undefined);
                 setLocalError(undefined);
               }}
@@ -224,7 +243,8 @@ export function LoginView({
               <span>
                 <strong>Connected to {serverLabel(discovery.serverUrl)}</strong>
                 <small>
-                  {discovery.ssoSupported && discovery.passwordSupported
+                  {discovery.oauthSupported ? "Browser sign-in is available."
+                    : discovery.ssoSupported && discovery.passwordSupported
                     ? "Single sign-on and password sign-in are available."
                     : discovery.ssoSupported
                       ? "This organization uses single sign-on."
@@ -232,6 +252,13 @@ export function LoginView({
                 </small>
               </span>
             </div>
+          ) : null}
+
+          {discovery?.oauthSupported && onStartOAuth ? (
+            <button className={styles.primaryButton} type="button" disabled={busy} onClick={() => void startOAuth()}>
+              {startingSso === "oauth" ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <ExternalLink aria-hidden="true" />}
+              Continue in browser
+            </button>
           ) : null}
 
           {discovery?.ssoSupported && onStartSso ? (
@@ -255,7 +282,7 @@ export function LoginView({
             </div>
           ) : null}
 
-          {discovery?.ssoSupported && discovery.passwordSupported ? (
+          {(discovery?.ssoSupported || discovery?.oauthSupported) && discovery.passwordSupported ? (
             <div className={styles.authDivider}><span>or use your password</span></div>
           ) : null}
 

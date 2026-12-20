@@ -425,6 +425,35 @@ test("Stage 2 message actions are immediate, reversible, and keyboard reachable"
   await expect(source.getByRole("button", { name: "Reply", exact: true })).toBeFocused();
 });
 
+test("Unicode emoji, GIF attachments, and theme preferences work together", async ({ page }) => {
+  await signIn(page);
+  const draft = composer(page, "Product design");
+  await draft.fill("Well done");
+  await page.getByRole("button", { name: "Insert emoji" }).click();
+  const picker = page.getByRole("dialog", { name: "Insert emoji" });
+  await picker.getByRole("searchbox", { name: "Search emoji" }).fill("party popper");
+  await picker.getByRole("button", { name: "party popper", exact: true }).click();
+  await expect(draft).toHaveValue("Well done🎉");
+
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach an animated GIF" }).click();
+  await (await chooser).setFiles({
+    name: "party.gif",
+    mimeType: "image/gif",
+    buffer: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+  });
+  await page.getByRole("button", { name: "Send attachment" }).click();
+  const message = page.getByRole("article").filter({ hasText: "Well done🎉" });
+  await message.getByRole("button", { name: "Load preview" }).click();
+  await expect(message.getByRole("img", { name: "party.gif" })).toBeVisible();
+
+  await page.keyboard.press("Control+,");
+  await page.getByText("Ocean", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: /Ocean/u })).toBeChecked();
+  await page.reload();
+  await expect(page.locator('html[data-theme="ocean"]')).toBeVisible();
+});
+
 test("Stage 2 attachments, people search, invitations, and room controls work together", async ({
   page,
 }) => {

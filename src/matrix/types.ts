@@ -4,7 +4,7 @@ import type {
   Conversation,
   TimelineMessage,
 } from "../domain/models";
-import type { TimelineAttachment } from "../domain/media";
+import type { AttachmentKind, TimelineAttachment } from "../domain/media";
 import type { EncryptionTrustState } from "../domain/encryption-trust";
 import type {
   PresentGeneratedRecoveryKey,
@@ -90,7 +90,7 @@ export interface SendAttachmentRequest {
   readonly file: Blob;
   readonly name: string;
   readonly mimeType: string;
-  readonly kind: "file" | "image";
+  readonly kind: AttachmentKind;
   readonly width?: number;
   readonly height?: number;
   readonly transactionId?: string;
@@ -426,6 +426,8 @@ export interface MatrixGateway {
   ): Promise<MatrixPublicRoomSearchPage>;
   createConversation(request: CreateConversationRequest): Promise<string>;
   inviteUser(roomId: string, userId: string): Promise<void>;
+  joinRoom(address: string): Promise<string>;
+  leaveRoom(roomId: string): Promise<void>;
   acceptInvitation(roomId: string): Promise<void>;
   declineInvitation(roomId: string): Promise<void>;
   setRoomMuted(roomId: string, muted: boolean): Promise<void>;

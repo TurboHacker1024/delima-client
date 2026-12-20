@@ -1,6 +1,6 @@
 export type DelimaSection = "activity" | "chat" | "settings";
 
-export type ThemePreference = "light" | "dark" | "system";
+export type ThemePreference = "light" | "dark" | "system" | "ocean" | "paper";
 
 export type ConnectionState =
   | "connecting"
@@ -192,6 +192,7 @@ export interface SecuritySettingsViewModel {
 }
 
 export interface DelimaSettingsViewModel {
+  accountManagementUrl?: string;
   notifications: NotificationSettingsViewModel;
   security: SecuritySettingsViewModel;
 }
@@ -244,6 +245,7 @@ export interface LoginDiscoveryViewModel {
   serverUrl: string;
   passwordSupported: boolean;
   ssoSupported: boolean;
+  oauthSupported?: boolean;
   providers: readonly {
     id: string;
     name: string;
@@ -340,6 +342,9 @@ export interface DelimaActions {
     serverAddress?: string;
   }): Promise<LoginDiscoveryViewModel>;
   onStartSso?(discovery: LoginDiscoveryViewModel, providerId?: string): Promise<void>;
+  onStartOAuth?(discovery: LoginDiscoveryViewModel): Promise<void>;
+  onJoinRoom?(address: string): Promise<string>;
+  onLeaveRoom?(roomId: string): Promise<void>;
   onLogout(): void | Promise<void>;
   onNavigate(section: DelimaSection): void;
   onOpenConversation(conversationId: string, messageId?: string): void;

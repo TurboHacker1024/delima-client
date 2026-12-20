@@ -9,6 +9,16 @@ export type EventId = string;
 export type TransactionId = string;
 export type UserId = string;
 
+export interface OAuthSession {
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly redirectUri: string;
+  readonly tokenEndpoint: string;
+  readonly revocationEndpoint: string;
+  readonly accountManagementUrl?: string;
+  readonly refreshToken: string;
+}
+
 export interface AppSession {
   readonly id: SessionId;
   readonly serverUrl: string;
@@ -16,6 +26,7 @@ export interface AppSession {
   readonly deviceId?: string;
   /** Sensitive. This value must never be included in logs or user-facing errors. */
   readonly accessToken: string;
+  readonly oauth?: OAuthSession;
   readonly expiresAt?: number;
   readonly createdAt: number;
   readonly lastUsedAt: number;
@@ -104,6 +115,8 @@ export type TimelineMessageKind =
   | "notice"
   | "file"
   | "image"
+  | "audio"
+  | "video"
   | "encrypted"
   | "redacted"
   | "unsupported";

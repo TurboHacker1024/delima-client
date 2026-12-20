@@ -16,6 +16,12 @@ const INLINE_IMAGE_TYPES = new Set([
   "image/webp",
 ]);
 
+const INLINE_AUDIO_TYPES = new Set(["audio/aac", "audio/flac", "audio/mp4", "audio/mpeg",
+  "audio/ogg", "audio/wav", "audio/webm", "audio/x-wav"]);
+const INLINE_VIDEO_TYPES = new Set(["video/mp4", "video/ogg", "video/webm"]);
+
+export type AttachmentKind = "file" | "image" | "audio" | "video";
+
 export interface MatrixEncryptedFile {
   readonly url: string;
   readonly key: {
@@ -31,7 +37,7 @@ export interface MatrixEncryptedFile {
 }
 
 export interface TimelineAttachment {
-  readonly kind: "file" | "image";
+  readonly kind: AttachmentKind;
   readonly name: string;
   readonly mimeType: string;
   readonly size?: number;
@@ -57,7 +63,7 @@ export type AttachmentValidationResult =
       readonly ok: true;
       readonly name: string;
       readonly mimeType: string;
-      readonly kind: "file" | "image";
+      readonly kind: AttachmentKind;
       readonly size: number;
     }
   | {
@@ -94,6 +100,14 @@ export function isSafeInlineImage(mimeType: string): boolean {
   return INLINE_IMAGE_TYPES.has(normalizeMimeType(mimeType));
 }
 
+export function inlineAttachmentKind(mimeType: string): AttachmentKind {
+  const type = normalizeMimeType(mimeType);
+  if (INLINE_IMAGE_TYPES.has(type)) return "image";
+  if (INLINE_AUDIO_TYPES.has(type)) return "audio";
+  if (INLINE_VIDEO_TYPES.has(type)) return "video";
+  return "file";
+}
+
 export function validateAttachment(
   file: Pick<File, "name" | "size" | "type">,
   maxBytes = DEFAULT_MAX_ATTACHMENT_BYTES,
@@ -124,7 +138,7 @@ export function validateAttachment(
     ok: true,
     name: sanitizeAttachmentName(file.name),
     mimeType,
-    kind: isSafeInlineImage(mimeType) ? "image" : "file",
+    kind: inlineAttachmentKind(mimeType),
     size: file.size,
   };
 }

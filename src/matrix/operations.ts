@@ -1879,7 +1879,7 @@ export async function sendMatrixAttachment(
       request.roomId,
       "m.room.message",
       {
-        msgtype: request.kind === "image" ? "m.image" : "m.file",
+        msgtype: `m.${request.kind}`,
         body: name,
         filename: name,
         info,
@@ -2046,13 +2046,20 @@ export async function downloadMatrixAttachment(
       true,
     );
   }
-  const token = client.getAccessToken?.();
   try {
-    const response = await fetcher(url, {
+    const fetchMedia = (token?: string | null) => fetcher(url, {
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       redirect: "follow",
       signal: request.signal,
     });
+    const token = client.getAccessToken?.();
+    let response = await fetchMedia(token);
+    if (response.status === 401 && token && client.whoami) {
+      await response.body?.cancel().catch(() => undefined);
+      await client.whoami();
+      const refreshed = client.getAccessToken?.();
+      if (refreshed && refreshed !== token) response = await fetchMedia(refreshed);
+    }
     if (!response.ok) {
       void response.body?.cancel().catch(() => {
         // Preserve the stable transfer error if response cleanup fails.
@@ -2224,6 +2231,18 @@ export async function updateMatrixInvitation(
       if (!client.leave) throw new Error("leave-unavailable");
       await client.leave(room.roomId);
     }
+  } catch (error) {
+    throw mapOperationError(error, "membership-failed");
+  }
+}
+
+export async function joinMatrixRoom(client: MatrixSdkClient, address: string): Promise<string> {
+  const room = address.trim();
+  if (room.length > 255 || !/^(?:#[^\s:]+:[^\s]+|![^\s!]+)$/u.test(room) || !client.joinRoom) {
+    throw new MatrixGatewayError("membership-failed", "Enter a valid Matrix room alias or room ID.", true);
+  }
+  try {
+    return (await client.joinRoom(room)).roomId;
   } catch (error) {
     throw mapOperationError(error, "membership-failed");
   }
