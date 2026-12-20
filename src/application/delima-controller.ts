@@ -784,10 +784,7 @@ export class DelimaController {
 
     if (!savedSession) {
       finishCachedShell();
-      useDelimaStore.getState().setAuthentication({
-        state: "signed-out",
-        initialServerAddress: delimaEnvironment.defaultServerAddress,
-      });
+      useDelimaStore.getState().setAuthentication({ state: "signed-out" });
       return;
     }
 
@@ -984,11 +981,7 @@ export class DelimaController {
     this.lastReceipts.clear();
     this.demoAttachments.clear();
     this.demoHistoryDepth.clear();
-    useDelimaStore.getState().setAuthentication({
-      state: "submitting",
-      initialServerAddress: request.serverAddress,
-      initialUsername: request.username,
-    });
+    useDelimaStore.getState().setAuthentication({ state: "submitting" });
     await searchCleanup;
     await this.teardownGateway();
     this.encryptedRoomIds.clear();
@@ -1050,8 +1043,6 @@ export class DelimaController {
       const safe = knownError(error);
       useDelimaStore.getState().setAuthentication({
         state: "error",
-        initialServerAddress: request.serverAddress,
-        initialUsername: request.username,
         error: safe.message,
         errorDetails: safe.technicalCode ?? safe.code,
       });
