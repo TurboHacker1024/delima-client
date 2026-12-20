@@ -66,7 +66,6 @@ Install the browser test dependency once with `npx playwright install chromium`.
 
 | Variable | Description |
 | --- | --- |
-| `NEXT_PUBLIC_DELIMA_DEFAULT_SERVER` | Optional Matrix server origin shown in the sign-in form. |
 | `NEXT_PUBLIC_DELIMA_ENABLE_DEMO` | Enables controlled demo fixtures for local QA. Keep it disabled in production. |
 | `DELIMA_GIPHY_API_KEY` | Optional GIPHY web key shared by all visitors to this deployment. Set it at runtime, such as with Docker’s `--env-file`. |
 | `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` | Optional HTTPS origin for a standalone Element Call deployment. |
