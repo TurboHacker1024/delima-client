@@ -4,9 +4,9 @@ import { GeistMono } from "geist/font/mono";
 import { headers } from "next/headers";
 import "./globals.css";
 
-const title = "Delima — secure workplace conversations";
+const title = "Delima — Matrix chat";
 const description =
-  "A fast Matrix client with encrypted messages, recoverable history, and a familiar workplace chat experience.";
+  "Chat on Matrix in your browser. Send direct messages, join rooms, share files, and search encrypted conversations.";
 
 const baseMetadata: Metadata = {
   title,
