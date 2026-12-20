@@ -70,10 +70,10 @@ Tests use controlled fixtures and do not require a public Matrix account.
 | --- | --- |
 | `NEXT_PUBLIC_DELIMA_DEFAULT_SERVER` | Optional Matrix server origin shown in the sign-in form. |
 | `NEXT_PUBLIC_DELIMA_ENABLE_DEMO` | Enables controlled demo fixtures for local QA. Keep it disabled in production. |
-| `NEXT_PUBLIC_DELIMA_GIPHY_API_KEY` | Optional public GIPHY browser key. The GIF picker can also save a key locally. |
+| `DELIMA_GIPHY_API_KEY` | Optional GIPHY web key shared by all visitors to this deployment. Set it at runtime, such as with Docker’s `--env-file`. |
 | `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` | Optional HTTPS origin for a standalone Element Call deployment. |
 
-These values are compiled into browser code. Never put passwords, access tokens, recovery keys, or other secrets in `NEXT_PUBLIC_*` variables.
+The `NEXT_PUBLIC_*` values are compiled into browser code. Delima delivers the runtime GIPHY web key to browsers for direct GIPHY requests. The picker loads popular GIFs on opening and searches as you type.
 
 The GIF picker sends GIPHY links as Matrix messages. Delima requests a preview from GIPHY when a recipient selects **Load GIF preview**. Files pasted from the clipboard or chosen from disk use Matrix’s normal attachment handling.
 

@@ -1314,6 +1314,7 @@ button.activityItem:hover { background: var(--r-surface-hover); }
 .themeChoice small { margin-top: 2px; color: var(--r-text-muted); font-size: 9px; }
 
 .gifButton { font-size: 11px; font-weight: 700; }
+.dialogHeader.gifPickerHeader { grid-template-columns: minmax(0, 1fr) auto; }
 .gifResults { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 10px 0; }
 .gifResults button { padding: 0; overflow: hidden; border: 1px solid var(--r-border); border-radius: var(--r-radius-sm); background: var(--r-surface-subtle); cursor: pointer; }
 .gifResults img { display: block; width: 100%; height: 94px; object-fit: cover; }

@@ -16,11 +16,6 @@ export function readGiphyKey(): string {
   }
 }
 
-export function saveGiphyKey(key: string): void {
-  if (key) localStorage.setItem(keyName, key);
-  else localStorage.removeItem(keyName);
-}
-
 export function giphyId(link: string): string | undefined {
   try {
     const url = new URL(link.trim());
@@ -49,8 +44,13 @@ interface GiphyResponseItem {
   images?: { fixed_width?: { url?: string }; original?: { url?: string } };
 }
 
-async function request(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<unknown> {
-  const key = readGiphyKey();
+async function request(
+  path: string,
+  params: Record<string, string>,
+  signal: AbortSignal,
+  configuredKey?: string,
+): Promise<unknown> {
+  const key = configuredKey || readGiphyKey();
   if (!key) throw new Error("Add a GIPHY API key to load GIFs.");
   const url = new URL(apiRoot + path);
   url.search = new URLSearchParams({ ...params, api_key: key }).toString();
@@ -68,12 +68,12 @@ function normalizeGif(item: GiphyResponseItem | null | undefined): GiphyGif | un
   return { id: item.id, title: String(item.title || "GIF").slice(0, 120), page: item.url, image };
 }
 
-export async function searchGiphy(query: string, signal: AbortSignal): Promise<GiphyGif[]> {
+export async function searchGiphy(query: string, signal: AbortSignal, configuredKey?: string): Promise<GiphyGif[]> {
   const results = await request(query ? "/search" : "/trending", {
     rating: "pg",
     limit: "24",
     ...(query ? { q: query, lang: "en" } : {}),
-  }, signal);
+  }, signal, configuredKey);
   if (!Array.isArray(results)) throw new Error("GIPHY returned an unexpected response.");
   return results.flatMap((item) => {
     const gif = normalizeGif(item);
@@ -81,8 +81,8 @@ export async function searchGiphy(query: string, signal: AbortSignal): Promise<G
   });
 }
 
-export async function loadGiphy(id: string, signal: AbortSignal): Promise<GiphyGif> {
-  const gif = normalizeGif(await request("/" + encodeURIComponent(id), { rating: "pg" }, signal) as GiphyResponseItem);
+export async function loadGiphy(id: string, signal: AbortSignal, configuredKey?: string): Promise<GiphyGif> {
+  const gif = normalizeGif(await request("/" + encodeURIComponent(id), { rating: "pg" }, signal, configuredKey) as GiphyResponseItem);
   if (!gif || gif.id !== id) throw new Error("This GIF is unavailable.");
   return gif;
 }

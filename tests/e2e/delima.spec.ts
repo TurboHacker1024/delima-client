@@ -467,12 +467,19 @@ test("GIPHY search shares a normal Matrix link and opens its preview on demand",
     url: "https://giphy.com/gifs/bright-celebration-bright123",
     images: { fixed_width: { url: "https://media0.giphy.com/media/bright123/200w.gif?fixture=1" } },
   };
+  const popular = {
+    ...gif,
+    id: "popular123",
+    title: "Popular celebration",
+    url: "https://giphy.com/gifs/popular-celebration-popular123",
+  };
+  await page.addInitScript(() => localStorage.setItem("delima:giphy:key", "fixture-key"));
   await page.route("https://api.giphy.com/v1/gifs/**", (route) => {
     const url = new URL(route.request().url());
     const search = url.pathname.endsWith("/search");
     if (search) expect(url.searchParams.get("q")).toBe("celebration");
     return route.fulfill({
-      json: { data: search ? [gif] : gif },
+      json: { data: search ? [gif] : url.pathname.endsWith("/trending") ? [popular] : gif },
       headers: { "access-control-allow-origin": "*" },
     });
   });
@@ -483,10 +490,9 @@ test("GIPHY search shares a normal Matrix link and opens its preview on demand",
   await signIn(page);
   await page.getByRole("button", { name: "Find a GIF" }).click();
   const picker = page.getByRole("dialog", { name: "Find a GIF" });
-  await picker.getByLabel("GIPHY API key").fill("fixture-key");
-  await picker.getByRole("button", { name: "Save key for this browser" }).click();
+  await expect(picker.getByRole("button", { name: popular.title })).toBeVisible();
+  await expect(picker.getByRole("button", { name: /api key/i })).toHaveCount(0);
   await picker.getByRole("searchbox", { name: "Search GIPHY" }).fill("celebration");
-  await picker.getByRole("button", { name: "Search", exact: true }).click();
   await picker.getByRole("button", { name: gif.title }).click();
   await expect(composer(page, "Product design")).toHaveValue(gif.url);
   await page.getByRole("button", { name: "Send message" }).click();
