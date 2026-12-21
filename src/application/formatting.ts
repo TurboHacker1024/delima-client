@@ -2,7 +2,7 @@ import DOMPurify from "dompurify";
 import { stripMatrixFormattedReplyFallback } from "@/src/domain/relations";
 import type { MessageSegment } from "@/src/ui/types";
 
-const ALLOWED_TAGS = ["a", "b", "br", "code", "em", "i", "p", "pre", "strong"];
+const ALLOWED_TAGS = ["a", "b", "blockquote", "br", "code", "del", "em", "i", "p", "pre", "s", "strong"];
 
 function safeWebLink(value: string): string | undefined {
   if (!value.trim()) return undefined;
@@ -79,9 +79,9 @@ export function formattedBodyToSegments(
           ? "emphasis"
           : tag === "code" || tag === "pre"
             ? "code"
-            : inherited;
+            : tag === "del" || tag === "s" ? "strike" : tag === "blockquote" ? "quote" : inherited;
     node.childNodes.forEach((child) => visit(child, nextType));
-    if (tag === "p" && node.nextSibling) appendText(segments, "text", "\n");
+    if ((tag === "p" || tag === "blockquote" || tag === "pre") && node.nextSibling) appendText(segments, "text", "\n");
   };
 
   fragment?.childNodes.forEach((node) => visit(node));

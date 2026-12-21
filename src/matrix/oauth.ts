@@ -53,9 +53,9 @@ function secureUrl(value: string): URL {
   return url;
 }
 
-export async function startMatrixOAuth(serverAddress: string): Promise<string> {
+export async function startMatrixOAuth(serverAddress: string, nativeRedirectUri?: string): Promise<string> {
   const serverUrl = requireServerUrl(serverAddress);
-  const redirectUri = secureUrl(window.location.origin + window.location.pathname).href;
+  const redirectUri = secureUrl(nativeRedirectUri ?? window.location.origin + window.location.pathname).href;
   const { OfficialMatrixClientFactory } = await import("./factory");
   const factory = new OfficialMatrixClientFactory();
   const handle = await factory.create({ baseUrl: serverUrl });
@@ -70,15 +70,15 @@ export async function startMatrixOAuth(serverAddress: string): Promise<string> {
       ? secureUrl(metadata.account_management_uri).href : undefined;
     const { registerOidcClient } = await import("matrix-js-sdk");
     const clientId = await registerOidcClient(metadata, {
-      applicationType: "web",
+      applicationType: nativeRedirectUri ? "native" : "web",
       clientName: "Delima",
-      clientUri: window.location.origin + "/",
+      clientUri: nativeRedirectUri ? "https://github.com/jbrgilbrech/delima-client" : window.location.origin + "/",
       redirectUris: [redirectUri],
       contacts: undefined,
       tosUri: undefined,
       policyUri: undefined,
     });
-    const mode = metadata.response_modes_supported?.includes("fragment") ? "fragment" : "query";
+    const mode = !nativeRedirectUri && metadata.response_modes_supported?.includes("fragment") ? "fragment" : "query";
     const oauth = { issuer: metadata.issuer, clientId, redirectUri,
       tokenEndpoint: metadata.token_endpoint, revocationEndpoint: metadata.revocation_endpoint,
       accountManagementUrl };
@@ -97,7 +97,7 @@ export async function startMatrixOAuth(serverAddress: string): Promise<string> {
   }
 }
 
-export function takeMatrixOAuthCallback(url: URL): (() => Promise<MatrixSession>) | undefined {
+export function takeMatrixOAuthCallback(url: URL, clearBrowserLocation = true): (() => Promise<MatrixSession>) | undefined {
   const fragment = new URLSearchParams(url.hash.slice(1));
   const isCallback = (params: URLSearchParams) =>
     params.has("state") && (params.has("code") || params.has("error"));
@@ -113,7 +113,7 @@ export function takeMatrixOAuthCallback(url: URL): (() => Promise<MatrixSession>
     params.delete(name);
   }
   if (mode === "fragment") url.hash = params.toString();
-  history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  if (clearBrowserLocation) history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
 
   return async () => {
     const pending = saved ? JSON.parse(saved) as PendingLogin : undefined;

@@ -25,6 +25,7 @@ import {
   Image as ImageIcon,
   LoaderCircle,
   LockKeyhole,
+  Ellipsis,
   Pencil,
   Reply,
   RefreshCw,
@@ -36,7 +37,10 @@ import {
 import { isNearTimelineBottom } from "@/src/domain/timeline";
 import { formatFileSize, inlineAttachmentKind } from "@/src/domain/media";
 import { EmojiPicker } from "./EmojiPicker";
+import { GiphyMessage } from "./GifPicker";
+import { giphyId } from "@/src/services/giphy";
 import { Avatar } from "./Avatar";
+import type { OpenMemberModeration } from "./MemberModerationMenu";
 import { formatDateSeparator, formatTime, isSafeLink, isSameCalendarDay } from "./format";
 import type { ConversationViewModel, MessageSegment, MessageViewModel } from "./types";
 import { useModalFocus } from "./useModalFocus";
@@ -54,6 +58,8 @@ interface TimelineProps {
   onToggleReaction?(messageId: string, key: string): Promise<void>;
   onLoadAttachment?(messageId: string, signal?: AbortSignal): Promise<Blob>;
   onMessagesVisible?(messageIds: readonly string[]): void;
+  onOpenMemberModeration?: OpenMemberModeration;
+  onMessageTools?(message: MessageViewModel & { eventId: string }): void;
   positionStore?: Map<string, TimelineScrollSnapshot>;
 }
 
@@ -131,6 +137,8 @@ function TimelineConversation({
   onToggleReaction,
   onLoadAttachment,
   onMessagesVisible,
+  onOpenMemberModeration,
+  onMessageTools,
   positionStore,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -906,6 +914,8 @@ function TimelineConversation({
                 onToggleReaction={onToggleReaction ? (key) => onToggleReaction(message.id, key) : undefined}
                 onLoadAttachment={onLoadAttachment ? (signal) => onLoadAttachment(message.id, signal) : undefined}
                 onJumpToMessage={jumpToMessage}
+                onOpenMemberModeration={!message.isOwn && message.senderId.startsWith("@") ? onOpenMemberModeration : undefined}
+                onOpenTools={onMessageTools && message.eventId ? () => onMessageTools({ ...message, eventId: message.eventId! }) : undefined}
               />
             </Fragment>
           ))}
@@ -1093,6 +1103,8 @@ function MessageRow({
   onToggleReaction,
   onLoadAttachment,
   onJumpToMessage,
+  onOpenMemberModeration,
+  onOpenTools,
 }: {
   message: MessageViewModel;
   grouped: boolean;
@@ -1104,6 +1116,8 @@ function MessageRow({
   onToggleReaction?(key: string): Promise<void>;
   onLoadAttachment?(signal?: AbortSignal): Promise<Blob>;
   onJumpToMessage(messageId: string): void;
+  onOpenMemberModeration?: OpenMemberModeration;
+  onOpenTools?(): void;
 }) {
   const status = message.status ?? "sent";
   const statusLabel = status === "sending" ? "Sending" : status === "failed" ? "Failed to send" : "Sent";
@@ -1163,10 +1177,18 @@ function MessageRow({
       className={`${styles.message} ${grouped ? styles.messageGrouped : ""}`}
       data-message-id={message.id}
       aria-label={`${message.senderName}, ${formatTime(message.timestamp)}: ${accessibleMessageText(message)}`}
-      aria-keyshortcuts="F10"
+      aria-keyshortcuts={onOpenMemberModeration ? "F10 Shift+F10" : "F10"}
       tabIndex={-1}
+      onContextMenu={onOpenMemberModeration ? (event) => {
+        if (event.target instanceof HTMLElement && event.target.closest("a, button, input, textarea, [contenteditable='true']")) return;
+        onOpenMemberModeration(event, message.senderId, message.senderName);
+      } : undefined}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
+        if (onOpenMemberModeration && (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) {
+          onOpenMemberModeration(event, message.senderId, message.senderName);
+          return;
+        }
         if (event.key === "Tab" && !event.shiftKey) {
           const composer = event.currentTarget
             .closest("main")
@@ -1244,6 +1266,7 @@ function MessageRow({
             {message.canReact && onToggleReaction ? <button type="button" aria-expanded={reactionPickerOpen} onClick={() => setReactionPickerOpen((open) => !open)} title="Add reaction" aria-label="Add reaction"><SmilePlus aria-hidden="true" /></button> : null}
             {message.canEdit && onEdit ? <button type="button" onClick={() => { setEditValue(message.body); setEditing(true); setConfirmingDelete(false); }} title="Edit" aria-label="Edit message"><Pencil aria-hidden="true" /></button> : null}
             {message.canDelete && onDelete ? <button type="button" onClick={() => { setConfirmingDelete(true); setReactionPickerOpen(false); }} title="Delete" aria-label="Delete message"><Trash2 aria-hidden="true" /></button> : null}
+            {onOpenTools ? <button type="button" onClick={onOpenTools} title="Message tools" aria-label="Message tools"><Ellipsis aria-hidden="true" /></button> : null}
             {reactionPickerOpen ? (
               <div className={styles.reactionPicker} role="menu" aria-label="Choose a reaction">
                 {["👍", "❤️", "😂", "🎉", "👀"].map((emoji) => <button type="button" role="menuitem" key={emoji} onClick={() => void toggleReaction(emoji)} aria-label={`React with ${emoji}`}>{emoji}</button>)}
@@ -1336,6 +1359,8 @@ function AttachmentView({
   const [objectUrl, setObjectUrl] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
+  const [copyStatus, setCopyStatus] = useState<string>();
+  const loadedImage = useRef<Blob | undefined>(undefined);
   const abortRef = useRef<AbortController | undefined>(undefined);
   const inline = attachment.kind === inlineAttachmentKind(attachment.mimeType) ? attachment.kind : "file";
   const canPreview = inline !== "file";
@@ -1351,6 +1376,7 @@ function AttachmentView({
       const blob = await onLoad(controller.signal);
       if (controller.signal.aborted) return undefined;
       const url = URL.createObjectURL(blob);
+      loadedImage.current = blob;
       setObjectUrl(url);
       return url;
     } catch {
@@ -1377,6 +1403,36 @@ function AttachmentView({
     anchor.download = attachment.name;
     anchor.rel = "noopener";
     anchor.click();
+  }
+
+  async function copyImage() {
+    const original = loadedImage.current;
+    if (!original) return;
+    setCopyStatus(undefined);
+    try {
+      const png = (async () => {
+        if (original.type === "image/png") return original;
+        const bitmap = await createImageBitmap(original);
+        try {
+          if (bitmap.width * bitmap.height > 40_000_000) throw new Error("Image is too large to copy.");
+          const canvas = document.createElement("canvas");
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("Canvas is unavailable.");
+          context.drawImage(bitmap, 0, 0);
+          return await new Promise<Blob>((resolve, reject) =>
+            canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not encode image.")), "image/png"),
+          );
+        } finally {
+          bitmap.close();
+        }
+      })();
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      setCopyStatus("Image copied.");
+    } catch {
+      setCopyStatus("The browser couldn’t copy this image.");
+    }
   }
 
   return (
@@ -1407,6 +1463,10 @@ function AttachmentView({
         </button>
       </div>
       {error ? <p role="alert"><AlertCircle aria-hidden="true" />{error}<button type="button" onClick={() => void load()}>Try again</button></p> : null}
+      {inline === "image" && objectUrl && typeof ClipboardItem !== "undefined" && navigator.clipboard ? (
+        <button type="button" className={styles.secondaryButton} onClick={() => void copyImage()}>Copy image</button>
+      ) : null}
+      {copyStatus ? <small role="status">{copyStatus}</small> : null}
     </div>
   );
 }
@@ -1423,6 +1483,13 @@ function accessibleMessageText(message: MessageViewModel): string {
 }
 
 function MessageContent({ message }: { message: MessageViewModel }) {
+  const lines = message.body.trimEnd().split("\n");
+  const link = lines.at(-1)?.trim();
+  const gif = link && giphyId(link);
+  if (gif && link) return <>
+    {lines.length > 1 ? lines.slice(0, -1).join("\n") : null}
+    <GiphyMessage key={gif} id={gif} link={link} />
+  </>;
   if (!message.segments?.length) return <>{message.body}</>;
   return (
     <>
@@ -1441,6 +1508,10 @@ function MessageSegmentView({ segment }: { segment: MessageSegment }) {
       return <em>{segment.text}</em>;
     case "code":
       return <code>{segment.text}</code>;
+    case "strike":
+      return <s>{segment.text}</s>;
+    case "quote":
+      return <span className={styles.messageQuote}>{segment.text}</span>;
     case "link":
       return isSafeLink(segment.href) ? (
         <a href={segment.href} target="_blank" rel="noopener noreferrer">{segment.text}</a>

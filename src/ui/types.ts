@@ -1,5 +1,8 @@
-export type DelimaSection = "activity" | "chat" | "settings";
+import type { AccountStatus } from "@/src/domain/account-status";
+import type { ModerationMember, RoomModerationAction, RoomModerationView } from "@/src/domain/room-moderation";
+import type { MatrixWorkspace } from "@/src/matrix/workspace";
 
+export type DelimaSection = "activity" | "chat" | "settings";
 export type ThemePreference = "light" | "dark" | "system" | "ocean" | "paper";
 
 export type ConnectionState =
@@ -24,6 +27,8 @@ export interface ProfileViewModel {
   accountAddress: string;
   avatarUrl?: string;
   presenceLabel?: string;
+  accountStatus?: AccountStatus;
+  displayedStatus?: AccountStatus;
 }
 
 export type ConversationKind = "direct" | "group";
@@ -59,12 +64,13 @@ export interface ConversationListItemViewModel {
 export type MessageStatus = "sent" | "sending" | "failed";
 
 export type MessageSegment =
-  | { type: "text" | "strong" | "emphasis" | "code"; text: string }
+  | { type: "text" | "strong" | "emphasis" | "code" | "strike" | "quote"; text: string }
   | { type: "link"; text: string; href: string };
 
 export interface MessageViewModel {
   /** Stable event or optimistic transaction id. */
   id: string;
+  eventId?: string;
   senderId: string;
   senderName: string;
   senderAvatarUrl?: string;
@@ -338,6 +344,8 @@ export interface VerificationSasViewModel {
 }
 
 export interface DelimaActions {
+  getMatrixWorkspace?(): MatrixWorkspace | undefined;
+  onSendFormattedMessage?(roomId: string, body: string, html: string): void | Promise<void>;
   onLogin(request: LoginRequest): void | Promise<void>;
   onDiscoverLogin?(input: {
     accountAddress?: string;
@@ -345,8 +353,14 @@ export interface DelimaActions {
   }): Promise<LoginDiscoveryViewModel>;
   onStartSso?(discovery: LoginDiscoveryViewModel, providerId?: string): Promise<void>;
   onStartOAuth?(discovery: LoginDiscoveryViewModel): Promise<void>;
+  onCancelBrowserLogin?(): Promise<void>;
   onJoinRoom?(address: string): Promise<string>;
   onLeaveRoom?(roomId: string): Promise<void>;
+  onSetAccountStatus?(status: AccountStatus): void;
+  onReadRoomModeration?(roomId: string): Promise<RoomModerationView>;
+  onReadRoomMemberModeration?(roomId: string, userId: string): Promise<ModerationMember | undefined>;
+  onWatchRoomPower?(roomId: string, invalidate: () => void): (() => void) | undefined;
+  onModerateRoom?(roomId: string, action: RoomModerationAction): Promise<void>;
   onLogout(): void | Promise<void>;
   onNavigate(section: DelimaSection): void;
   onOpenConversation(conversationId: string, messageId?: string): void;
@@ -365,6 +379,7 @@ export interface DelimaActions {
     caption: string,
     options: {
       signal: AbortSignal;
+      voiceDurationMs?: number;
       onProgress(loaded: number, total: number): void;
     },
   ): Promise<void>;

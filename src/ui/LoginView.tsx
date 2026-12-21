@@ -30,6 +30,7 @@ interface LoginViewProps {
   }): Promise<LoginDiscoveryViewModel>;
   onStartSso?(discovery: LoginDiscoveryViewModel, providerId?: string): Promise<void>;
   onStartOAuth?(discovery: LoginDiscoveryViewModel): Promise<void>;
+  onCancelBrowserLogin?(): Promise<void>;
 }
 
 function loginIssue(error: unknown, fallback: string) {
@@ -45,6 +46,7 @@ export function LoginView({
   onDiscoverLogin,
   onStartSso,
   onStartOAuth,
+  onCancelBrowserLogin,
 }: LoginViewProps) {
   const serverId = useId();
   const usernameId = useId();
@@ -100,7 +102,10 @@ export function LoginView({
     try {
       await onStartSso(discovery, providerId);
     } catch (error) {
-      setLocalError(loginIssue(error, "Single sign-on couldn’t be started. Check the server address and try again."));
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        setLocalError(loginIssue(error, "Single sign-on couldn’t be started. Check the server address and try again."));
+      }
+    } finally {
       setStartingSso(undefined);
     }
   }
@@ -112,9 +117,12 @@ export function LoginView({
     try {
       await onStartOAuth(discovery);
     } catch (error) {
-      setLocalError(loginIssue(error, discovery.ssoSupported
-        ? "Browser sign-in couldn’t start. Try the single sign-on option below."
-        : "Browser sign-in couldn’t start. Check the server address and try again."));
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        setLocalError(loginIssue(error, discovery.ssoSupported
+          ? "Browser sign-in couldn’t start. Try the single sign-on option below."
+          : "Browser sign-in couldn’t start. Check the server address and try again."));
+      }
+    } finally {
       setStartingSso(undefined);
     }
   }
@@ -306,6 +314,12 @@ export function LoginView({
               ))}
               {discovery.warning ? <p>{discovery.warning}</p> : null}
             </div>
+          ) : null}
+
+          {startingSso && onCancelBrowserLogin ? (
+            <button className={styles.secondaryButton} type="button" onClick={() => void onCancelBrowserLogin()}>
+              Cancel browser sign-in
+            </button>
           ) : null}
 
           {(discovery?.ssoSupported || discovery?.oauthSupported) && discovery.passwordSupported ? (

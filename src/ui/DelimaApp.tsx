@@ -15,6 +15,7 @@ import {
 import {
   AlertTriangle,
   Archive,
+  FolderOpen,
   ArrowLeft,
   Info,
   LockKeyhole,
@@ -30,12 +31,14 @@ import { Composer } from "./Composer";
 import { ConversationList } from "./ConversationList";
 import { ConversationDetailsDialog } from "./ConversationDetailsDialog";
 import { LoginView } from "./LoginView";
+import { useMemberModerationMenu } from "./MemberModerationMenu";
 import { NavigationRail } from "./NavigationRail";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { RecoveryDialog } from "./RecoveryDialog";
 import { SettingsView } from "./SettingsView";
 import { Timeline, type TimelineScrollSnapshot } from "./Timeline";
 import { TopBar } from "./TopBar";
+import { AccountTools, MessageTools, RoomNavigator, RoomTools } from "./WorkspaceTools";
 import type {
   ConnectionViewModel,
   ConversationViewModel,
@@ -43,6 +46,7 @@ import type {
   DelimaAppProps,
   DelimaSection,
   DelimaSignedInViewModel,
+  MessageViewModel,
 } from "./types";
 import styles from "./DelimaApp.module.css";
 
@@ -63,6 +67,7 @@ export function DelimaApp({ view, actions, brandName = "Delima" }: DelimaAppProp
             onDiscoverLogin={actions.onDiscoverLogin}
             onStartSso={actions.onStartSso}
             onStartOAuth={actions.onStartOAuth}
+            onCancelBrowserLogin={actions.onCancelBrowserLogin}
           />
         ) : (
           <SignedInShell key={view.profile.accountAddress} brandName={brandName} view={view} actions={actions} />
@@ -95,7 +100,17 @@ function SignedInShell({
     assessment.recoveryMethods?.length && assessment.keyBackup !== "ready" &&
     (assessment.keyBackup === "locked" || assessment.secureRecovery === "locked"));
   const [newConversationOpen, setNewConversationOpen] = useState(false);
+  const [roomNavigatorOpen, setRoomNavigatorOpen] = useState(false);
+  const [accountToolsOpen, setAccountToolsOpen] = useState<"profile" | "verify">();
+  const workspace = view.connection.isSecondaryTab ? undefined : actions.getMatrixWorkspace?.();
   const [detailsConversationId, setDetailsConversationId] = useState<string>();
+  const readDetailsModeration = useCallback(() =>
+    actions.onReadRoomModeration!(detailsConversationId!), [actions, detailsConversationId]);
+  const readDetailsMember = useCallback((userId: string) =>
+    actions.onReadRoomMemberModeration!(detailsConversationId!, userId), [actions, detailsConversationId]);
+  const watchDetailsPower = useCallback((invalidate: () => void) =>
+    detailsConversationId ? actions.onWatchRoomPower?.(detailsConversationId, invalidate) : undefined,
+  [actions, detailsConversationId]);
   const [paneWidth, setPaneWidth] = useState(() => initialPaneWidth(view.preferredConversationPaneWidth));
   const paneWidthRef = useRef(paneWidth);
   const resizeStart = useRef<{ pointerX: number; width: number } | undefined>(undefined);
@@ -182,6 +197,7 @@ function SignedInShell({
         onOpenSettings={() => navigate("settings")}
         onLogout={actions.onLogout}
         onRetryConnection={actions.onRetryConnection}
+        onSetAccountStatus={actions.onSetAccountStatus}
         onOpenHelp={actions.onOpenHelp}
       />
 
@@ -194,6 +210,8 @@ function SignedInShell({
         {view.section === "chat" ? (
           <>
             <div className={styles.conversationListCell}>
+              {workspace && actions.onJoinRoom ? <div className={styles.workspaceRoomLauncher}><button type="button" className={styles.secondaryButton}
+                onClick={() => setRoomNavigatorOpen(true)}><FolderOpen aria-hidden="true" /> Spaces and room directory</button></div> : null}
               <ConversationList
                 conversations={view.conversations}
                 selectedId={view.activeConversationId}
@@ -264,6 +282,8 @@ function SignedInShell({
             onNotificationModeChange={actions.onNotificationModeChange}
             onQuietHoursChange={actions.onQuietHoursChange}
             onVerifyDevice={actions.onVerifyDevice}
+            onOpenMatrixAccount={workspace ? () => setAccountToolsOpen("profile") : undefined}
+            onOpenDeviceVerification={workspace ? () => setAccountToolsOpen("verify") : undefined}
             onSetupSecureRecovery={actions.onSetupSecureRecovery}
             onRecoverSecureHistory={actions.onRecoverSecureHistory}
             onInterruptEncryptionTrust={actions.onInterruptEncryptionTrust}
@@ -292,6 +312,10 @@ function SignedInShell({
           }}
         />
       ) : null}
+      {workspace && actions.onJoinRoom && roomNavigatorOpen ? <RoomNavigator workspace={workspace} join={actions.onJoinRoom}
+        openRoom={openConversation} close={() => setRoomNavigatorOpen(false)} /> : null}
+      {workspace && accountToolsOpen ? <AccountTools workspace={workspace} verify={accountToolsOpen === "verify"}
+        close={() => setAccountToolsOpen(undefined)} /> : null}
       {detailsConversationId && view.activeConversation?.id === detailsConversationId ? (
         <ConversationDetailsDialog
           conversation={view.activeConversation}
@@ -309,6 +333,13 @@ function SignedInShell({
           onSetUserBlocked={actions.onSetUserBlocked}
           onLeaveRoom={actions.onLeaveRoom && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
             ? () => actions.onLeaveRoom!(detailsConversationId) : undefined}
+          onReadRoomModeration={actions.onReadRoomModeration && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
+            ? readDetailsModeration : undefined}
+          onReadRoomMemberModeration={actions.onReadRoomMemberModeration && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
+            ? readDetailsMember : undefined}
+          onWatchRoomPower={watchDetailsPower}
+          onModerateRoom={actions.onModerateRoom && !view.connection.isSecondaryTab && !view.activeConversation.isReadOnly
+            ? (action) => actions.onModerateRoom!(detailsConversationId, action) : undefined}
           onNotificationModeChange={actions.onRoomNotificationModeChange ? (mode) => actions.onRoomNotificationModeChange!(detailsConversationId, mode) : undefined}
         />
       ) : null}
@@ -338,10 +369,14 @@ function ConversationView({
   onOpenDetails(): void;
 }) {
   const [replyTo, setReplyTo] = useState<ConversationViewModel["messages"][number]>();
+  const [roomToolsOpen, setRoomToolsOpen] = useState(false);
+  const [messageTools, setMessageTools] = useState<MessageViewModel & { eventId: string }>();
+  const [openAsThread, setOpenAsThread] = useState(false);
   const interactionsDisabled =
     conversation.isReadOnly === true ||
     conversation.isBlockedDirect === true ||
     conversation.isBlockVerificationPending === true;
+  const workspace = !interactionsDisabled && !connection.isSecondaryTab && connection.state === "connected" ? actions.getMatrixWorkspace?.() : undefined;
   const visibleReplyTo =
     replyTo &&
     conversation.messages.some(
@@ -372,6 +407,15 @@ function ConversationView({
     (messageIds: readonly string[]) => actions.onMessagesVisible?.(conversation.id, messageIds),
     [actions, conversation.id],
   );
+  const readMember = useCallback((userId: string) =>
+    actions.onReadRoomMemberModeration!(conversation.id, userId), [actions, conversation.id]);
+  const watchPower = useCallback((invalidate: () => void) =>
+    actions.onWatchRoomPower?.(conversation.id, invalidate), [actions, conversation.id]);
+  const moderation = useMemberModerationMenu(
+    !interactionsDisabled && !connection.isSecondaryTab && actions.onReadRoomMemberModeration ? readMember : undefined,
+    actions.onModerateRoom ? (action) => actions.onModerateRoom!(conversation.id, action) : undefined,
+    watchPower,
+  );
 
   return (
     <main className={styles.conversationView} aria-labelledby="active-conversation-title">
@@ -396,6 +440,7 @@ function ConversationView({
             <LockKeyhole aria-hidden="true" />Decrypt
           </button>
         ) : null}
+        {workspace ? <button type="button" className={styles.headerAction} onClick={() => setRoomToolsOpen(true)} aria-label="Room tools" title="Room tools"><FolderOpen aria-hidden="true" /></button> : null}
         {actions.onOpenConversationDetails || actions.onInviteUser || actions.onRoomNotificationModeChange || actions.onSetUserBlocked ? (
           <button
             className={styles.headerAction}
@@ -431,7 +476,26 @@ function ConversationView({
         onToggleReaction={!interactionsDisabled && actions.onToggleReaction ? (messageId, key) => actions.onToggleReaction!(conversation.id, messageId, key) : undefined}
         onLoadAttachment={actions.onLoadAttachment ? (messageId, signal) => actions.onLoadAttachment!(conversation.id, messageId, signal) : undefined}
         onMessagesVisible={!conversation.isBlockedDirect && actions.onMessagesVisible ? reportVisibleMessages : undefined}
+        onOpenMemberModeration={moderation.open}
+        onMessageTools={workspace ? (message) => { setOpenAsThread(false); setMessageTools(message); } : undefined}
       />
+      {moderation.menu}
+      {workspace && roomToolsOpen ? <RoomTools workspace={workspace} room={{ id: conversation.id, name: conversation.name, joined: true }}
+        close={() => setRoomToolsOpen(false)} jump={(id) => { setRoomToolsOpen(false); actions.onOpenConversation(conversation.id, id); }}
+        openThread={(message) => {
+          setRoomToolsOpen(false);
+          setOpenAsThread(true);
+          setMessageTools({ id: message.id, eventId: message.id, senderId: message.sender, senderName: message.sender, body: message.body, timestamp: message.timestamp });
+        }} /> : null}
+      {workspace && messageTools ? <MessageTools workspace={workspace} roomId={conversation.id} message={messageTools}
+        initialThread={openAsThread}
+        forwardAttachment={messageTools.attachment && actions.onLoadAttachment && actions.onSendAttachment ? async (destination) => {
+          const controller = new AbortController();
+          const payload = await actions.onLoadAttachment!(conversation.id, messageTools.id, controller.signal);
+          const file = new File([payload], messageTools.attachment!.name, { type: messageTools.attachment!.mimeType });
+          await actions.onSendAttachment!(destination, file, "", { signal: controller.signal, onProgress: () => undefined });
+        } : undefined}
+        close={() => setMessageTools(undefined)} /> : null}
       {conversation.isReadOnly ? (
         <div className={styles.archivedComposer} role="note"><Archive aria-hidden="true" /><span><strong>This chat is archived</strong><small>You can browse retained history, but you can’t send messages after leaving.</small></span></div>
       ) : conversation.isBlockedDirect ? (
@@ -453,6 +517,7 @@ function ConversationView({
           onTypingChange={actions.onTypingChange ? (isTyping) => actions.onTypingChange!(conversation.id, isTyping) : undefined}
           onSend={(body, replyToMessageId) => actions.onSendMessage(conversation.id, body, replyToMessageId)}
           onSendAttachment={actions.onSendAttachment ? (file, caption, options) => actions.onSendAttachment!(conversation.id, file, caption, options) : undefined}
+          onSendFormatted={workspace && actions.onSendFormattedMessage ? (body, html) => actions.onSendFormattedMessage!(conversation.id, body, html) : undefined}
         />
       )}
     </main>

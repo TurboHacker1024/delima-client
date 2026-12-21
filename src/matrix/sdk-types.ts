@@ -113,6 +113,7 @@ export interface MatrixSdkTimeline {
 
 export interface MatrixSdkRoom {
   readonly roomId: string;
+  isSpaceRoom?(): boolean;
   readonly name?: string;
   on?(event: string, listener: MatrixSdkListener): unknown;
   off?(event: string, listener: MatrixSdkListener): unknown;

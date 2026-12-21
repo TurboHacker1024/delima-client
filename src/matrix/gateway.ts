@@ -28,6 +28,10 @@ import {
   requestPasswordSession,
   requestTokenSession,
 } from "./authentication";
+import type { AccountStatus } from "../domain/account-status";
+import type { RoomModerationAction } from "../domain/room-moderation";
+import { moderateRoom, readRoomMemberModeration, readRoomModeration } from "./moderation";
+import { MatrixWorkspace } from "./workspace";
 import { MatrixEventDeduplicator } from "./deduplicator";
 import {
   MatrixGatewayError,
@@ -255,6 +259,12 @@ export async function acquireMatrixCryptoStoreLease(
 }
 
 export class MatrixSdkGateway implements MatrixGateway {
+  public readonly workspace = new MatrixWorkspace(
+    () => this.requireClient() as unknown as MatrixClient,
+    (roomId) => this.assertDirectRoomNotBlocked(this.requireClient(), roomId),
+    (userId) => this.ignoredUserIds.has(userId),
+    (displayName) => this.emit({ type: "profile", displayName }),
+  );
   private static readonly SUMMARY_HYDRATION_CONCURRENCY = 4;
   private static readonly SUMMARY_PAGE_SIZE = 50;
   private static readonly SUMMARY_MAX_PAGES_PER_ROOM = 4;
@@ -281,6 +291,7 @@ export class MatrixSdkGateway implements MatrixGateway {
   private readonly pendingSummaryRoomIds = new Set<string>();
   private readonly attemptedSummaryRoomIds = new Set<string>();
   private readonly memberHydrationRequests = new Map<string, Promise<void>>();
+  private readonly roomModerationRequests = new Map<string, Promise<void>>();
   private readonly attemptedProfileAvatarUserIds = new Set<string>();
   private readonly pendingProfileAvatarUserIds = new Set<string>();
   private readonly profileAvatarRoomIdsByUser = new Map<string, Set<string>>();
@@ -307,6 +318,9 @@ export class MatrixSdkGateway implements MatrixGateway {
   private ignoredUserIds = new Set<string>();
   private readonly locallyPinnedIgnoredUserIds = new Set<string>();
   private ignoredUsersAuthoritative = false;
+  private accountStatus: AccountStatus = "online";
+  private presenceRequest: Promise<void> = Promise.resolve();
+  private publishedDnd = false;
   private ignoredUserMutation: Promise<void> = Promise.resolve();
   private handle: MatrixClientHandle | null = null;
   private cryptoStoreLease: MatrixCryptoStoreLease | null = null;
@@ -485,6 +499,7 @@ export class MatrixSdkGateway implements MatrixGateway {
 
     try {
       await client.startClient({
+        threadSupport: true,
         initialSyncLimit: Math.max(
           1,
           Math.min(100, Math.floor(options.initialTimelineLimit ?? 30)),
@@ -498,6 +513,7 @@ export class MatrixSdkGateway implements MatrixGateway {
           !this.ignoredUsersAuthoritative || this.ignoredUserIds.size > 0,
       });
       if (!this.isCurrent(client, session, epoch)) return;
+      this.publishAccountPresence(client);
       try {
         await this.syncArchivedRooms(client);
       } catch {
@@ -555,6 +571,32 @@ export class MatrixSdkGateway implements MatrixGateway {
 
   public getIgnoredUserIds(): readonly string[] {
     return [...this.ignoredUserIds].sort();
+  }
+
+  public setAccountStatus(status: AccountStatus): void {
+    this.accountStatus = status;
+    if (this.started && this.handle) this.publishAccountPresence(this.handle.client, true);
+  }
+
+  private publishAccountPresence(client: MatrixSdkClient, write = false): void {
+    const status = () => {
+      const hidden = this.ignoredUserIds.size > 0 || !this.ignoredUsersAuthoritative;
+      return hidden ? "offline" : this.accountStatus;
+    };
+    const effective = status();
+    const matrixPresence = (value: AccountStatus) => value === "online" || value === "offline" ? value : "unavailable";
+    void client.setSyncPresence?.(effective === "online" ? undefined : matrixPresence(effective)).catch(() => undefined);
+    if (!write && effective !== "dnd") return;
+    this.presenceRequest = this.presenceRequest.then(async () => {
+      if (this.handle?.client !== client || !this.started) return;
+      const next = status();
+      const dnd = next === "dnd";
+      await client.setPresence?.({
+        presence: matrixPresence(next),
+        ...(dnd ? { status_msg: "Do not disturb" } : this.publishedDnd ? { status_msg: "" } : {}),
+      });
+      if (this.handle?.client === client) this.publishedDnd = dnd;
+    }).catch(() => undefined);
   }
 
   public seedIgnoredUserIds(userIds: readonly string[]): void {
@@ -1427,6 +1469,38 @@ export class MatrixSdkGateway implements MatrixGateway {
     );
   }
 
+  public canModerateMessage(roomId: string, eventId: string): boolean {
+    const client = this.handle?.client as unknown as MatrixClient | undefined;
+    const userId = this._session?.userId;
+    const room = client?.getRoom(roomId);
+    const event = room?.findEventById(eventId);
+    return Boolean(event && userId && room?.getMyMembership?.() === "join" &&
+      room.currentState?.maySendRedactionForEvent?.(event, userId));
+  }
+
+  public readRoomModeration(roomId: string) {
+    return readRoomModeration(this.requireClient() as unknown as MatrixClient, roomId);
+  }
+
+  public readRoomMemberModeration(roomId: string, userId: string) {
+    return readRoomMemberModeration(this.requireClient() as unknown as MatrixClient, roomId, userId);
+  }
+
+  public async moderateRoom(roomId: string, action: RoomModerationAction): Promise<void> {
+    const client = this.requireClient();
+    const previous = this.roomModerationRequests.get(roomId);
+    const request = (previous?.catch(() => undefined) ?? Promise.resolve()).then(() => {
+      if (client !== this.requireClient()) throw new Error("Your Matrix session changed.");
+      return moderateRoom(client as unknown as MatrixClient, roomId, action);
+    });
+    this.roomModerationRequests.set(roomId, request);
+    try {
+      await request;
+    } finally {
+      if (this.roomModerationRequests.get(roomId) === request) this.roomModerationRequests.delete(roomId);
+    }
+  }
+
   public async sendReaction(
     request: Parameters<MatrixGateway["sendReaction"]>[0],
   ): ReturnType<MatrixGateway["sendReaction"]> {
@@ -2246,14 +2320,7 @@ export class MatrixSdkGateway implements MatrixGateway {
       userIds: [...next].sort(),
       source,
     });
-    void client
-      .setSyncPresence?.(next.size ? "offline" : undefined)
-      .catch(() => undefined);
-    if (changed && this.started) {
-      void client
-        .setPresence?.({ presence: next.size ? "offline" : "online" })
-        .catch(() => undefined);
-    }
+    if (this.started) this.publishAccountPresence(client, changed);
     // Startup still publishes the account privacy state, but re-projecting
     // every room when the list did not change creates duplicate timeline
     // events and needless work.
@@ -2602,6 +2669,7 @@ export class MatrixSdkGateway implements MatrixGateway {
     this.ignoredUserIds.clear();
     this.locallyPinnedIgnoredUserIds.clear();
     this.ignoredUsersAuthoritative = false;
+    this.publishedDnd = false;
     if (handle) setIgnoredUserIdsForClient(handle.client, null);
     this.releaseProfileAvatarObjectUrls();
     if (!handle) {
@@ -2639,6 +2707,7 @@ export class MatrixSdkGateway implements MatrixGateway {
     this.ignoredUserIds.clear();
     this.locallyPinnedIgnoredUserIds.clear();
     this.ignoredUsersAuthoritative = false;
+    this.publishedDnd = false;
     if (client) setIgnoredUserIdsForClient(client, null);
     this.releaseProfileAvatarObjectUrls();
     this.deduplicator.reset();

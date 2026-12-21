@@ -1,6 +1,6 @@
 # Delima
 
-Delima is a browser-based Matrix client for direct messages and group chats. It supports end-to-end encryption, file sharing, and search across chat history.
+Delima is a browser-based Matrix client for direct messages and group chats. It supports end-to-end encryption, file sharing, Spaces, threads, polls, and search across chat history. A Windows desktop build is also available.
 
 ## Sign in
 
@@ -24,7 +24,7 @@ Dismissed the prompt? Open an encrypted chat again or go to **Settings → Secur
 
 **Use a trusted device.** Delima stores session credentials, drafts, and searchable text from decrypted messages in your browser without additional encryption. Global search can send your query to your homeserver.
 
-[Keyboard shortcuts](docs/DESIGN_SYSTEM.md#keyboard-shortcuts) · [Troubleshooting and privacy](docs/KNOWN_LIMITATIONS.md)
+[Keyboard shortcuts](docs/DESIGN_SYSTEM.md#keyboard-shortcuts) · [Troubleshooting and privacy](docs/KNOWN_LIMITATIONS.md) · [Feature guide](docs/USAGE.md) · [Windows desktop](docs/WINDOWS_DESKTOP.md)
 
 ## Run locally
 

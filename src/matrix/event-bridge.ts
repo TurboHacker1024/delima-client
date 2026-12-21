@@ -263,6 +263,7 @@ export class MatrixEventBridge {
   }
 
   private emitConversation(room: MatrixSdkRoom, coalesce = false): void {
+    if (room.isSpaceRoom?.() && room.getMyMembership?.() !== "invite") return;
     const client = this.client;
     const session = this.options.getSession();
     if (!client || !session) return;
@@ -611,6 +612,10 @@ export class MatrixEventBridge {
     const roomId = event.getRoomId();
     const room = roomId ? this.client?.getRoom(roomId) : null;
     if (!room) return;
+    if (event.getType() === "m.room.power_levels") {
+      this.options.emit({ type: "room-power", roomId: room.roomId });
+      return;
+    }
     if (event.getType() === "m.room.member") {
       // Small rosters loaded through the SDK stay complete as live membership
       // changes arrive; publish the updated count/names as one room summary.
