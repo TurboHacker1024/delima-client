@@ -42,9 +42,9 @@ To enable GIF search, add your own key in **Settings → API keys**. Delima keep
 
 ## GitHub releases and automatic updates
 
-The [Windows release workflow](../.github/workflows/windows-release.yml) compiles `Delima_<version>_x64-setup.exe` and `delima-desktop.exe` whenever a GitHub Release is published (or via **Actions → Windows Release → Run workflow**).
+The [Windows release workflow](../.github/workflows/windows-release.yml) builds the release tag and attaches `Delima_<version>_x64-setup.exe` when a GitHub Release is published. Use a version tag such as `v0.2.0`. A manual run produces a workflow artifact for testing.
 
 In the desktop app, open **Settings → Updates** to check GitHub for a newer release:
 
-- **With signing configured:** Delima downloads the signed installer, verifies its signature, installs it, and restarts automatically. To enable signed auto-updates, generate a Tauri signing keypair with `npx tauri signer generate` and add `TAURI_SIGNING_PRIVATE_KEY` (plus `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if encrypted) and `DELIMA_UPDATER_PUBKEY` to your repository's GitHub Actions secrets/variables.
+- **With signing configured:** Delima downloads the signed installer, verifies its signature, installs it, and restarts automatically. Generate a Tauri signing keypair with `npx tauri signer generate`. Add the private key as the repository secret `TAURI_SIGNING_PRIVATE_KEY`, its password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the public key as the repository variable `DELIMA_UPDATER_PUBKEY`. Keep the same signing key for future releases and back up the private key securely. The first installed version must be built with this public key for automatic updates to work.
 - **Without signing secrets:** The workflow still builds and attaches the Windows installer to each release, and **Settings → Updates** opens the GitHub release installer in your browser when a newer version is published.
