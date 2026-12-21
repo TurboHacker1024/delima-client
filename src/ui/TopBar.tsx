@@ -145,8 +145,7 @@ export function TopBar({
     : profile.displayedStatus ?? (connection.state === "connected" ? "online" : "offline");
   const unsupportedPresence = profile.presenceProblem === "unsupported";
   const presenceRestricted = Boolean(blockedUserIds?.length);
-  const presence = profile.presenceProblem ? undefined
-    : currentStatus === "online" ? "available" : currentStatus === "idle" ? "away" : currentStatus;
+  const presence = currentStatus === "online" ? "available" : currentStatus === "idle" ? "away" : currentStatus;
 
   return (
     <header className={styles.topBar}>
@@ -202,7 +201,7 @@ export function TopBar({
               <div className={styles.profileSummary}>
                 <Avatar name={profile.displayName} src={profile.avatarUrl} />
                 <span><strong>{profile.displayName}</strong><small>{profile.accountAddress}</small>
-                  <small>{profile.presenceProblem ? "Presence unavailable" : accountStatusLabels[currentStatus]}</small>
+                  <small>{accountStatusLabels[currentStatus]}</small>
                 </span>
               </div>
               <div className={styles.menuDivider} />
@@ -217,9 +216,9 @@ export function TopBar({
                 ))}
               </div>
               <div className={styles.menuDivider} />
-              {onSetAccountStatus && !unsupportedPresence ? accountStatuses.map((choice) => (
+              {onSetAccountStatus ? accountStatuses.map((choice) => (
                 <button key={choice} type="button" role="menuitemradio"
-                  aria-checked={(presenceRestricted ? "offline" : profile.accountStatus ?? "online") === choice}
+                  aria-checked={currentStatus === choice}
                   disabled={connection.isSecondaryTab || connection.state !== "connected" || presenceRestricted}
                   onClick={() => onSetAccountStatus(choice)}>
                   <span className={`${styles.statusSwatch} ${styles[`presence_${choice === "online" ? "available" : choice === "idle" ? "away" : choice}`]}`} aria-hidden="true" />

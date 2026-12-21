@@ -69,6 +69,7 @@ export class MatrixWorkspace {
     private readonly roomGuard: (roomId: string) => void,
     private readonly isBlocked: (userId: string) => boolean,
     private readonly profileChanged: (name: string) => void,
+    private readonly isDiscoveredSpace: (roomId: string) => boolean = () => false,
   ) {}
 
   private joined(roomId: string) {
@@ -98,7 +99,8 @@ export class MatrixWorkspace {
 
   listDirectoryRooms(): WorkspaceRoom[] {
     return this.client().getVisibleRooms().filter((room) => room.getMyMembership() === "join").map((room) => ({
-      id: room.roomId, name: room.name, joined: true, space: room.isSpaceRoom(),
+      id: room.roomId, name: room.name, joined: true,
+      space: room.isSpaceRoom() || this.isDiscoveredSpace(room.roomId),
       favorite: Object.hasOwn(room.tags, "m.favourite"), lowPriority: Object.hasOwn(room.tags, "m.lowpriority"),
     }));
   }
@@ -136,7 +138,7 @@ export class MatrixWorkspace {
 
   async setSpaceChild(spaceId: string, childId: string, include: boolean) {
     const { client, room } = this.editable(spaceId, spaceChild);
-    if (!room.isSpaceRoom() || childId === spaceId) throw new Error("Choose a room to add to this Space.");
+    if ((!room.isSpaceRoom() && !this.isDiscoveredSpace(spaceId)) || childId === spaceId) throw new Error("Choose a room to add to this Space.");
     const server = client.getDomain();
     if (!server) throw new Error("Your Matrix server is unavailable.");
     if (include) this.joined(childId);

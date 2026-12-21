@@ -641,7 +641,7 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
   await sasDialog.getByRole("button", { name: "They match" }).click();
   await expect(page.getByText("Verified by your encrypted account identity.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Set up secure recovery" }).click();
+  await page.getByRole("button", { name: "Set up a decryption password" }).click();
   await page.getByRole("button", { name: "Use only a recovery key instead" }).click();
   const recoveryDialog = page.getByRole("dialog", { name: "Save your recovery key" });
   const recoveryKey = (
@@ -783,7 +783,7 @@ test("room mentions, account themes and password recovery setup", async ({ page 
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Appearance" }).click();
   await expect(page.getByRole("radio", { name: /Ocean/ })).toBeChecked();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Security" }).click();
-  await page.getByRole("button", { name: "Set up secure recovery" }).click();
+  await page.getByRole("button", { name: "Set up a decryption password" }).click();
   const setup = page.getByRole("dialog", { name: "Create a decryption password" });
   await setup.getByLabel("Decryption password", { exact: true }).fill("demo decryption password");
   await setup.getByLabel("Confirm decryption password").fill("demo decryption password");

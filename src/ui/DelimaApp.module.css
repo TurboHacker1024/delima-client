@@ -810,6 +810,55 @@
 .workspaceList > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--r-border); border-radius: var(--r-radius-sm); overflow-wrap: anywhere; }
 .workspaceList > li > div { flex: 1; min-width: 100px; }
 .workspaceList p { margin: 0; white-space: pre-wrap; }
+.roomBrowser { display: grid; gap: 12px; }
+.roomBrowser h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.roomBrowserNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--r-border);
+  border-radius: var(--r-radius-sm);
+  background: var(--r-surface-subtle);
+}
+.roomBrowserNav button {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-radius-xs);
+  color: var(--r-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.roomBrowserNav button:hover:not(:disabled) { background: var(--r-surface-hover); }
+.roomBrowserNav button[aria-pressed="true"] { border-color: var(--r-border-strong); color: var(--r-text); background: var(--r-selected); font-weight: 650; }
+.roomBrowserNav svg, .roomBrowser button > svg { width: 15px; height: 15px; flex: none; }
+.roomBrowserHeading, .roomBrowserFormActions, .roomBrowserSearch { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.roomBrowserHeading { justify-content: space-between; }
+.roomBrowserFormActions { justify-content: flex-end; }
+.roomBrowser :is(.primaryButton, .secondaryButton) { width: auto; min-height: 36px; padding: 6px 11px; }
+.roomBrowser .workspaceList { margin: 0; }
+.roomBrowserEmpty { margin: 0; padding: 15px; border: 1px solid var(--r-border); border-radius: var(--r-radius-sm); background: var(--r-surface-subtle); color: var(--r-text-muted); }
+.roomBrowserCreate { display: grid; gap: 12px; padding: 13px; border: 1px solid var(--r-border); border-radius: var(--r-radius-sm); background: var(--r-surface-subtle); }
+.roomBrowserName { display: grid; gap: 5px; font-weight: 650; }
+.roomBrowserName input, .roomBrowserSearch input {
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid var(--r-border-strong);
+  border-radius: var(--r-radius-xs);
+  background: var(--r-surface);
+}
+.roomBrowserSearch input { flex: 1 1 150px; }
+.roomBrowserVisibility { display: flex; align-items: flex-start; gap: 9px; }
+.roomBrowserVisibility input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--r-accent); }
+.roomBrowserVisibility span { display: grid; gap: 3px; }
+.roomBrowserVisibility small { color: var(--r-text-muted); }
 .workspaceQuote { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; margin-inline: 0; padding-inline-start: 10px; border-inline-start: 2px solid var(--r-accent); }
 .messageQuote { display: inline; padding-inline-start: 7px; border-inline-start: 2px solid var(--r-border); color: var(--r-text-muted); }
 .workspaceFrame { width: 100%; min-height: 350px; border: 1px solid var(--r-border); border-radius: var(--r-radius-sm); }
@@ -1529,6 +1578,7 @@ button.activityItem:hover { background: var(--r-surface-hover); }
 .toggleRow input:checked::after { background: var(--r-accent-contrast); transform: translateX(16px); }
 .settingNotice { padding: 11px 12px; border-radius: var(--r-radius-sm); background: var(--r-surface-subtle); }
 .settingError { margin: 9px 0 0; color: var(--r-error); font-size: 11px; }
+.settingLoadStatus { color: var(--r-text-muted); font-size: 12px; }
 .limitation { margin: 10px 0 0; color: var(--r-text-faint); font-size: 9px; }
 .capabilityList { display: grid; gap: 3px; }
 .capability { min-height: 50px; display: grid; grid-template-columns: 23px minmax(0, 1fr); align-items: center; gap: 9px; }

@@ -821,6 +821,10 @@ export class DelimaController {
       this.setupSecureRecovery(presentRecoveryKey, requestAccountPassword, decryptionPassword),
     onRecoverSecureHistory: (kind, secret) =>
       this.recoverSecureHistory(kind, secret),
+    onCheckRecoveryCredential: async (kind, credential) => {
+      if (!this.sessionSyncLeader || !this.gateway?.checkRecoveryCredential) throw new Error("An active Matrix session is required.");
+      await this.gateway.checkRecoveryCredential(kind, credential);
+    },
     onInterruptEncryptionTrust: () => this.interruptEncryptionTrust(),
     onMessagesVisible: (conversationId, messageIds) =>
       this.messagesVisible(conversationId, messageIds),

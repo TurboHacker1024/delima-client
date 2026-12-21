@@ -9,7 +9,7 @@ Delima is a browser-based Matrix client for direct messages and group chats. It 
 3. Select **Find sign-in options** and choose browser sign-in, single sign-on, or password if offered.
 4. If **Decrypt your chats** appears, enter your **decryption password**. It may differ from your sign-in password. If you set up recovery with a key, use that key instead.
 
-Dismissed the prompt? Open an encrypted chat again or go to **Settings → Security**. Older messages decrypt as you browse, provided their keys are available.
+Open **Settings → Security → Set up a decryption password** to protect a new encrypted backup. If your account already has a backup, use its existing decryption password or recovery key to open your chats.
 
 ## Everyday tasks
 

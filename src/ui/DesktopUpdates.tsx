@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import { AlertCircle, Download, LoaderCircle, RefreshCw } from "lucide-react";
+import { AlertCircle, Download, LoaderCircle } from "lucide-react";
 import type { DesktopUpdateInfo } from "@/src/platform/desktop";
 import styles from "./DelimaApp.module.css";
 
@@ -32,15 +32,6 @@ export function DesktopUpdateSettings() {
         Delima checks GitHub releases for new Windows versions.
       </p>
       <div className={styles.settingsActions}>
-        <button
-          type="button"
-          className={styles.secondaryButton}
-          disabled={busy}
-          onClick={() => void checkForUpdates()}
-        >
-          {checking ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
-          {checking ? "Checking…" : "Check for updates"}
-        </button>
         {info?.available ? (
           <button
             type="button"
@@ -57,6 +48,7 @@ export function DesktopUpdateSettings() {
           </button>
         ) : null}
       </div>
+      {checking ? <p role="status">Checking for updates…</p> : null}
       {info?.available ? (
         <div className={styles.settingNotice} role="status">
           <strong>Update available: version {info.version}</strong>
@@ -67,14 +59,14 @@ export function DesktopUpdateSettings() {
           </p>
           {info.notes ? <p>{info.notes.slice(0, 600)}</p> : null}
         </div>
-      ) : info ? (
+      ) : info && !checking && !error ? (
         <p role="status">You’re up to date.</p>
       ) : null}
       {error ? (
-        <p className={styles.settingError} role="alert">
-          <AlertCircle aria-hidden="true" />
-          {error}
-        </p>
+        <div className={styles.settingsActions}>
+          <p className={styles.settingError} role="alert"><AlertCircle aria-hidden="true" />{error}</p>
+          <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => void checkForUpdates()}>Retry update check</button>
+        </div>
       ) : null}
     </div>
   );

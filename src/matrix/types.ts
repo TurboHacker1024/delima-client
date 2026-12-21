@@ -379,6 +379,7 @@ export interface MatrixGatewayErrorShape {
 /** The only Matrix-facing interface application stores and UI should consume. */
 export interface MatrixGateway {
   setAccountStatus(status: AccountStatus, publish?: boolean): void;
+  checkRecoveryCredential?(kind: "recovery-key" | "passphrase", credential: string): Promise<void>;
   readRoomModeration(roomId: string): Promise<RoomModerationView>;
   readonly workspace?: MatrixWorkspace;
   readRoomMemberModeration(roomId: string, userId: string): Promise<ModerationMember | undefined>;

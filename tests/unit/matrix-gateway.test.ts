@@ -2063,6 +2063,10 @@ describe("MatrixSdkGateway", () => {
     ]);
     expect(setSyncPresence).toHaveBeenLastCalledWith(undefined);
     await vi.waitFor(() => expect(setPresence).toHaveBeenLastCalledWith({ presence: "online" }));
+
+    gateway.setAccountStatus("idle");
+    expect(setSyncPresence).toHaveBeenLastCalledWith("unavailable");
+    await vi.waitFor(() => expect(setPresence).toHaveBeenLastCalledWith({ presence: "unavailable" }));
   });
 
   it("hides a locally blocked account immediately even when the server write fails", async () => {

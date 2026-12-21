@@ -292,7 +292,7 @@ function presenceText(
 ): string {
   if (statusMessage) return statusMessage;
   if (state === "available") return "Available";
-  if (state === "away") return "Away";
+  if (state === "away") return "Idle";
   if (state === "dnd") return "Do not disturb";
   if (state === "offline") return "Offline";
   return "Member";

@@ -58,6 +58,7 @@ interface SettingsViewProps {
     decryptionPassword?: string,
   ): Promise<void>;
   onRecoverSecureHistory?(kind: "recovery-key" | "passphrase", secret: string): Promise<void>;
+  onCheckRecoveryCredential?(kind: "recovery-key" | "passphrase", secret: string): Promise<void>;
   onInterruptEncryptionTrust?(): void;
   onSetUserBlocked?(userId: string, blocked: boolean): Promise<void>;
 }
@@ -100,6 +101,7 @@ export function SettingsView({
   onOpenDeviceVerification,
   onSetupSecureRecovery,
   onRecoverSecureHistory,
+  onCheckRecoveryCredential,
   onInterruptEncryptionTrust,
   onSetUserBlocked,
 }: SettingsViewProps) {
@@ -127,6 +129,8 @@ export function SettingsView({
   const [accountPassword, setAccountPassword] = useState("");
   const accountPasswordResolver = useRef<((password: string | null) => void) | undefined>(undefined);
   const [recoverDialogOpen, setRecoverDialogOpen] = useState(false);
+  const [checkingCredential, setCheckingCredential] = useState(false);
+  const [checkedCredential, setCheckedCredential] = useState(false);
   const [copied, setCopied] = useState(false);
   const [blockedAccountAddress, setBlockedAccountAddress] = useState("");
   const [blockedUserAction, setBlockedUserAction] = useState<{
@@ -306,13 +310,16 @@ export function SettingsView({
     trust?.assessment.secureRecovery === "ready" &&
     trust.assessment.keyBackup === "not-configured";
   const canUseRecoveryCredential = recoveryMethods.length > 0;
+  const recoveryCredentialAction = checkingCredential ? onCheckRecoveryCredential : onRecoverSecureHistory;
   const blockedUserIds = [...new Set(security.blockedUserIds ?? [])].sort(
     (left, right) => left.localeCompare(right),
   );
 
-  function openRecoveryDialog(opener: HTMLElement) {
+  function openRecoveryDialog(opener: HTMLElement, checkOnly = false) {
     modalReturnFocusRef.current = opener;
     setSecurityError(undefined);
+    setCheckingCredential(checkOnly);
+    setCheckedCredential(false);
     setRecoverDialogOpen(true);
   }
 
@@ -447,7 +454,7 @@ export function SettingsView({
         <section className={styles.settingsSection} aria-labelledby="security-title">
           <div className={styles.settingsHeading}>
             <ShieldCheck aria-hidden="true" />
-            <div><h2 id="security-title">Security</h2><p>Verify this device and recover encrypted history.</p></div>
+            <div><h2 id="security-title">Encryption and device security</h2><p>Set up a decryption password, recover encrypted chats, or verify this device.</p></div>
           </div>
           <div className={styles.capabilityList}>
             <Capability available={security.encryptedMessagingAvailable} label="End-to-end encryption" detail={security.encryptedMessagingAvailable ? "Messages and attachments are encrypted in secure conversations." : "Encryption could not start for this session."} />
@@ -478,11 +485,17 @@ export function SettingsView({
             ) : null}
             {security.deviceVerificationAvailable && onOpenDeviceVerification ? <button type="button" onClick={onOpenDeviceVerification}><Smartphone aria-hidden="true" />Verify with QR code</button> : null}
             {security.secureHistoryRecoveryAvailable && onSetupSecureRecovery && trust?.assessment.secureRecovery === "not-configured" && trust.assessment.keyBackup === "not-configured" ? (
-              <button type="button" onClick={(event) => { modalReturnFocusRef.current = event.currentTarget; setSetupOpen(true); }} disabled={Boolean(securityAction) || trust.status === "working"}><KeyRound aria-hidden="true" />Set up secure recovery</button>
+              <button type="button" onClick={(event) => { modalReturnFocusRef.current = event.currentTarget; setSetupOpen(true); }} disabled={Boolean(securityAction) || trust.status === "working"}><KeyRound aria-hidden="true" />Set up a decryption password</button>
+            ) : null}
+            {onCheckRecoveryCredential && canUseRecoveryCredential && trust?.assessment.keyBackup === "ready" ? (
+              <button type="button" onClick={(event) => openRecoveryDialog(event.currentTarget, true)} disabled={Boolean(securityAction) || trust.status === "working"}>
+                <KeyRound aria-hidden="true" />Check password or recovery key
+              </button>
             ) : null}
             {(trust?.status === "working" || securityAction) && onInterruptEncryptionTrust ? <button type="button" className={styles.secondaryButton} onClick={onInterruptEncryptionTrust}><X aria-hidden="true" />Cancel</button> : null}
           </div>
           {securityError ? <p className={styles.securityError} role="alert"><AlertCircle aria-hidden="true" />{securityError}</p> : null}
+          {checkedCredential ? <p role="status">Your recovery credential matches this account.</p> : null}
           <div className={styles.securityNotice}><LockKeyhole aria-hidden="true" /><p>{security.browserStorageNotice ?? "Use a trusted device and sign out when you’re finished on a shared computer."}</p></div>
         </section>) : null}
 
@@ -643,12 +656,16 @@ export function SettingsView({
           returnFocusRef={modalReturnFocusRef}
         />
       ) : null}
-      {recoverDialogOpen && onRecoverSecureHistory && trust ? (
+      {recoverDialogOpen && recoveryCredentialAction && trust ? (
         <RecoveryDialog
           trust={trust}
-          onRecover={onRecoverSecureHistory}
+          onRecover={async (kind, secret) => {
+            await recoveryCredentialAction(kind, secret);
+            if (checkingCredential) setCheckedCredential(true);
+          }}
           onClose={() => setRecoverDialogOpen(false)}
-          finishBackup={finishKeyBackup}
+          finishBackup={!checkingCredential && finishKeyBackup}
+          checkOnly={checkingCredential}
           returnFocusRef={modalReturnFocusRef}
         />
       ) : null}

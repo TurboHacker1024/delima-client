@@ -562,6 +562,40 @@ describe("Delima UI", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Finish key backup" })).toBeNull());
   });
 
+  it("checks a decryption password without starting chat recovery", async () => {
+    const onCheckRecoveryCredential = vi.fn().mockResolvedValue(undefined);
+    const onRecoverSecureHistory = vi.fn();
+    render(<SettingsView
+      initialPage="security"
+      settings={{
+        notifications: { supported: false, permission: "denied", enabled: false },
+        security: {
+          encryptedMessagingAvailable: true,
+          deviceVerificationAvailable: true,
+          secureHistoryRecoveryAvailable: true,
+          trustState: trustState({
+            cryptoAvailable: true,
+            deviceTrust: "verified",
+            secureRecovery: "ready",
+            keyBackup: "ready",
+            recoveryMethods: ["passphrase", "recovery-key"],
+          }),
+        },
+      }}
+      theme="light"
+      onThemeChange={vi.fn()}
+      onRecoverSecureHistory={onRecoverSecureHistory}
+      onCheckRecoveryCredential={onCheckRecoveryCredential}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "Check password or recovery key" }));
+    const dialog = screen.getByRole("dialog", { name: "Check your recovery credential" });
+    fireEvent.change(within(dialog).getByLabelText("Decryption password"), { target: { value: "fixture password" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check" }));
+    expect(await screen.findByText("Your recovery credential matches this account.")).toBeVisible();
+    expect(onCheckRecoveryCredential).toHaveBeenCalledWith("passphrase", "fixture password");
+    expect(onRecoverSecureHistory).not.toHaveBeenCalled();
+  });
+
   it("focuses the recovery secret and safely dismisses recovery dialogs", async () => {
     installAnimationFrame();
     render(
@@ -875,8 +909,8 @@ describe("Delima UI", () => {
     expect(screen.getByRole("heading", { name: "API keys" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Updates" }));
     expect(screen.getByText("Installed version: 0.1.0. Delima checks GitHub releases for new Windows versions.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
-    expect(checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Check for updates" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Update available: version 0.2.0");
     fireEvent.click(screen.getByRole("button", { name: "Install 0.2.0 and restart" }));
     expect(installUpdate).toHaveBeenCalledTimes(1);
   });

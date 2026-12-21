@@ -11,10 +11,11 @@ interface RecoveryDialogProps {
   onRecover(kind: RecoveryMethod, secret: string): Promise<void>;
   onClose(): void;
   finishBackup?: boolean;
+  checkOnly?: boolean;
   returnFocusRef?: RefObject<HTMLElement | null>;
 }
 
-export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, returnFocusRef }: RecoveryDialogProps) {
+export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, checkOnly, returnFocusRef }: RecoveryDialogProps) {
   const dialogRef = useRef<HTMLFormElement>(null);
   const methods = trust.assessment.recoveryMethods ?? [];
   const preferredMethod = methods.includes("passphrase") ? "passphrase" : "recovery-key";
@@ -25,7 +26,7 @@ export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, return
   const method = methods.includes(selectedMethod) ? selectedMethod : preferredMethod;
   const secret = draft?.method === method ? draft.value : "";
   const password = method === "passphrase";
-  const issue = trust.issue?.operation === "recover-history" ? trust.issue : undefined;
+  const issue = !checkOnly && trust.issue?.operation === "recover-history" ? trust.issue : undefined;
   useModalFocus(dialogRef, () => { if (!busy) onClose(); }, returnFocusRef);
 
   async function submit() {
@@ -63,8 +64,8 @@ export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, return
         <header className={styles.dialogHeader}>
           <span className={styles.dialogIcon}><LockKeyhole aria-hidden="true" /></span>
           <div>
-            <h2 id="recover-title">{finishBackup ? "Finish key backup" : "Decrypt your chats"}</h2>
-            <p id="recover-description">{finishBackup
+            <h2 id="recover-title">{checkOnly ? "Check your recovery credential" : finishBackup ? "Finish key backup" : "Decrypt your chats"}</h2>
+            <p id="recover-description">{checkOnly ? "Check the password or recovery key for your encrypted backup." : finishBackup
               ? "Unlock recovery to start backing up messages."
               : "Unlock older messages on this device. They’ll decrypt as you browse."}</p>
           </div>
@@ -104,7 +105,7 @@ export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, return
           <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className={styles.primaryButton} disabled={busy || !secret.trim()}>
             {busy ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : null}
-            {busy ? "Unlocking…" : finishBackup ? "Finish key backup" : "Decrypt chats"}
+            {busy ? (checkOnly ? "Checking…" : "Unlocking…") : checkOnly ? "Check" : finishBackup ? "Finish key backup" : "Decrypt chats"}
           </button>
         </footer>
       </form>

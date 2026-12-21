@@ -236,14 +236,11 @@ function SignedInShell({
     void desktopAppVersion().then((version) => {
       if (!cancelled && version) setDesktopVersion(version);
     });
-    void checkDesktopUpdate().then((info) => {
-      if (!cancelled) {
-        setUpdateInfo(info);
-        setDesktopVersion(info.currentVersion);
-      }
-    }).catch(() => undefined);
+    void Promise.resolve().then(() => {
+      if (!cancelled) return checkForUpdates();
+    });
     return () => { cancelled = true; };
-  }, [desktop]);
+  }, [desktop, checkForUpdates]);
 
   const desktopUpdates = useMemo<DesktopUpdateContextValue | null>(() => (
     desktop
@@ -418,6 +415,7 @@ function SignedInShell({
             onOpenDeviceVerification={workspace ? () => setAccountToolsOpen(true) : undefined}
             onSetupSecureRecovery={actions.onSetupSecureRecovery}
             onRecoverSecureHistory={actions.onRecoverSecureHistory}
+            onCheckRecoveryCredential={workspace ? actions.onCheckRecoveryCredential : undefined}
             onInterruptEncryptionTrust={actions.onInterruptEncryptionTrust}
             onSetUserBlocked={actions.onSetUserBlocked}
           />

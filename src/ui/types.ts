@@ -431,6 +431,7 @@ export interface DelimaActions {
     requestAccountPassword?: () => Promise<string | null>,
     decryptionPassword?: string,
   ): Promise<void>;
+  onCheckRecoveryCredential?(kind: "recovery-key" | "passphrase", credential: string): Promise<void>;
   onRecoverSecureHistory?(
     kind: "recovery-key" | "passphrase",
     secret: string,
