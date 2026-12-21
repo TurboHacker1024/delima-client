@@ -19,21 +19,9 @@ docker build --build-arg NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL=https://call.exampl
 
 Check startup with `docker ps --filter name=delima` and inspect errors with `docker logs delima`. The health check tests the Delima HTTP server. Sign in to verify Matrix connectivity separately. [Docker run reference](https://docs.docker.com/reference/cli/docker/container/run/)
 
-## Enable popular GIFs and search
+## GIF search
 
-Create a GIPHY web API key and put it in an ignored `.env.docker` file beside the Dockerfile. Replace the placeholder with your key.
-
-```dotenv
-DELIMA_GIPHY_API_KEY=replace-with-your-giphy-web-key
-```
-
-If the example container is running, stop it with `docker stop delima`. Then start it on the same port with the runtime environment file.
-
-```sh
-docker run --rm -d --name delima --env-file .env.docker -p 127.0.0.1:3308:3000 delima-client:local
-```
-
-All visitors share the configured key and its quota. Delima sends the key to browsers because they request GIFs directly from GIPHY. Use a key intended for browser access and keep the value out of Git, the Docker build context, and image layers. To change it, update the runtime file and recreate the container. For development, set the same variable in `.env.local` and restart the dev server. [GIPHY API documentation](https://developers.giphy.com/docs/api/)
+Each person enters their own GIPHY web API key under **Settings → API keys**. Delima keeps it in memory for the current session and sends it directly to GIPHY. If an older deployment used a shared key, recreate the container without the old GIPHY environment variable or env file and rotate that key in the GIPHY dashboard.
 
 ## HTTPS and self-hosted Matrix
 

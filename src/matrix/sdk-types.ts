@@ -284,6 +284,14 @@ export interface MatrixSdkClient {
     scope: "global" | "device",
     roomId: string,
   ): MatrixSdkPushRule | undefined;
+  readonly pushRules?: {
+    readonly global?: {
+      readonly override?: readonly {
+        readonly rule_id?: string;
+        readonly enabled?: boolean;
+      }[];
+    };
+  };
   getPushActionsForEvent?(event: MatrixSdkEvent): {
     readonly notify?: boolean;
     readonly tweaks?: { readonly highlight?: boolean };

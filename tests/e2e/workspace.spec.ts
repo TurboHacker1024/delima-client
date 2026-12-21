@@ -111,7 +111,7 @@ test("browses Spaces and submits threads, pins, reports, and account keywords", 
   expect(requests.some(({ path, body }) => path.endsWith("/report/$root") && body.reason === "Test report")).toBe(true);
   await tools.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Profile, sessions, and keywords" }).click();
+  await page.getByRole("button", { name: "Profile, devices, and keywords" }).click();
   const account = page.getByRole("dialog", { name: "Matrix account" });
   await account.getByLabel("Keyword or phrase").fill("incident");
   await account.getByRole("button", { name: "Add keyword" }).click();

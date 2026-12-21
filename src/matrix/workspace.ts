@@ -10,6 +10,8 @@ import { Direction } from "matrix-js-sdk/lib/models/event-timeline.js";
 import { VerificationPhase } from "matrix-js-sdk/lib/crypto-api/verification.js";
 import { WorkspaceVerification } from "./workspace-verification";
 import { powerEventLabels } from "../domain/workspace-permissions";
+import { messageMentions } from "./operations";
+import type { MatrixSdkClient, MatrixSdkRoom } from "./sdk-types";
 
 const spaceChild = EventType.SpaceChild;
 const pinned = EventType.RoomPinnedEvents;
@@ -169,9 +171,22 @@ export class MatrixWorkspace {
   async sendThread(roomId: string, root: string, latest: string | undefined, body: string) {
     const event = await this.readEvent(roomId, root);
     if (!this.visibleMessage(event) || event.getRelation()?.rel_type === RelationType.Thread) throw new Error("This message can’t start a thread.");
-    const { client } = this.joined(roomId);
+    const { client, room } = this.joined(roomId);
+    if (body.includes("@") && !room.membersLoaded()) {
+      await room.loadMembersIfNeeded().catch(() => undefined);
+    }
+    const mentions = messageMentions(
+      client as unknown as MatrixSdkClient,
+      room as unknown as MatrixSdkRoom,
+      body,
+    );
     const relation = { rel_type: RelationType.Thread as const, event_id: root, is_falling_back: true, "m.in_reply_to": { event_id: latest ?? root } };
-    await client.sendMessage(roomId, root, { msgtype: MsgType.Text, body, "m.relates_to": relation });
+    await client.sendMessage(roomId, root, {
+      msgtype: MsgType.Text,
+      body,
+      ...mentions,
+      "m.relates_to": relation,
+    } as Parameters<MatrixClient["sendMessage"]>[2]);
   }
 
   async forward(roomId: string, id: string, destination: string) {

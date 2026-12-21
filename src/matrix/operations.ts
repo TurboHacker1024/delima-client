@@ -171,11 +171,34 @@ function roomProjectionContextRevision(
   ];
 }
 
-function eventProjectionRevision(
+export function isIntentionalUserMention(
   client: MatrixSdkClient,
   event: MatrixSdkEvent,
-  room: MatrixSdkRoom,
-): readonly unknown[] {
+  blockedUserIds = ignoredUserIdsForClient(client),
+): boolean {
+  const ownId = client.getUserId?.();
+  if (!ownId || event.isRedacted?.() === true) return false;
+  const sender = event.getSender?.();
+  if (!sender || sender === ownId || blockedUserIds.has(sender)) return false;
+  const content = event.getContent?.();
+  const mentions = content?.["m.mentions"];
+  if (!mentions || typeof mentions !== "object") return false;
+  const userIds = (mentions as { readonly user_ids?: unknown }).user_ids;
+  if (!Array.isArray(userIds) || !userIds.includes(ownId)) return false;
+  const overrideRules = client.pushRules?.global?.override;
+  if (overrideRules?.some((rule) => rule.rule_id === ".m.rule.master" && rule.enabled === true)) {
+    return false;
+  }
+  const userMentionRule = overrideRules?.find((rule) => rule.rule_id === ".m.rule.is_user_mention");
+  if (userMentionRule?.enabled === false) return false;
+  return true;
+}
+
+function eventPushStatus(
+  client: MatrixSdkClient,
+  event: MatrixSdkEvent,
+  blockedUserIds = ignoredUserIdsForClient(client),
+): { highlight: boolean; isNotifiable: boolean } {
   let highlight = false;
   let isNotifiable = false;
   try {
@@ -185,6 +208,19 @@ function eventProjectionRevision(
   } catch {
     // Matches normalizeClientEvent's safe push-rule fallback.
   }
+  if (!highlight && isIntentionalUserMention(client, event, blockedUserIds)) {
+    highlight = true;
+    isNotifiable = true;
+  }
+  return { highlight, isNotifiable };
+}
+
+function eventProjectionRevision(
+  client: MatrixSdkClient,
+  event: MatrixSdkEvent,
+  room: MatrixSdkRoom,
+): readonly unknown[] {
+  const { highlight, isNotifiable } = eventPushStatus(client, event);
   const senderId = event.getSender();
   const member = senderId ? room.getMember?.(senderId) : undefined;
   const beingDecrypted = (
@@ -235,21 +271,14 @@ export function normalizeClientEvent(
   room: MatrixSdkRoom,
   baseUrl: string,
 ): TimelineMessage | null {
-  let highlight = false;
-  let isNotifiable = false;
-  try {
-    const pushActions = client.getPushActionsForEvent?.(event);
-    highlight = pushActions?.tweaks?.highlight ?? false;
-    isNotifiable = pushActions?.notify === true;
-  } catch {
-    // Push rules may not be loaded while rendering the cached timeline.
-  }
+  const blocked = ignoredUserIdsForClient(client);
+  const { highlight, isNotifiable } = eventPushStatus(client, event, blocked);
   const message = normalizeMatrixEvent(
     event,
     room,
     baseUrl,
     highlight,
-    ignoredUserIdsForClient(client),
+    blocked,
   );
   return message ? { ...message, isNotifiable } : null;
 }
@@ -1586,6 +1615,79 @@ async function encryptionEnabledForRoom(
   }
 }
 
+function uniqueMemberLookup(
+  room: MatrixSdkRoom,
+  ownId: string | null,
+  blocked: ReadonlySet<string>,
+): {
+  byLocalpart: Map<string, MatrixSdkMember | null>;
+  byDisplayName: Map<string, MatrixSdkMember | null>;
+} {
+  const byLocalpart = new Map<string, MatrixSdkMember | null>();
+  const byDisplayName = new Map<string, MatrixSdkMember | null>();
+  const members = room.getJoinedMembers?.() ?? room.getMembers?.() ?? [];
+  for (const member of members) {
+    if (!member.userId || member.userId === ownId || blocked.has(member.userId)) continue;
+    if (member.membership && member.membership !== "join") continue;
+    const colon = member.userId.indexOf(":");
+    if (colon > 1) {
+      const localpart = member.userId.slice(1, colon).toLowerCase();
+      byLocalpart.set(localpart, byLocalpart.has(localpart) ? null : member);
+    }
+    const rawName = (member.name || member.rawDisplayName || "").trim();
+    if (rawName && !/\s/u.test(rawName)) {
+      const key = rawName.toLowerCase();
+      byDisplayName.set(key, byDisplayName.has(key) ? null : member);
+    }
+  }
+  return { byLocalpart, byDisplayName };
+}
+
+// Resolve full Matrix IDs (@user:server) and unambiguous @username tokens against
+// the room at send time, before adding any quoted reply fallback.
+export function messageMentions(client: MatrixSdkClient, room: MatrixSdkRoom, body: string) {
+  if (!body.includes("@")) return;
+  const blocked = ignoredUserIdsForClient(client);
+  const ownId = client.getUserId();
+  let shortLookup: ReturnType<typeof uniqueMemberLookup> | undefined;
+  const userIds = new Set<string>();
+  let formatted = "";
+  let offset = 0;
+  const tokens = /(?:^|[\s([{])(@[^\s@:,!?()[\]{}]+(?::(?:\[[\da-fA-F:.]+\]|[\w.-]*[\w-])(?::\d+)?)?)(?=$|[\s.,!?;:)}\]])/gu;
+  for (const match of body.matchAll(tokens)) {
+    const token = match[1];
+    let member: MatrixSdkMember | null | undefined;
+    if (token.includes(":")) {
+      if (token === ownId || blocked.has(token)) continue;
+      member = room.getMember?.(token);
+      if (!member || (member.membership && member.membership !== "join")) continue;
+    } else {
+      shortLookup ??= uniqueMemberLookup(room, ownId, blocked);
+      const handle = token.slice(1).toLowerCase();
+      member = shortLookup.byLocalpart.get(handle) ?? shortLookup.byDisplayName.get(handle);
+      if (!member) continue;
+    }
+    const id = member.userId;
+    const end = match.index + match[0].length;
+    formatted += escapeMessageText(body.slice(offset, end - token.length));
+    const name = member.name || member.rawDisplayName || id;
+    const label = name.startsWith("@") ? name : `@${name}`;
+    formatted += `<a href="https://matrix.to/#/${encodeURIComponent(id)}">${escapeMessageText(label)}</a>`;
+    offset = end;
+    userIds.add(id);
+  }
+  if (!userIds.size) return;
+  return {
+    "m.mentions": { user_ids: [...userIds] },
+    format: "org.matrix.custom.html",
+    formatted_body: formatted + escapeMessageText(body.slice(offset)),
+  };
+}
+
+function escapeMessageText(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\n", "<br>");
+}
+
 export async function sendMatrixMessage(
   client: MatrixSdkClient,
   request: SendMessageRequest,
@@ -1598,7 +1700,7 @@ export async function sendMatrixMessage(
       true,
     );
   }
-  requireRoom(client, request.roomId);
+  const room = requireRoom(client, request.roomId);
   if (!client.sendEvent) {
     throw new MatrixGatewayError(
       "send-failed",
@@ -1606,8 +1708,12 @@ export async function sendMatrixMessage(
       false,
     );
   }
+  if (request.body.includes("@") && room.membersLoaded && !room.membersLoaded()) {
+    await room.loadMembersIfNeeded?.().catch(() => undefined);
+  }
   const content: Record<string, unknown> = {
     msgtype: "m.text",
+    ...messageMentions(client, room, request.body),
     body: request.replyTo
       ? `${request.replyTo.body
           .split("\n")
@@ -1689,7 +1795,14 @@ export async function editMatrixMessage(
       true,
     );
   }
-  requireEvent(client, request.roomId, request.eventId);
+  const original = requireEvent(client, request.roomId, request.eventId);
+  const room = requireRoom(client, request.roomId);
+  if (body.includes("@") && room.membersLoaded && !room.membersLoaded()) {
+    await room.loadMembersIfNeeded?.().catch(() => undefined);
+  }
+  const mentions = messageMentions(client, room, body);
+  const previous = original.getContent()["m.mentions"] as { user_ids?: unknown } | undefined;
+  const previousIds = new Set(Array.isArray(previous?.user_ids) ? previous.user_ids : []);
   if (!client.sendEvent) {
     throw new MatrixGatewayError(
       "relation-failed",
@@ -1704,7 +1817,10 @@ export async function editMatrixMessage(
       {
         msgtype: "m.text",
         body: `* ${body}`,
-        "m.new_content": { msgtype: "m.text", body },
+        ...(mentions || previousIds.size ? {
+          "m.mentions": { user_ids: mentions?.["m.mentions"].user_ids.filter((id) => !previousIds.has(id)) ?? [] },
+        } : {}),
+        "m.new_content": { msgtype: "m.text", body, ...mentions },
         "m.relates_to": {
           rel_type: "m.replace",
           event_id: request.eventId,

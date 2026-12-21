@@ -26,5 +26,16 @@
     },
     "shortDescription": "Delima Matrix client",
     "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" } }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/jbrgilbrech/delima-client/releases/latest/download/latest.json"
+      ],
+      "pubkey": "",
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

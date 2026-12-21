@@ -1,22 +1,21 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { loadGiphy, readGiphyKey, searchGiphy, type GiphyGif } from "@/src/services/giphy";
+import { loadGiphy, searchGiphy, type GiphyGif } from "@/src/services/giphy";
+import { GiphySettingsContext } from "./GiphySettings";
 import { useModalFocus } from "./useModalFocus";
 import styles from "./DelimaApp.module.css";
 
-export const GiphyKeyContext = createContext<string | undefined>(undefined);
-
 export function GifPicker({ onSelect, onClose }: { onSelect(link: string): void; onClose(): void }) {
-  const configuredKey = useContext(GiphyKeyContext);
+  const settings = useContext(GiphySettingsContext);
   const dialog = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [query, setQuery] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ term: string; attempt: number; gifs?: GiphyGif[]; error?: string }>();
-  const key = configuredKey || readGiphyKey();
+  const key = settings?.key;
   const term = query.trim();
   const current = result?.term === term && result.attempt === attempt ? result : undefined;
   useModalFocus(dialog, onClose);
@@ -70,7 +69,10 @@ export function GifPicker({ onSelect, onClose }: { onSelect(link: string): void;
                 <button type="button" className={styles.secondaryButton} onClick={() => setAttempt(attempt + 1)}>Try again</button>
               </> : null}
             </>
-          ) : <p role="status">GIF search is unavailable on this Delima installation.</p>}
+          ) : <p role="status">Add your own GIPHY API key to search for GIFs.</p>}
+          {settings && (!key || current?.error) ? (
+            <button type="button" className={styles.secondaryButton} onClick={settings.openApiSettings}>Open API settings</button>
+          ) : null}
         </div>
       </div>
     </div>,
@@ -79,19 +81,19 @@ export function GifPicker({ onSelect, onClose }: { onSelect(link: string): void;
 }
 
 export function GiphyMessage({ id, link }: { id: string; link: string }) {
-  const configuredKey = useContext(GiphyKeyContext);
+  const key = useContext(GiphySettingsContext)?.key;
   const [gif, setGif] = useState<GiphyGif>();
   const [error, setError] = useState(false);
   const pending = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => pending.current?.abort(), []);
 
   async function show() {
-    if (pending.current) return;
+    if (!key || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     setError(false);
     try {
-      setGif(await loadGiphy(id, controller.signal, configuredKey));
+      setGif(await loadGiphy(id, controller.signal, key));
     } catch {
       if (!controller.signal.aborted) setError(true);
     } finally {
@@ -103,7 +105,7 @@ export function GiphyMessage({ id, link }: { id: string; link: string }) {
     {gif ? (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={gif.image} alt={gif.title} referrerPolicy="no-referrer" />
-    ) : <button type="button" className={styles.secondaryButton} onClick={() => void show()}>Load GIF preview</button>}
+    ) : key ? <button type="button" className={styles.secondaryButton} onClick={() => void show()}>Load GIF preview</button> : null}
     <a href={link} target="_blank" rel="noreferrer">Open on GIPHY</a>
     {error ? <small role="status">Preview unavailable. You can open the GIF on GIPHY.</small> : null}
   </div>;

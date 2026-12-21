@@ -34,13 +34,22 @@ import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { CallPanel } from "./CallPanel";
 import { elementCallRoomUrl } from "@/src/domain/call";
+import {
+  checkDesktopUpdate,
+  desktopAppVersion,
+  installDesktopUpdate,
+  isDesktop,
+  type DesktopUpdateInfo,
+} from "@/src/platform/desktop";
 import { ConversationList } from "./ConversationList";
 import { ConversationDetailsDialog } from "./ConversationDetailsDialog";
+import { DesktopUpdateContext, type DesktopUpdateContextValue } from "./DesktopUpdates";
+import { GiphySettingsContext } from "./GiphySettings";
 import { LoginView } from "./LoginView";
 import { useMemberModerationMenu } from "./MemberModerationMenu";
 import { NavigationRail } from "./NavigationRail";
 import { NewConversationDialog } from "./NewConversationDialog";
-import { SettingsView } from "./SettingsView";
+import { SettingsView, type SettingsPage } from "./SettingsView";
 import { Timeline, type TimelineScrollSnapshot } from "./Timeline";
 import { TopBar } from "./TopBar";
 import { AccountTools, MessageTools, RoomNavigator, RoomTools, ToolDialog } from "./WorkspaceTools";
@@ -83,7 +92,7 @@ export function DelimaApp({ view, actions, brandName = "Delima" }: DelimaAppProp
             onCancelBrowserLogin={actions.onCancelBrowserLogin}
           />
         ) : (
-          <SignedInShell brandName={brandName} view={view} actions={actions} />
+          <SignedInShell key={view.profile.accountAddress} brandName={brandName} view={view} actions={actions} />
         )}
       </div>
     </DelimaErrorBoundary>
@@ -105,6 +114,14 @@ function SignedInShell({
   const [newConversationOpen, setNewConversationOpen] = useState(false);
   const [roomNavigatorOpen, setRoomNavigatorOpen] = useState(false);
   const [accountToolsOpen, setAccountToolsOpen] = useState<"profile" | "verify">();
+  const [giphyKey, setGiphyKey] = useState("");
+  const [settingsStart, setSettingsStart] = useState<SettingsPage>("account");
+  const desktop = isDesktop();
+  const [desktopVersion, setDesktopVersion] = useState<string>();
+  const [updateInfo, setUpdateInfo] = useState<DesktopUpdateInfo>();
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState<string>();
   const workspace = view.connection.isSecondaryTab ? undefined : actions.getMatrixWorkspace?.();
   const [detailsConversationId, setDetailsConversationId] = useState<string>();
   const readDetailsModeration = useCallback(() =>
@@ -128,6 +145,7 @@ function SignedInShell({
       if ((event.metaKey || event.ctrlKey) && event.key === ",") {
         event.preventDefault();
         setMobilePane("list");
+        setSettingsStart("account");
         actions.onNavigate("settings");
       }
     }
@@ -154,8 +172,75 @@ function SignedInShell({
 
   const navigate = useCallback((section: DelimaSection) => {
     if (section === "chat") setMobilePane("list");
+    if (section === "settings") setSettingsStart("account");
     actions.onNavigate(section);
   }, [actions]);
+
+  const checkForUpdates = useCallback(async () => {
+    if (!desktop) return;
+    setCheckingUpdates(true);
+    setUpdateError(undefined);
+    try {
+      const info = await checkDesktopUpdate();
+      setUpdateInfo(info);
+      setDesktopVersion(info.currentVersion);
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : "Updates couldn’t be checked right now.");
+    } finally {
+      setCheckingUpdates(false);
+    }
+  }, [desktop]);
+
+  const installUpdate = useCallback(async () => {
+    if (!desktop) return;
+    setInstallingUpdate(true);
+    setUpdateError(undefined);
+    try {
+      await installDesktopUpdate();
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : "The update couldn’t be installed.");
+    } finally {
+      setInstallingUpdate(false);
+    }
+  }, [desktop]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    let cancelled = false;
+    void desktopAppVersion().then((version) => {
+      if (!cancelled && version) setDesktopVersion(version);
+    });
+    void checkDesktopUpdate().then((info) => {
+      if (!cancelled) {
+        setUpdateInfo(info);
+        setDesktopVersion(info.currentVersion);
+      }
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [desktop]);
+
+  const desktopUpdates = useMemo<DesktopUpdateContextValue | null>(() => (
+    desktop
+      ? {
+          currentVersion: desktopVersion,
+          info: updateInfo,
+          checking: checkingUpdates,
+          installing: installingUpdate,
+          error: updateError,
+          checkForUpdates,
+          installUpdate,
+        }
+      : null
+  ), [checkForUpdates, checkingUpdates, desktop, desktopVersion, installUpdate, installingUpdate, updateError, updateInfo]);
+
+  const giphySettings = useMemo(() => ({
+    key: giphyKey,
+    setKey: setGiphyKey,
+    openApiSettings() {
+      setSettingsStart("api");
+      actions.onNavigate("settings");
+    },
+  }), [actions, giphyKey]);
 
   function finishResize(width = paneWidthRef.current) {
     const clamped = clampPaneWidth(width);
@@ -181,6 +266,8 @@ function SignedInShell({
   const rootStyle = { "--conversation-pane-width": `${paneWidth}px` } as CSSProperties;
 
   return (
+    <DesktopUpdateContext.Provider value={desktopUpdates}>
+    <GiphySettingsContext.Provider value={giphySettings}>
     <div className={styles.appShell} style={rootStyle}>
       <TopBar
         brandName={brandName}
@@ -248,6 +335,8 @@ function SignedInShell({
                   key={view.activeConversation.id}
                   conversation={view.activeConversation}
                   connection={view.connection}
+                  currentUserId={view.profile.accountAddress}
+                  blockedUserIds={view.settings.security.blockedUserIds}
                   actions={actions}
                   timelinePositionStore={timelinePositionStore}
                   onBack={() => setMobilePane("list")}
@@ -270,6 +359,8 @@ function SignedInShell({
           />
         ) : (
           <SettingsView
+            key={settingsStart}
+            initialPage={settingsStart}
             settings={view.settings}
             theme={view.theme}
             currentUserId={view.profile.accountAddress}
@@ -332,12 +423,16 @@ function SignedInShell({
         />
       ) : null}
     </div>
+    </GiphySettingsContext.Provider>
+    </DesktopUpdateContext.Provider>
   );
 }
 
 function ConversationView({
   conversation,
   connection,
+  currentUserId,
+  blockedUserIds,
   actions,
   roomCallUrl,
   timelinePositionStore,
@@ -346,6 +441,8 @@ function ConversationView({
 }: {
   conversation: ConversationViewModel;
   connection: ConnectionViewModel;
+  currentUserId: string;
+  blockedUserIds?: readonly string[];
   actions: DelimaActions;
   roomCallUrl?: string;
   timelinePositionStore: Map<string, TimelineScrollSnapshot>;
@@ -505,6 +602,9 @@ function ConversationView({
         <Composer
           key={conversation.id}
           conversation={conversation}
+          currentUserId={currentUserId}
+          blockedUserIds={blockedUserIds}
+          onLoadMentionCandidates={actions.onLoadMentionCandidates}
           connectionState={connection.state}
           isSecondaryTab={connection.isSecondaryTab}
           replyTo={visibleReplyTo}

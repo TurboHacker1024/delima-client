@@ -774,6 +774,7 @@ export class DelimaController {
     onGlobalSearch: (request) => this.globalSearch(request),
     onOpenGlobalSearchResult: (result) =>
       this.openGlobalSearchResult(result),
+    onLoadMentionCandidates: async (roomId) => this.gateway?.getMentionCandidates(roomId) ?? [],
     onSearchUsers: (query) => this.searchUsers(query),
     onCreateConversation: (request) => this.createConversation(request),
     onInviteUser: (conversationId, userId) =>
@@ -4445,6 +4446,11 @@ export class DelimaController {
       name,
       participantCount,
       participantNames: completeSmallRoster ? participantNames : [],
+      participantPresence: request.inviteUserIds.map((userId, index) => ({
+        userId,
+        name: participantNames[index],
+        state: "unknown",
+      })),
       membersComplete: completeSmallRoster,
       participantSummary: request.direct
         ? "Direct conversation"
@@ -4496,6 +4502,10 @@ export class DelimaController {
       useDelimaStore.getState().setConversation({
         ...detail,
         participantCount,
+        participantPresence: [
+          ...(detail.participantPresence ?? []),
+          { userId: clean, name: displayName, state: "unknown" },
+        ],
         participantNames: completeSmallRoster
           ? [...currentNames, displayName]
           : [],

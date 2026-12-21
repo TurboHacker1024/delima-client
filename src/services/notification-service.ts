@@ -1,3 +1,10 @@
+import {
+  isDesktop,
+  isDesktopNotificationGranted,
+  requestDesktopNotificationPermission,
+  sendDesktopNotification,
+} from "../platform/desktop";
+
 export type NotificationPermissionState =
   | "unsupported"
   | "default"
@@ -50,18 +57,37 @@ export class BrowserNotificationService {
   private readonly isDevelopment: boolean;
   private backgroundDelivery: BackgroundDeliveryState = "unsupported";
   private serviceWorkerBound = false;
+  private desktopPermission: NotificationPermissionState | undefined;
 
   public constructor(options: NotificationServiceOptions) {
     this.onOpen = options.onOpen;
     this.isDevelopment = options.isDevelopment ?? false;
+    if (isDesktop()) {
+      void isDesktopNotificationGranted().then((granted) => {
+        this.desktopPermission = granted ? "granted" : "default";
+      });
+    }
   }
 
   public permission(): NotificationPermissionState {
+    if (isDesktop()) {
+      return this.desktopPermission ?? "default";
+    }
     if (typeof Notification === "undefined") return "unsupported";
     return Notification.permission;
   }
 
   public async requestPermission(): Promise<NotificationPermissionState> {
+    if (isDesktop()) {
+      const granted = await isDesktopNotificationGranted();
+      if (granted) {
+        this.desktopPermission = "granted";
+        return "granted";
+      }
+      const next = await requestDesktopNotificationPermission();
+      this.desktopPermission = next;
+      return next;
+    }
     if (typeof Notification === "undefined") return "unsupported";
     if (Notification.permission !== "default") return Notification.permission;
 
@@ -134,7 +160,17 @@ export class BrowserNotificationService {
 
   public show(candidate: NotificationCandidate): NotificationDecision {
     const decision = this.decide(candidate);
-    if (!decision.shouldNotify || typeof Notification === "undefined") {
+    if (!decision.shouldNotify) {
+      return decision;
+    }
+
+    if (isDesktop()) {
+      this.delivered.add(candidate.eventId);
+      void sendDesktopNotification(candidate.conversationName, candidate.preview);
+      return decision;
+    }
+
+    if (typeof Notification === "undefined") {
       return decision;
     }
 

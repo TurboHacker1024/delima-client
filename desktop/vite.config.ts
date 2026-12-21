@@ -25,7 +25,6 @@ export default defineConfig(({ mode }) => {
       ...Object.fromEntries(publicSettings.map((key) => [
         `process.env.${key}`, JSON.stringify(environment[key] ?? ""),
       ])),
-      "process.env.NEXT_PUBLIC_DELIMA_GIPHY_API_KEY": '""',
     },
     server: { host: "127.0.0.1", port: 1420, strictPort: true },
     build: { outDir: "../dist/desktop", emptyOutDir: true, target: "es2022" },

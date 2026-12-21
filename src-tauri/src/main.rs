@@ -1,8 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod sign_in;
+mod updater;
 
-use std::{env, fs, path::PathBuf};
 use tauri::{
     AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse,
 };
@@ -26,36 +26,6 @@ fn open_web_link(app: &AppHandle, url: &Url) {
     }
 }
 
-fn configured_giphy_key(path: Option<PathBuf>) -> Option<String> {
-    let clean = |value: &str| {
-        let value = value.trim();
-        (!value.is_empty()
-            && value.len() <= 256
-            && value
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-        .then(|| value.to_owned())
-    };
-    if let Some(key) = env::var("DELIMA_GIPHY_API_KEY")
-        .ok()
-        .and_then(|value| clean(&value))
-    {
-        return Some(key);
-    }
-    let content = fs::read_to_string(path?).ok()?;
-    content
-        .lines()
-        .find_map(|line| clean(line.strip_prefix("DELIMA_GIPHY_API_KEY=")?))
-}
-
-#[tauri::command]
-fn desktop_giphy_key() -> Option<String> {
-    let path = env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .map(|directory| directory.join("Delima").join("giphy.env"));
-    configured_giphy_key(path)
-}
-
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -65,6 +35,9 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(updater::plugin())
         .manage(sign_in::DesktopSignIn::default())
         .setup(|app| {
             let navigation_app = app.handle().clone();
@@ -89,10 +62,12 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            desktop_giphy_key,
             sign_in::prepare_desktop_sign_in,
             sign_in::receive_desktop_sign_in,
             sign_in::cancel_desktop_sign_in,
+            updater::desktop_app_version,
+            updater::desktop_update_check,
+            updater::desktop_update_install,
         ])
         .run(tauri::generate_context!())
         .expect("Delima could not start");

@@ -1142,7 +1142,7 @@ function MessageRow({
 
   return (
     <article
-      className={`${styles.message} ${grouped ? styles.messageGrouped : ""}`}
+      className={`${styles.message} ${grouped ? styles.messageGrouped : ""} ${message.isHighlight && !message.isOwn && !message.isRedacted ? styles.messageHighlight : ""}`}
       data-message-id={message.id}
       aria-label={`${message.senderName}, ${formatTime(message.timestamp)}: ${accessibleMessageText(message)}`}
       aria-keyshortcuts={onOpenMemberModeration ? "F10 Shift+F10" : "F10"}

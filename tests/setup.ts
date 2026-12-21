@@ -36,3 +36,19 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: () => false,
   }),
 });
+
+if (typeof Blob !== "undefined" && typeof Blob.prototype.stream !== "function") {
+  Blob.prototype.stream = function stream() {
+    const bufferPromise = this.arrayBuffer();
+    return new ReadableStream({
+      async start(controller) {
+        try {
+          controller.enqueue(new Uint8Array(await bufferPromise));
+          controller.close();
+        } catch (error) {
+          controller.error(error);
+        }
+      },
+    });
+  };
+}

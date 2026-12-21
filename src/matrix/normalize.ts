@@ -692,6 +692,16 @@ function privacyUnreadCounts(
     } catch {
       // A missing push-rule evaluation cannot invent a mention.
     }
+    if (!highlighted) {
+      const mentions = event.getContent?.()?.["m.mentions"];
+      const userIds =
+        mentions && typeof mentions === "object"
+          ? (mentions as { readonly user_ids?: unknown }).user_ids
+          : undefined;
+      if (Array.isArray(userIds) && userIds.includes(currentUserId)) {
+        highlighted = true;
+      }
+    }
     candidates.push({
       index,
       blocked: blockedUserIds.has(senderId),

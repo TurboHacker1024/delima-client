@@ -38,4 +38,13 @@ Use `npm run desktop:dev` for the Tauri window with live frontend changes. The s
 
 Set `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` to include the optional external call fallback.
 
-For GIPHY, set the `DELIMA_GIPHY_API_KEY` environment variable before launching or set the same variable in `%LOCALAPPDATA%\Delima\giphy.env`. Restart Delima after changing it. Windows and the local Docker setup can use the same file. The key is delivered to the web UI for direct GIPHY requests. Keep the configuration file outside the repository and installer.
+To enable GIF search, add your own key in **Settings → API keys**. Delima keeps it in memory until you sign out or close the app. Older installations may still have a local GIPHY environment file. Remove it once the old key has been rotated and the new app is installed.
+
+## GitHub releases and automatic updates
+
+The [Windows release workflow](../.github/workflows/windows-release.yml) compiles `Delima_<version>_x64-setup.exe` and `delima-desktop.exe` whenever a GitHub Release is published (or via **Actions → Windows Release → Run workflow**).
+
+In the desktop app, open **Settings → Updates** to check GitHub for a newer release:
+
+- **With signing configured:** Delima downloads the signed installer, verifies its signature, installs it, and restarts automatically. To enable signed auto-updates, generate a Tauri signing keypair with `npx tauri signer generate` and add `TAURI_SIGNING_PRIVATE_KEY` (plus `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if encrypted) and `DELIMA_UPDATER_PUBKEY` to your repository's GitHub Actions secrets/variables.
+- **Without signing secrets:** The workflow still builds and attaches the Windows installer to each release, and **Settings → Updates** opens the GitHub release installer in your browser when a newer version is published.

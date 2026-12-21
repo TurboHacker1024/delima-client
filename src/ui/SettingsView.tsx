@@ -1,6 +1,6 @@
 "use client";
 
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useContext, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Bell,
@@ -13,10 +13,12 @@ import {
   LockKeyhole,
   Monitor,
   Moon,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
   Sun,
+  UserRound,
   BookOpen,
   Waves,
   UserX,
@@ -30,9 +32,12 @@ import type {
   VerificationSasViewModel,
 } from "./types";
 import { useModalFocus } from "./useModalFocus";
+import { DesktopUpdateContext, DesktopUpdateSettings } from "./DesktopUpdates";
+import { GiphySettings } from "./GiphySettings";
 import styles from "./DelimaApp.module.css";
 
 interface SettingsViewProps {
+  initialPage?: SettingsPage;
   settings: DelimaSettingsViewModel;
   theme: ThemePreference;
   currentUserId?: string;
@@ -52,6 +57,18 @@ interface SettingsViewProps {
   onInterruptEncryptionTrust?(): void;
   onSetUserBlocked?(userId: string, blocked: boolean): Promise<void>;
 }
+
+const settingsPages = [
+  { id: "account", title: "Account", icon: UserRound },
+  { id: "appearance", title: "Appearance", icon: Sun },
+  { id: "notifications", title: "Notifications", icon: Bell },
+  { id: "security", title: "Security", icon: ShieldCheck },
+  { id: "blocked", title: "Blocked people", icon: UserX },
+  { id: "api", title: "API keys", icon: KeyRound },
+  { id: "updates", title: "Updates", icon: RefreshCw },
+] as const;
+
+export type SettingsPage = typeof settingsPages[number]["id"];
 
 const MATRIX_USER_ID = /^@[^\s:]+:[^\s]+$/u;
 
@@ -75,6 +92,7 @@ const notificationModes: readonly { value: NotificationMode; label: string; desc
 ];
 
 export function SettingsView({
+  initialPage = "account",
   settings,
   theme,
   currentUserId,
@@ -91,6 +109,12 @@ export function SettingsView({
   onInterruptEncryptionTrust,
   onSetUserBlocked,
 }: SettingsViewProps) {
+  const [page, setPage] = useState(initialPage);
+  const pageContent = useRef<HTMLDivElement>(null);
+  const desktopUpdates = useContext(DesktopUpdateContext);
+  const visiblePages = desktopUpdates
+    ? settingsPages
+    : settingsPages.filter((entry) => entry.id !== "updates");
   const notifications = settings.notifications;
   const security = settings.security;
   const [requestingNotifications, setRequestingNotifications] = useState(false);
@@ -341,27 +365,38 @@ export function SettingsView({
   return (
     <main className={styles.sectionView} aria-labelledby="settings-title">
       <header className={styles.sectionHeader}>
-        <div>
-          <span className={styles.eyebrow}>Preferences</span>
-          <h1 id="settings-title">Settings</h1>
-          <p>Choose how Delima looks, alerts you, and protects your privacy.</p>
-        </div>
+        <h1 id="settings-title">Settings</h1>
       </header>
-      <div className={`${styles.sectionScroll} ${styles.settingsScroll}`}>
-        {settings.accountManagementUrl || onOpenMatrixAccount ? (
+      <div className={styles.settingsLayout}>
+        <nav className={styles.settingsNavigation} aria-label="Settings pages">
+          {visiblePages.map(({ id, title, icon: Icon }) => (
+            <button key={id} type="button" aria-current={page === id ? "page" : undefined} onClick={() => {
+              setPage(id);
+              if (pageContent.current) pageContent.current.scrollTop = 0;
+            }}>
+              <Icon aria-hidden="true" />
+              {title}
+            </button>
+          ))}
+        </nav>
+        <div ref={pageContent} className={`${styles.sectionScroll} ${styles.settingsScroll}`}>
+        {page === "account" ? (
           <section className={styles.settingsSection} aria-labelledby="account-title">
             <div className={styles.settingsHeading}>
-              <ExternalLink aria-hidden="true" />
-              <div><h2 id="account-title">Matrix account</h2><p>Manage your profile, devices, and account notification rules.</p></div>
+              <h2 id="account-title">Account</h2>
+              <p>{currentUserId ? `Signed in as ${currentUserId}` : "Manage your profile, signed-in devices, and alert words."}</p>
             </div>
-            {onOpenMatrixAccount ? <button type="button" className={styles.secondaryButton} onClick={onOpenMatrixAccount}>Profile, sessions, and keywords</button> : null}
-            {settings.accountManagementUrl ? <a className={styles.secondaryButton} href={settings.accountManagementUrl} target="_blank" rel="noopener noreferrer">Manage Matrix account</a> : null}
+            <div className={styles.settingsActions}>
+              {onOpenMatrixAccount ? <button type="button" className={styles.secondaryButton} onClick={onOpenMatrixAccount}>Profile, devices, and keywords</button> : null}
+              {settings.accountManagementUrl ? <a className={styles.secondaryButton} href={settings.accountManagementUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Manage Matrix account</a> : null}
+            </div>
           </section>
         ) : null}
+        {page === "appearance" ? (
         <section className={styles.settingsSection} aria-labelledby="appearance-title">
           <div className={styles.settingsHeading}>
-            <Sun aria-hidden="true" />
-            <div><h2 id="appearance-title">Appearance</h2><p>Choose a theme for this device.</p></div>
+            <h2 id="appearance-title">Appearance</h2>
+            <p>Pick how Delima looks on this device.</p>
           </div>
           <fieldset className={styles.themeChoices}>
             <legend className={styles.srOnly}>Theme</legend>
@@ -374,26 +409,27 @@ export function SettingsView({
               </label>
             ))}
           </fieldset>
-        </section>
+        </section>) : null}
 
+        {page === "notifications" ? (
         <section className={styles.settingsSection} aria-labelledby="notifications-title">
           <div className={styles.settingsHeading}>
-            <Bell aria-hidden="true" />
-            <div><h2 id="notifications-title">Notifications</h2><p>Control alerts from this browser.</p></div>
+            <h2 id="notifications-title">Notifications</h2>
+            <p>Choose when Delima alerts you on this device.</p>
           </div>
-          <div className={styles.settingsBody}>
+          <div>
             {!notifications.supported ? (
-              <div className={styles.settingNotice}><strong>Browser notifications aren’t available</strong><p>You’ll still see unread activity while Delima is open.</p></div>
+              <div className={styles.settingNotice}><strong>Notifications aren’t available here</strong><p>You’ll still see unread messages and mentions while Delima is open.</p></div>
             ) : notifications.permission === "default" ? (
               <div className={styles.settingAction}>
-                <div><strong>Get notified about new activity</strong><p>{notifications.description ?? "Delima will ask this browser for permission only after you choose to continue."}</p></div>
+                <div><strong>Turn on alerts for new messages</strong><p>{notifications.description ?? "Delima will ask for permission before showing alerts."}</p></div>
                 {onRequestNotificationPermission ? <button type="button" disabled={requestingNotifications} onClick={() => void requestNotifications()}>{requestingNotifications ? "Requesting…" : "Set up notifications"}</button> : null}
               </div>
             ) : notifications.permission === "denied" ? (
-              <div className={styles.settingNotice} role="status"><strong>Notifications are blocked</strong><p>Update this site’s permission in your browser settings.</p></div>
+              <div className={styles.settingNotice} role="status"><strong>Notifications are turned off</strong><p>Allow notifications for Delima in your browser or system settings.</p></div>
             ) : onNotificationsEnabledChange ? (
               <label className={styles.toggleRow}>
-                <span><strong>Conversation notifications</strong><small>Show browser alerts while Delima is open.</small></span>
+                <span><strong>Message alerts</strong><small>Show alerts while Delima is open.</small></span>
                 <input type="checkbox" role="switch" checked={notifications.enabled} onChange={(event) => onNotificationsEnabledChange(event.currentTarget.checked)} />
               </label>
             ) : null}
@@ -414,7 +450,7 @@ export function SettingsView({
             {notifications.permission === "granted" && notifications.enabled && onQuietHoursChange ? (
               <div className={styles.quietHours}>
                 <label className={styles.toggleRow}>
-                  <span><strong>Quiet hours</strong><small>Pause alerts during a recurring time window.</small></span>
+                  <span><strong>Quiet hours</strong><small>Pause alerts at the same time each day.</small></span>
                   <input type="checkbox" role="switch" checked={quietHours.enabled} onChange={(event) => onQuietHoursChange({ ...quietHours, enabled: event.currentTarget.checked })} />
                 </label>
                 {quietHours.enabled ? (
@@ -429,19 +465,20 @@ export function SettingsView({
             {notifications.error ? <p className={styles.settingError} role="alert">{notifications.error}</p> : null}
             {notificationRequestError ? <p className={styles.settingError} role="alert">{notificationRequestError}</p> : null}
             {notifications.backgroundDelivery === "unconfigured" ? (
-              <p className={styles.limitation}>Delima is ready to receive background push, but this deployment still needs a Matrix push gateway and web-push credentials before alerts can arrive after the browser closes.</p>
+              <p className={styles.limitation}>Keep Delima open to receive alerts. The server hasn’t been set up to send them in the background.</p>
             ) : notifications.backgroundDelivery === "unsupported" ? (
-              <p className={styles.limitation}>This browser can’t install Delima’s background-notification receiver. Alerts work while Delima is open.</p>
+              <p className={styles.limitation}>Alerts work while Delima is open.</p>
             ) : (
-              <p className={styles.limitation}>Background delivery is ready. Your browser may still suppress alerts under its system notification rules.</p>
+              <p className={styles.limitation}>Delima can send alerts in the background if your device allows them.</p>
             )}
           </div>
-        </section>
+        </section>) : null}
 
+        {page === "security" ? (
         <section className={styles.settingsSection} aria-labelledby="security-title">
           <div className={styles.settingsHeading}>
-            <ShieldCheck aria-hidden="true" />
-            <div><h2 id="security-title">Security</h2><p>Verify this device, recover encrypted history, and manage blocked people.</p></div>
+            <h2 id="security-title">Security</h2>
+            <p>Verify this device and restore encrypted messages.</p>
           </div>
           <div className={styles.capabilityList}>
             <Capability available={security.encryptedMessagingAvailable} label="End-to-end encryption" detail={security.encryptedMessagingAvailable ? "Messages and attachments are encrypted in secure conversations." : "Encryption could not start for this session."} />
@@ -478,14 +515,13 @@ export function SettingsView({
           </div>
           {securityError ? <p className={styles.securityError} role="alert"><AlertCircle aria-hidden="true" />{securityError}</p> : null}
           <div className={styles.securityNotice}><LockKeyhole aria-hidden="true" /><p>{security.browserStorageNotice ?? "Use a trusted device and sign out when you’re finished on a shared computer."}</p></div>
+        </section>) : null}
 
-          <div className={styles.blockedPeople}>
-            <div className={styles.blockedPeopleHeading}>
-              <UserX aria-hidden="true" />
-              <span>
-                <h3>Blocked people</h3>
-                <p>Hide someone’s messages and activity across Delima.</p>
-              </span>
+        {page === "blocked" ? (
+          <section className={styles.settingsSection} aria-labelledby="blocked-people-title">
+            <div className={styles.settingsHeading}>
+              <h2 id="blocked-people-title">Blocked people</h2>
+              <p>Hide someone’s messages and activity in Delima.</p>
             </div>
             {onSetUserBlocked ? (
               <form
@@ -553,10 +589,29 @@ export function SettingsView({
             {blockedUserError ? <p className={styles.blockedPeopleError} role="alert"><AlertCircle aria-hidden="true" />{blockedUserError}</p> : null}
             <div className={styles.blockingNotice}>
               <ShieldAlert aria-hidden="true" />
-              <p><strong>Blocking changes what you see.</strong> Delima hides their messages and activity, appears offline while anyone is blocked, and uses private read receipts in shared rooms. Blocking does not remove someone from shared rooms, where other members may still see your profile, membership, and messages you send.</p>
+              <p>When you block someone, Delima shows you as offline and sends private read receipts in shared rooms. People in those rooms can still see your profile and the messages you send there.</p>
             </div>
-          </div>
-        </section>
+          </section>
+        ) : null}
+        {page === "api" ? (
+          <section className={styles.settingsSection} aria-labelledby="api-keys-title">
+            <div className={styles.settingsHeading}>
+              <h2 id="api-keys-title">API keys</h2>
+              <p>Add your own keys for optional extras like GIF search.</p>
+            </div>
+            <GiphySettings />
+          </section>
+        ) : null}
+        {page === "updates" && desktopUpdates ? (
+          <section className={styles.settingsSection} aria-labelledby="updates-title">
+            <div className={styles.settingsHeading}>
+              <h2 id="updates-title">Updates</h2>
+              <p>Check GitHub for newer Windows versions of Delima.</p>
+            </div>
+            <DesktopUpdateSettings />
+          </section>
+        ) : null}
+        </div>
       </div>
 
       {sas ? <SasDialog sas={sas} returnFocusRef={modalReturnFocusRef} onResolve={resolveSas} /> : null}

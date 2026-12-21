@@ -1586,6 +1586,24 @@ export class MatrixSdkGateway implements MatrixGateway {
     return downloadMatrixAttachment(this.requireClient(), request);
   }
 
+  /** Only expand a lazy roster after the user explicitly starts a mention. */
+  public async getMentionCandidates(roomId: string) {
+    const client = this.requireClient();
+    const session = this.requireSession();
+    const epoch = this.operationEpoch;
+    const room = client.getRoom(roomId);
+    if (!room || room.getMyMembership?.() !== "join") return [];
+    if (!room.membersLoaded?.() && this._connectionState.status === "connected") {
+      await room.loadMembersIfNeeded?.().catch(() => undefined);
+    }
+    if (!this.isCurrent(client, session, epoch) || client.getRoom(roomId) !== room) return [];
+    return (room.getJoinedMembers?.() ?? room.getMembers?.() ?? [])
+      .filter(({ userId, membership }) =>
+        userId !== session.userId && !this.ignoredUserIds.has(userId) &&
+        (membership === undefined || membership === "join"))
+      .map(({ userId, name, rawDisplayName }) => ({ userId, displayName: name ?? rawDisplayName }));
+  }
+
   public async searchUsers(
     query: string,
     limit?: number,

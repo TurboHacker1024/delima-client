@@ -106,6 +106,7 @@ export interface MessageViewModel {
   canEdit?: boolean;
   canDelete?: boolean;
   canReact?: boolean;
+  isHighlight?: boolean;
   readBy?: readonly {
     userId: string;
     name: string;
@@ -405,6 +406,7 @@ export interface DelimaActions {
   onOpenGlobalSearchResult?(
     result: GlobalSearchResultViewModel,
   ): void | Promise<void>;
+  onLoadMentionCandidates?(conversationId: string): Promise<readonly UserDirectoryItemViewModel[]>;
   onSearchUsers?(query: string): Promise<readonly UserDirectoryItemViewModel[]>;
   onCreateConversation?(request: CreateConversationViewRequest): Promise<string>;
   onInviteUser?(conversationId: string, userId: string): Promise<void>;

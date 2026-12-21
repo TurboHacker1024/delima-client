@@ -4,13 +4,18 @@ import { KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useS
 import { AlertCircle, File, Image as ImageIcon, LoaderCircle, Mic, Paperclip, Reply, Send, Smile, Square, Type, WifiOff, X } from "lucide-react";
 import { formatFileSize, isSafeInlineImage, validateAttachment } from "@/src/domain/media";
 import { renderFormattedDraft } from "@/src/domain/formatted-draft";
-import type { ConnectionState, ConversationViewModel, MessageViewModel } from "./types";
+import type { ConnectionState, ConversationViewModel, DelimaActions, MessageViewModel } from "./types";
+import { Avatar } from "./Avatar";
 import { EmojiPicker } from "./EmojiPicker";
 import { GifPicker } from "./GifPicker";
+import { useMentions } from "./useMentions";
 import styles from "./DelimaApp.module.css";
 
 interface ComposerProps {
   conversation: ConversationViewModel;
+  currentUserId?: string;
+  blockedUserIds?: readonly string[];
+  onLoadMentionCandidates?: DelimaActions["onLoadMentionCandidates"];
   connectionState: ConnectionState;
   isSecondaryTab?: boolean;
   replyTo?: MessageViewModel;
@@ -28,6 +33,9 @@ interface ComposerProps {
 
 export function Composer({
   conversation,
+  currentUserId = "",
+  blockedUserIds,
+  onLoadMentionCandidates,
   connectionState,
   isSecondaryTab,
   replyTo,
@@ -38,6 +46,9 @@ export function Composer({
   onSendFormatted,
   onSendAttachment,
 }: ComposerProps) {
+  const listId = useId();
+  const mentions = useMentions(conversation, currentUserId, blockedUserIds, onLoadMentionCandidates);
+  const showingMentions = mentions.options.length > 0;
   const hintId = useId();
   const errorId = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -104,6 +115,18 @@ export function Composer({
     onTypingChange?.(value.trim().length > 0);
   }
 
+  function insertMention(userId: string) {
+    const { token } = mentions;
+    if (!token) return;
+    const suffix = draft.slice(token.end);
+    const spacer = !suffix || !/^[\s.,!?;:)}\]]/u.test(suffix) ? " " : "";
+    const prefix = draft.slice(0, token.start) + userId + spacer;
+    nextCaret.current = prefix.length + (suffix.startsWith(" ") ? 1 : 0);
+    mentions.close();
+    updateDraft(prefix + suffix);
+    textareaRef.current?.focus();
+  }
+
   function insertEmoji(emoji: string) {
     const textarea = textareaRef.current;
     const start = textarea?.selectionStart ?? draft.length;
@@ -129,6 +152,7 @@ export function Composer({
     const body = draft.trim();
     const draftAtSend = draft;
     if ((!body && !selectedFile) || sendLock.current || recording) return;
+    mentions.close();
     sendLock.current = true;
     setSending(true);
     setError(undefined);
@@ -247,7 +271,25 @@ export function Composer({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (event.nativeEvent.isComposing) return;
+    if (showingMentions && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        mentions.move(event.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault();
+        insertMention(mentions.options[mentions.index].userId);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        mentions.close();
+        return;
+      }
+    }
+    if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       void send();
     }
@@ -306,6 +348,28 @@ export function Composer({
         <button type="button" className={styles.secondaryButton} onMouseDown={(event) => event.preventDefault()} onClick={() => wrapSelection("```\n", "\n```")}>Code block</button>
       </div> : null}
       <div className={styles.composerBox}>
+        {showingMentions ? (
+          <div role="listbox" id={listId} aria-label="Mention someone" className={styles.mentionList}>
+            {mentions.options.map(({ userId, displayName, avatarUrl }, index) => (
+              <button
+                type="button"
+                key={userId}
+                id={`${listId}-${index}`}
+                role="option"
+                tabIndex={-1}
+                aria-selected={index === mentions.index}
+                ref={(element) => {
+                  if (index === mentions.index) element?.scrollIntoView?.({ block: "nearest" });
+                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => insertMention(userId)}
+              >
+                <Avatar name={displayName || userId} src={avatarUrl} size="small" />
+                <span><strong>{displayName || userId}</strong><small>{userId}</small></span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         {onSendAttachment ? (
           <>
             <input
@@ -340,7 +404,17 @@ export function Composer({
           placeholder={selectedFile ? "Add a caption (optional)" : `Message ${conversation.name}`}
           aria-describedby={error ? errorId : isOffline || isSecondaryTab ? hintId : undefined}
           disabled={isDisabled}
-          onChange={(event) => updateDraft(event.currentTarget.value)}
+          aria-autocomplete="list"
+          aria-controls={showingMentions ? listId : undefined}
+          aria-activedescendant={showingMentions ? `${listId}-${mentions.index}` : undefined}
+          onChange={(event) => {
+            mentions.update(event.currentTarget);
+            updateDraft(event.currentTarget.value);
+          }}
+          onClick={(event) => mentions.update(event.currentTarget)}
+          onKeyUp={(event) => {
+            if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) mentions.update(event.currentTarget);
+          }}
           onKeyDown={handleKeyDown}
           onPaste={(event) => {
             if (!onSendAttachment || sending || isDisabled || recording) return;
@@ -352,7 +426,7 @@ export function Composer({
             chooseFile(file.name ? file : new globalThis.File([file], `clipboard-image.${file.type.split("/")[1]}`, { type: file.type }));
           }}
           onFocus={() => onTypingChange?.(draft.trim().length > 0)}
-          onBlur={() => onTypingChange?.(false)}
+          onBlur={() => { mentions.close(); onTypingChange?.(false); }}
         />
         <button type="button" className={`${styles.composerAction} ${styles.gifButton}`} disabled={sending || isDisabled}
           aria-label="Find a GIF" aria-haspopup="dialog" title="Find a GIF" onClick={() => setGifOpen(true)}>GIF</button>
@@ -379,7 +453,7 @@ export function Composer({
           {sending ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <Send aria-hidden="true" />}
         </button>
       </div>
-      <span className={styles.composerHint}>Enter to send · Shift+Enter for a new line</span>
+      <span className={styles.composerHint}>@ to mention · Enter to send · Shift+Enter for a new line</span>
       {emojiOpen && !isDisabled ? <EmojiPicker title="Insert emoji" onSelect={insertEmoji} onClose={() => setEmojiOpen(false)} /> : null}
       {gifOpen && !isDisabled ? <GifPicker onSelect={insertGif} onClose={() => setGifOpen(false)} /> : null}
     </div>

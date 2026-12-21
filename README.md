@@ -48,7 +48,7 @@ docker build -t delima-client .
 docker run --rm -p 127.0.0.1:3000:3000 delima-client
 ```
 
-Open [http://localhost:3000](http://localhost:3000). See the [deployment guide](docs/DEPLOYMENT.md) for a self-hosted homeserver, HTTPS, the shared GIPHY key, and container upgrades.
+Open [http://localhost:3000](http://localhost:3000). See the [deployment guide](docs/DEPLOYMENT.md) for a self-hosted homeserver, HTTPS, and container upgrades.
 
 ## Commands
 
@@ -69,10 +69,9 @@ Install the browser test dependency once with `npx playwright install chromium`.
 | Variable | Description |
 | --- | --- |
 | `NEXT_PUBLIC_DELIMA_ENABLE_DEMO` | Enables controlled demo fixtures for local QA. Keep it disabled in production. |
-| `DELIMA_GIPHY_API_KEY` | Optional GIPHY web key shared by all visitors to this deployment. Set it at runtime, such as with Docker’s `--env-file`. |
 | `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` | Optional HTTPS origin for a standalone Element Call deployment. |
 
-The `NEXT_PUBLIC_*` values are compiled into browser code. Delima delivers the runtime GIPHY web key to browsers for direct GIPHY requests. The picker loads popular GIFs on opening and searches as you type. [GIPHY API documentation](https://developers.giphy.com/docs/api/)
+GIF search is optional. Each person adds a GIPHY web API key under **Settings → API keys** for their current session. Delima sends searches directly to GIPHY. [GIPHY API documentation](https://developers.giphy.com/docs/api/)
 
 See [Calling from Delima](docs/CALLING.md) for TURN and MatrixRTC setup.
 

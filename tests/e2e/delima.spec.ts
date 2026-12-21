@@ -324,6 +324,7 @@ test("keyboard navigation, global search, and appearance settings work end to en
   await test.step("14. Theme switching applies immediately and persists across reload", async () => {
     await page.keyboard.press("Control+,");
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
     const lightTheme = page.getByRole("radio", { name: /Light/ });
     await lightTheme.focus();
     await lightTheme.press("Space");
@@ -455,6 +456,7 @@ test("Unicode emoji, GIF attachments, and theme preferences work together", asyn
   await expect(page.getByRole("menuitemradio", { name: "Do not disturb" })).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page.getByText("Ocean", { exact: true }).click();
   await expect(page.getByRole("radio", { name: /Ocean/u })).toBeChecked();
   await page.reload();
@@ -476,7 +478,6 @@ test("GIPHY search shares a normal Matrix link and opens its preview on demand",
     title: "Popular celebration",
     url: "https://giphy.com/gifs/popular-celebration-popular123",
   };
-  await page.addInitScript(() => localStorage.setItem("delima:giphy:key", "fixture-key"));
   await page.route("https://api.giphy.com/v1/gifs/**", (route) => {
     const url = new URL(route.request().url());
     const search = url.pathname.endsWith("/search");
@@ -492,7 +493,16 @@ test("GIPHY search shares a normal Matrix link and opens its preview on demand",
   }));
   await signIn(page);
   await page.getByRole("button", { name: "Find a GIF" }).click();
-  const picker = page.getByRole("dialog", { name: "Find a GIF" });
+  let picker = page.getByRole("dialog", { name: "Find a GIF" });
+  await expect(picker.getByText("Add your own GIPHY API key to search for GIFs.")).toBeVisible();
+  await picker.getByRole("button", { name: "Open API settings" }).click();
+  await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible();
+  await page.getByLabel("GIPHY API key").fill("fixture-key");
+  await page.getByRole("button", { name: "Use key" }).click();
+  await expect(page.getByText("Key set for this session.")).toBeVisible();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Find a GIF" }).click();
+  picker = page.getByRole("dialog", { name: "Find a GIF" });
   await expect(picker.getByRole("button", { name: popular.title })).toBeVisible();
   await expect(picker.getByRole("button", { name: /api key/i })).toHaveCount(0);
   await picker.getByRole("searchbox", { name: "Search GIPHY" }).fill("celebration");
@@ -580,9 +590,10 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Chat" })).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Notifications", exact: true }).click();
 
   const notificationToggle = page.getByRole("switch", {
-    name: /Conversation notifications/u,
+    name: /Message alerts/u,
   });
   await expect(notificationToggle).toBeChecked();
   await page.getByText("Mentions only", { exact: true }).click();
@@ -590,6 +601,7 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
   await page.getByText("Quiet hours", { exact: true }).click();
   await expect(page.getByRole("switch", { name: /Quiet hours/u })).toBeChecked();
 
+  await page.getByRole("button", { name: "Security", exact: true }).click();
   await expect(page.getByText("End-to-end encryption", { exact: true })).toBeVisible();
   await expect(page.getByText("Device approval", { exact: true })).toBeVisible();
   await expect(page.getByText("Recovery and key backup", { exact: true })).toBeVisible();
@@ -698,6 +710,7 @@ test("blocking hides a person across chats and locks their direct conversation",
   await signIn(page);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Blocked people", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Matrix account address" })
     .fill("@jordan:delima.local");
@@ -720,6 +733,7 @@ test("blocking hides a person across chats and locks their direct conversation",
   ).toHaveCount(0);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Blocked people", exact: true }).click();
   await page
     .getByRole("button", { name: "Unblock @jordan:delima.local" })
     .click();
@@ -729,4 +743,22 @@ test("blocking hides a person across chats and locks their direct conversation",
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await conversationOption(page, "Jordan Lee").click();
   await expect(composer(page, "Jordan Lee")).toBeEnabled();
+});
+
+test("room @username mentions autocomplete and send cleanly", async ({ page }) => {
+  await signIn(page);
+  const input = composer(page, "Product design");
+  await input.fill("Can you look, @");
+  const suggestions = page.getByRole("listbox", { name: "Mention someone" });
+  await expect(suggestions.getByRole("option")).toHaveCount(3);
+  await input.press("ArrowDown");
+  await input.press("Enter");
+  await expect(input).toHaveValue("Can you look, @theo:delima.local ");
+  await input.pressSequentially("and @may");
+  await suggestions.getByRole("option", { name: /Maya Chen/u }).click();
+  await expect(input).toHaveValue("Can you look, @theo:delima.local and @maya:delima.local ");
+  await input.press("Enter");
+  await expect(
+    page.getByRole("article").filter({ hasText: "Can you look, @theo:delima.local and @maya:delima.local" }),
+  ).toBeVisible();
 });

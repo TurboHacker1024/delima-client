@@ -1533,6 +1533,66 @@ describe("MatrixSdkGateway", () => {
     ).toMatchObject({ type: "messages", live: false });
   });
 
+  it("marks a live encrypted mention as live once decryption completes", async () => {
+    let decrypted = false;
+    const encryptedMention: MatrixSdkEvent = {
+      ...fakeEvent("$enc-mention"),
+      getSender: () => "@bob:example.test",
+      isEncrypted: () => true,
+      getWireType: () => "m.room.encrypted",
+      getClearContent: () =>
+        decrypted
+          ? {
+              msgtype: "m.text",
+              body: "Ping @alice",
+              "m.mentions": { user_ids: ["@alice:example.test"] },
+            }
+          : null,
+      getContent: () =>
+        decrypted
+          ? {
+              msgtype: "m.text",
+              body: "Ping @alice",
+              "m.mentions": { user_ids: ["@alice:example.test"] },
+            }
+          : {},
+    };
+    const room = fakeRoom([encryptedMention]);
+    const client = fakeClient(room);
+    const { factory } = queuedFactory([
+      { client, storageNamespace: "delima-account" },
+    ]);
+    const gateway = new MatrixSdkGateway({ factory });
+    const received: MatrixGatewayEvent[] = [];
+    gateway.subscribe((gatewayEvent) => received.push(gatewayEvent));
+    await gateway.restoreSession(session());
+    await gateway.start();
+
+    emitSdk(client, "Room.timeline", encryptedMention, room, false, false, {
+      liveEvent: true,
+    });
+    decrypted = true;
+    emitSdk(client, "Event.decrypted", encryptedMention);
+
+    const decryptedEmission = received
+      .filter((gatewayEvent) => gatewayEvent.type === "messages")
+      .at(-1);
+    expect(decryptedEmission).toMatchObject({
+      type: "messages",
+      roomId: room.roomId,
+      mode: "upsert",
+      live: true,
+      messages: [
+        expect.objectContaining({
+          eventId: "$enc-mention",
+          kind: "text",
+          isHighlight: true,
+          isNotifiable: true,
+        }),
+      ],
+    });
+  });
+
   it("projects an archived room event before the client store exposes that room", async () => {
     const joined = fakeRoom();
     const historical = fakeEvent("$archived-history", "!archived:example.test");
