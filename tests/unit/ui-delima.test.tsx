@@ -2,6 +2,7 @@ import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DelimaApp } from "../../src/ui";
+import { DesktopUpdateContext } from "../../src/ui/DesktopUpdates";
 import { SettingsView } from "../../src/ui/SettingsView";
 import { UserPicker } from "../../src/ui/UserPicker";
 import { MatrixGatewayError } from "../../src/matrix/errors";
@@ -429,6 +430,7 @@ describe("Delima UI", () => {
     });
     render(
       <SettingsView
+        initialPage="security"
         settings={{
           notifications: { supported: false, permission: "denied", enabled: false },
           security: {
@@ -485,6 +487,7 @@ describe("Delima UI", () => {
     );
     render(
       <SettingsView
+        initialPage="security"
         settings={{
           notifications: { supported: false, permission: "denied", enabled: false },
           security: {
@@ -523,6 +526,7 @@ describe("Delima UI", () => {
     const onRecoverSecureHistory = vi.fn().mockResolvedValue(undefined);
     render(
       <SettingsView
+        initialPage="security"
         settings={{
           notifications: { supported: false, permission: "denied", enabled: false },
           security: {
@@ -558,10 +562,45 @@ describe("Delima UI", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Finish key backup" })).toBeNull());
   });
 
+  it("checks a decryption password without starting chat recovery", async () => {
+    const onCheckRecoveryCredential = vi.fn().mockResolvedValue(undefined);
+    const onRecoverSecureHistory = vi.fn();
+    render(<SettingsView
+      initialPage="security"
+      settings={{
+        notifications: { supported: false, permission: "denied", enabled: false },
+        security: {
+          encryptedMessagingAvailable: true,
+          deviceVerificationAvailable: true,
+          secureHistoryRecoveryAvailable: true,
+          trustState: trustState({
+            cryptoAvailable: true,
+            deviceTrust: "verified",
+            secureRecovery: "ready",
+            keyBackup: "ready",
+            recoveryMethods: ["passphrase", "recovery-key"],
+          }),
+        },
+      }}
+      theme="light"
+      onThemeChange={vi.fn()}
+      onRecoverSecureHistory={onRecoverSecureHistory}
+      onCheckRecoveryCredential={onCheckRecoveryCredential}
+    />);
+    fireEvent.click(screen.getByRole("button", { name: "Check password or recovery key" }));
+    const dialog = screen.getByRole("dialog", { name: "Check your recovery credential" });
+    fireEvent.change(within(dialog).getByLabelText("Decryption password"), { target: { value: "fixture password" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check" }));
+    expect(await screen.findByText("Your recovery credential matches this account.")).toBeVisible();
+    expect(onCheckRecoveryCredential).toHaveBeenCalledWith("passphrase", "fixture password");
+    expect(onRecoverSecureHistory).not.toHaveBeenCalled();
+  });
+
   it("focuses the recovery secret and safely dismisses recovery dialogs", async () => {
     installAnimationFrame();
     render(
       <SettingsView
+        initialPage="security"
         settings={{
           notifications: { supported: false, permission: "denied", enabled: false },
           security: {
@@ -607,6 +646,7 @@ describe("Delima UI", () => {
     const onInterruptEncryptionTrust = vi.fn(() => finishRecovery?.());
     render(
       <SettingsView
+        initialPage="security"
         settings={{
           notifications: { supported: false, permission: "denied", enabled: false },
           security: {
@@ -656,6 +696,7 @@ describe("Delima UI", () => {
     );
     render(
       <SettingsView
+        initialPage="security"
         settings={{
           notifications: { supported: false, permission: "denied", enabled: false },
           security: {
@@ -785,5 +826,92 @@ describe("Delima UI", () => {
     expect(screen.queryByRole("listbox", { name: "People" })).toBeNull();
     fireEvent.click(add);
     expect(onSelect).toHaveBeenCalledWith({ userId: "@maya:example.org" });
+  });
+
+  it("completes mentions at the caret, excluding self and blocked users", async () => {
+    installAnimationFrame();
+    const send = vi.fn();
+    const load = vi.fn(async () => [
+      { userId: "@alex:example.org", displayName: "Alex Rivera" },
+      { userId: "@blocked:example.org", displayName: "Blocked user" },
+      { userId: "@morgan:example.org", displayName: "Morgan Lee" },
+      { userId: "@sam:example.org", displayName: "Sam Taylor" },
+    ]);
+    function Harness() {
+      const [draft, setDraft] = useState("");
+      const view = signedInView();
+      view.settings.security.blockedUserIds = ["@blocked:example.org"];
+      return (
+        <DelimaApp
+          view={{ ...view, activeConversation: { ...view.activeConversation!, draft } }}
+          actions={actions({
+            onDraftChange: (_, value) => setDraft(value),
+            onSendMessage: send,
+            onLoadMentionCandidates: load,
+          })}
+        />
+      );
+    }
+    render(<Harness />);
+    const input = screen.getByRole("textbox", { name: "Message Design crew" });
+    fireEvent.change(input, { target: { value: "name@example.org" } });
+    expect(load).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "Hello @ everyone", selectionStart: 7, selectionEnd: 7 } });
+    const list = screen.getByRole("listbox", { name: "Mention someone" });
+    await waitFor(() => expect(within(list).getAllByRole("option")).toHaveLength(2));
+    expect(list).not.toHaveTextContent(/Alex Rivera|Blocked user/);
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("listbox", { name: "Mention someone" })).toBeNull();
+    fireEvent.change(input, { target: { value: "Hello @tay everyone", selectionStart: 10, selectionEnd: 10 } });
+    fireEvent.keyDown(input, { key: "Tab" });
+    expect(input).toHaveValue("Hello @sam:example.org everyone");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("switches settings sub-pages including API keys and desktop GitHub updates", async () => {
+    const checkForUpdates = vi.fn().mockResolvedValue(undefined);
+    const installUpdate = vi.fn().mockResolvedValue(undefined);
+    render(
+      <DesktopUpdateContext.Provider
+        value={{
+          currentVersion: "0.1.0",
+          info: {
+            currentVersion: "0.1.0",
+            available: true,
+            canAutoInstall: true,
+            version: "0.2.0",
+            notes: "Faster mentions and updates",
+          },
+          checking: false,
+          installing: false,
+          checkForUpdates,
+          installUpdate,
+        }}
+      >
+        <SettingsView
+          settings={{
+            notifications: { supported: false, permission: "denied", enabled: false },
+            security: {
+              encryptedMessagingAvailable: true,
+              deviceVerificationAvailable: false,
+              secureHistoryRecoveryAvailable: false,
+            },
+          }}
+          theme="light"
+          currentUserId="@alex:example.org"
+          onThemeChange={vi.fn()}
+        />
+      </DesktopUpdateContext.Provider>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Account" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "API keys" }));
+    expect(screen.getByRole("heading", { name: "API keys" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Updates" }));
+    expect(screen.getByText("Installed version: 0.1.0. Delima checks GitHub releases for new Windows versions.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check for updates" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Update available: version 0.2.0");
+    fireEvent.click(screen.getByRole("button", { name: "Install 0.2.0 and restart" }));
+    expect(installUpdate).toHaveBeenCalledTimes(1);
   });
 });

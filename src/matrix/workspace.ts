@@ -12,7 +12,10 @@ import type { Method } from "matrix-js-sdk/lib/http-api/index.js";
 import { isKnownNonChatRoom } from "./chat-rooms";
 import { WorkspaceVerification } from "./workspace-verification";
 import { powerEventLabels } from "../domain/workspace-permissions";
+import { messageMentions } from "./operations";
+import type { MatrixSdkClient, MatrixSdkRoom } from "./sdk-types";
 
+const spaceChild = EventType.SpaceChild;
 const pinned = EventType.RoomPinnedEvents;
 const widgets = "im.vector.modular.widgets";
 const safeUrl = (value: string) => {
@@ -24,7 +27,12 @@ const safeUrl = (value: string) => {
 export interface WorkspaceRoom {
   id: string;
   name: string;
-
+  alias?: string;
+  topic?: string;
+  joined: boolean;
+  space?: boolean;
+  favorite?: boolean;
+  lowPriority?: boolean;
 }
 
 export interface WorkspaceMessage {
@@ -61,6 +69,7 @@ export class MatrixWorkspace {
     private readonly roomGuard: (roomId: string) => void,
     private readonly isBlocked: (userId: string) => boolean,
     private readonly profileChanged: (name: string) => void,
+    private readonly isDiscoveredSpace: (roomId: string) => boolean = () => false,
   ) {}
 
   private joined(roomId: string) {
@@ -77,10 +86,68 @@ export class MatrixWorkspace {
     return context;
   }
 
+  callContext(roomId: string) {
+    const { client, room } = this.joined(roomId);
+    return { client, room };
+  }
+
   listRooms(): WorkspaceRoom[] {
     return this.client().getVisibleRooms()
       .filter((room) => room.getMyMembership() === "join" && !isKnownNonChatRoom(room))
-      .map((room) => ({ id: room.roomId, name: room.name }));
+      .map((room) => ({ id: room.roomId, name: room.name, joined: true }));
+  }
+
+  listDirectoryRooms(): WorkspaceRoom[] {
+    return this.client().getVisibleRooms().filter((room) => room.getMyMembership() === "join").map((room) => ({
+      id: room.roomId, name: room.name, joined: true,
+      space: room.isSpaceRoom() || this.isDiscoveredSpace(room.roomId),
+      favorite: Object.hasOwn(room.tags, "m.favourite"), lowPriority: Object.hasOwn(room.tags, "m.lowpriority"),
+    }));
+  }
+
+  async publicRooms(query: string, since?: string) {
+    const response = await this.client().publicRooms({ limit: 30, since, filter: { generic_search_term: query.trim() } });
+    const joined = new Set(this.listDirectoryRooms().map(({ id }) => id));
+    return {
+      rooms: response.chunk.map((room): WorkspaceRoom => ({
+        id: room.room_id, name: room.name || room.canonical_alias || room.room_id, alias: room.canonical_alias,
+        topic: room.topic, joined: joined.has(room.room_id), space: room.room_type === "m.space",
+      })),
+      next: response.next_batch,
+    };
+  }
+
+  async spaceRooms(space: string, next?: string) {
+    const client = this.client();
+    const result = await client.getRoomHierarchy(space, 50, 1, false, next);
+    return {
+      rooms: result.rooms.filter(({ room_id }) => room_id !== space).map((room): WorkspaceRoom => ({
+        id: room.room_id, name: room.name || room.canonical_alias || room.room_id, alias: room.canonical_alias, topic: room.topic,
+        joined: client.getRoom(room.room_id)?.getMyMembership() === "join", space: room.room_type === "m.space",
+      })),
+      next: result.next_batch,
+    };
+  }
+
+  async createSpace(name: string, isPublic: boolean) {
+    return (await this.client().createRoom({
+      name: name.trim(), creation_content: { type: "m.space" }, visibility: isPublic ? Visibility.Public : Visibility.Private,
+      ...(isPublic ? { initial_state: [{ type: EventType.RoomJoinRules, state_key: "", content: { join_rule: "public" } }] } : {}),
+    })).room_id;
+  }
+
+  async setSpaceChild(spaceId: string, childId: string, include: boolean) {
+    const { client, room } = this.editable(spaceId, spaceChild);
+    if ((!room.isSpaceRoom() && !this.isDiscoveredSpace(spaceId)) || childId === spaceId) throw new Error("Choose a room to add to this Space.");
+    const server = client.getDomain();
+    if (!server) throw new Error("Your Matrix server is unavailable.");
+    if (include) this.joined(childId);
+    await client.sendStateEvent(spaceId, spaceChild, include ? { via: [server] } : {}, childId);
+  }
+
+  canManageSpace(id: string) {
+    const client = this.client();
+    return Boolean(client.getRoom(id)?.currentState.maySendStateEvent(spaceChild, client.getSafeUserId()));
   }
 
   private async readEvent(roomId: string, id: string) {
@@ -125,9 +192,22 @@ export class MatrixWorkspace {
   async sendThread(roomId: string, root: string, latest: string | undefined, body: string) {
     const event = await this.readEvent(roomId, root);
     if (!this.visibleMessage(event) || event.getRelation()?.rel_type === RelationType.Thread) throw new Error("This message can’t start a thread.");
-    const { client } = this.joined(roomId);
+    const { client, room } = this.joined(roomId);
+    if (body.includes("@") && !room.membersLoaded()) {
+      await room.loadMembersIfNeeded().catch(() => undefined);
+    }
+    const mentions = messageMentions(
+      client as unknown as MatrixSdkClient,
+      room as unknown as MatrixSdkRoom,
+      body,
+    );
     const relation = { rel_type: RelationType.Thread as const, event_id: root, is_falling_back: true, "m.in_reply_to": { event_id: latest ?? root } };
-    await client.sendMessage(roomId, root, { msgtype: MsgType.Text, body, "m.relates_to": relation });
+    await client.sendMessage(roomId, root, {
+      msgtype: MsgType.Text,
+      body,
+      ...mentions,
+      "m.relates_to": relation,
+    } as Parameters<MatrixClient["sendMessage"]>[2]);
   }
 
   async forward(roomId: string, id: string, destination: string) {

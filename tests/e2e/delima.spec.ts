@@ -324,6 +324,7 @@ test("keyboard navigation, global search, and appearance settings work end to en
   await test.step("14. Theme switching applies immediately and persists across reload", async () => {
     await page.keyboard.press("Control+,");
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
     const lightTheme = page.getByRole("radio", { name: /Light/ });
     await lightTheme.focus();
     await lightTheme.press("Space");
@@ -461,7 +462,6 @@ test("Unicode emoji, image attachments, and theme preferences work together", as
   await page.getByRole("button", { name: "Send attachment" }).click();
   const message = page.getByRole("article").filter({ hasText: "Well done🎉" });
   await expect(message.getByRole("img", { name: "party.gif" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Find a GIF" })).toHaveCount(0);
   await expect(message.getByRole("button", { name: "Copy image" })).toBeVisible();
   const enlarge = message.getByRole("button", { name: "Enlarge party.gif" });
   await enlarge.click();
@@ -477,12 +477,67 @@ test("Unicode emoji, image attachments, and theme preferences work together", as
   await expect(page.getByRole("menuitemradio", { name: "Do not disturb" })).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+,");
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page.getByText("Ocean", { exact: true }).click();
   await expect(page.getByRole("radio", { name: /Ocean/u })).toBeChecked();
   await page.reload();
   await expect(page.locator('html[data-theme="ocean"]')).toBeVisible();
   await page.getByRole("button", { name: "Open account menu" }).click();
   await expect(page.getByRole("menuitemradio", { name: "Do not disturb" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("GIPHY search shares a normal Matrix link and opens its preview on demand", async ({ page }) => {
+  const gif = {
+    id: "bright123",
+    title: "Bright celebration",
+    url: "https://giphy.com/gifs/bright-celebration-bright123",
+    images: { fixed_width: { url: "https://media0.giphy.com/media/bright123/200w.gif?fixture=1" } },
+  };
+  const popular = {
+    ...gif,
+    id: "popular123",
+    title: "Popular celebration",
+    url: "https://giphy.com/gifs/popular-celebration-popular123",
+  };
+  await page.route("https://api.giphy.com/v1/gifs/**", (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("api_key")).toBe("fixture-key");
+    const search = url.pathname.endsWith("/search");
+    if (search) expect(url.searchParams.get("q")).toBe("celebration");
+    return route.fulfill({
+      json: { data: search ? [gif] : url.pathname.endsWith("/trending") ? [popular] : gif },
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await page.route("https://media0.giphy.com/**", (route) => route.fulfill({
+    contentType: "image/gif",
+    body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+  }));
+  await signIn(page);
+  await page.getByRole("button", { name: "Find a GIF" }).click();
+  let picker = page.getByRole("dialog", { name: "Find a GIF" });
+  await expect(picker.getByText("Add your own GIPHY API key to search for GIFs.")).toBeVisible();
+  await picker.getByRole("button", { name: "Open API settings" }).click();
+  await expect(page.getByRole("heading", { name: "API keys" })).toBeVisible();
+  await page.getByLabel("GIPHY API key").fill("fixture-key");
+  await page.getByRole("button", { name: "Use key" }).click();
+  await expect(page.getByText("Key set for this session.")).toBeVisible();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Find a GIF" }).click();
+  picker = page.getByRole("dialog", { name: "Find a GIF" });
+  await expect(picker.getByRole("button", { name: popular.title })).toBeVisible();
+  await expect(picker.getByRole("button", { name: /api key/i })).toHaveCount(0);
+  await picker.getByRole("searchbox", { name: "Search GIPHY" }).fill("celebration");
+  await picker.getByRole("button", { name: gif.title }).click();
+  await expect(composer(page, "Product design")).toHaveValue(gif.url);
+  await page.getByRole("button", { name: "Send message" }).click();
+  const link = page.getByRole("link", { name: "Open on GIPHY" });
+  await expect(link).toHaveAttribute("href", gif.url);
+  await page.getByRole("button", { name: "Load GIF preview" }).click();
+  await expect(page.getByRole("img", { name: gif.title })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Find a GIF" }).click();
+  await expect(page.getByRole("dialog", { name: "Find a GIF" })).toContainText("Add your own GIPHY API key");
 });
 
 test("Stage 2 attachments, people search, invitations, and room controls work together", async ({
@@ -564,10 +619,9 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Chat" })).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Notifications" }).click();
   const notificationToggle = page.getByRole("switch", {
-    name: /Conversation notifications/u,
+    name: /Message alerts/u,
   });
   await expect(notificationToggle).toBeChecked();
   await page.getByText("Mentions only", { exact: true }).click();
@@ -587,7 +641,7 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
   await sasDialog.getByRole("button", { name: "They match" }).click();
   await expect(page.getByText("Verified by your encrypted account identity.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Set up secure recovery" }).click();
+  await page.getByRole("button", { name: "Set up a decryption password" }).click();
   await page.getByRole("button", { name: "Use only a recovery key instead" }).click();
   const recoveryDialog = page.getByRole("dialog", { name: "Save your recovery key" });
   const recoveryKey = (
@@ -726,9 +780,10 @@ test("room mentions, account themes and password recovery setup", async ({ page 
   await expect(menu.getByRole("menuitemradio", { name: "Ocean" })).toBeChecked();
   await expect(page.locator('html[data-theme="ocean"]')).toBeVisible();
   await menu.getByRole("menuitem", { name: "Settings" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Appearance" }).click();
   await expect(page.getByRole("radio", { name: /Ocean/ })).toBeChecked();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Security" }).click();
-  await page.getByRole("button", { name: "Set up secure recovery" }).click();
+  await page.getByRole("button", { name: "Set up a decryption password" }).click();
   const setup = page.getByRole("dialog", { name: "Create a decryption password" });
   await setup.getByLabel("Decryption password", { exact: true }).fill("demo decryption password");
   await setup.getByLabel("Confirm decryption password").fill("demo decryption password");

@@ -23,6 +23,8 @@ import {
   LockKeyhole,
   MailPlus,
   MessageCircle,
+  Phone,
+  Video,
   RefreshCw,
   ShieldAlert,
   UserX,
@@ -31,12 +33,24 @@ import {
 import { ActivityView, InvitationList } from "./ActivityView";
 import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
+import { CallPanel } from "./CallPanel";
+import { elementCallRoomUrl } from "@/src/domain/call";
+import {
+  checkDesktopUpdate,
+  desktopAppVersion,
+  installDesktopUpdate,
+  isDesktop,
+  type DesktopUpdateInfo,
+} from "@/src/platform/desktop";
 import { ConversationList } from "./ConversationList";
 import { ConversationDetailsDialog } from "./ConversationDetailsDialog";
+import { DesktopUpdateContext, type DesktopUpdateContextValue } from "./DesktopUpdates";
+import { GiphySettingsContext } from "./GiphySettings";
 import { LoginView } from "./LoginView";
 import { useMemberModerationMenu } from "./MemberModerationMenu";
 import { NavigationRail } from "./NavigationRail";
 import { NewConversationDialog } from "./NewConversationDialog";
+import type { SettingsPage } from "./SettingsView";
 import { RecoveryDialog } from "./RecoveryDialog";
 import { Timeline, type TimelineScrollSnapshot } from "./Timeline";
 import { TopBar } from "./TopBar";
@@ -55,8 +69,18 @@ import styles from "./DelimaApp.module.css";
 const MIN_PANE_WIDTH = 248;
 const MAX_PANE_WIDTH = 440;
 const DEFAULT_PANE_WIDTH = 328;
+const MatrixGroupCall = lazy(() => import("./MatrixGroupCall").catch(() => ({
+  default: function UnavailableGroupCall({ fallbackUrl, close }: { fallbackUrl?: string; close(): void }) {
+    return <ToolDialog title="Matrix group call" close={close}>
+      <p role="alert">Couldn’t load the group call. Close this window and try again.</p>
+      {fallbackUrl ? <a href={fallbackUrl} target="_blank" rel="noopener noreferrer">Open call in a new tab</a> : null}
+    </ToolDialog>;
+  },
+})));
+
 const SettingsView = lazy(() => import("./SettingsView").then(({ SettingsView }) => ({ default: SettingsView })));
 const AccountTools = lazy(() => import("./WorkspaceTools").then(({ AccountTools }) => ({ default: AccountTools })));
+const RoomNavigator = lazy(() => import("./WorkspaceTools").then(({ RoomNavigator }) => ({ default: RoomNavigator })));
 const RoomTools = lazy(() => import("./WorkspaceTools").then(({ RoomTools }) => ({ default: RoomTools })));
 const MessageTools = lazy(() => import("./WorkspaceTools").then(({ MessageTools }) => ({ default: MessageTools })));
 
@@ -106,6 +130,15 @@ function SignedInShell({
     assessment.recoveryMethods?.length && assessment.keyBackup !== "ready" &&
     (assessment.keyBackup === "locked" || assessment.secureRecovery === "locked"));
   const [newConversationOpen, setNewConversationOpen] = useState(false);
+  const [roomNavigatorOpen, setRoomNavigatorOpen] = useState(false);
+  const [giphyKey, setGiphyKey] = useState("");
+  const [settingsStart, setSettingsStart] = useState<SettingsPage>("account");
+  const desktop = isDesktop();
+  const [desktopVersion, setDesktopVersion] = useState<string>();
+  const [updateInfo, setUpdateInfo] = useState<DesktopUpdateInfo>();
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState<string>();
   const [invitationsOpen, setInvitationsOpen] = useState(false);
   const [accountToolsOpen, setAccountToolsOpen] = useState(false);
   const workspace = view.connection.isSecondaryTab ? undefined : actions.getMatrixWorkspace?.();
@@ -135,6 +168,7 @@ function SignedInShell({
       if ((event.metaKey || event.ctrlKey) && event.key === ",") {
         event.preventDefault();
         setMobilePane("list");
+        setSettingsStart("account");
         actions.onNavigate("settings");
       }
     }
@@ -164,8 +198,72 @@ function SignedInShell({
 
   const navigate = useCallback((section: DelimaSection) => {
     if (section === "chat") setMobilePane("list");
+    if (section === "settings") setSettingsStart("account");
     actions.onNavigate(section);
   }, [actions]);
+
+  const checkForUpdates = useCallback(async () => {
+    if (!desktop) return;
+    setCheckingUpdates(true);
+    setUpdateError(undefined);
+    try {
+      const info = await checkDesktopUpdate();
+      setUpdateInfo(info);
+      setDesktopVersion(info.currentVersion);
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : "Updates couldn’t be checked right now.");
+    } finally {
+      setCheckingUpdates(false);
+    }
+  }, [desktop]);
+
+  const installUpdate = useCallback(async () => {
+    if (!desktop) return;
+    setInstallingUpdate(true);
+    setUpdateError(undefined);
+    try {
+      await installDesktopUpdate();
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : "The update couldn’t be installed.");
+    } finally {
+      setInstallingUpdate(false);
+    }
+  }, [desktop]);
+
+  useEffect(() => {
+    if (!desktop) return;
+    let cancelled = false;
+    void desktopAppVersion().then((version) => {
+      if (!cancelled && version) setDesktopVersion(version);
+    });
+    void Promise.resolve().then(() => {
+      if (!cancelled) return checkForUpdates();
+    });
+    return () => { cancelled = true; };
+  }, [desktop, checkForUpdates]);
+
+  const desktopUpdates = useMemo<DesktopUpdateContextValue | null>(() => (
+    desktop
+      ? {
+          currentVersion: desktopVersion,
+          info: updateInfo,
+          checking: checkingUpdates,
+          installing: installingUpdate,
+          error: updateError,
+          checkForUpdates,
+          installUpdate,
+        }
+      : null
+  ), [checkForUpdates, checkingUpdates, desktop, desktopVersion, installUpdate, installingUpdate, updateError, updateInfo]);
+
+  const giphySettings = useMemo(() => ({
+    key: giphyKey,
+    setKey: setGiphyKey,
+    openApiSettings() {
+      setSettingsStart("api");
+      actions.onNavigate("settings");
+    },
+  }), [actions, giphyKey]);
 
   function finishResize(width = paneWidthRef.current) {
     const clamped = clampPaneWidth(width);
@@ -191,6 +289,8 @@ function SignedInShell({
   const rootStyle = { "--conversation-pane-width": `${paneWidth}px` } as CSSProperties;
 
   return (
+    <DesktopUpdateContext.Provider value={desktopUpdates}>
+    <GiphySettingsContext.Provider value={giphySettings}>
     <div className={styles.appShell} data-has-invitations={invitations.length > 0} style={rootStyle}>
       <TopBar
         brandName={brandName}
@@ -211,6 +311,7 @@ function SignedInShell({
         onOpenHelp={actions.onOpenHelp}
       />
 
+      {view.call && actions.onControlCall ? <CallPanel key={view.call.roomId} call={view.call} control={actions.onControlCall} /> : null}
       {invitations.length ? (
         <aside className={styles.invitationBanner} aria-label="Pending chat invitations">
           <MailPlus aria-hidden="true" />
@@ -233,6 +334,8 @@ function SignedInShell({
         {view.section === "chat" ? (
           <>
             <div className={styles.conversationListCell}>
+              {workspace && actions.onJoinRoom ? <div className={styles.workspaceRoomLauncher}><button type="button" className={styles.secondaryButton}
+                onClick={() => setRoomNavigatorOpen(true)}><FolderOpen aria-hidden="true" /> Spaces and room directory</button></div> : null}
               <ConversationList
                 conversations={view.conversations}
                 selectedId={view.activeConversationId}
@@ -266,6 +369,7 @@ function SignedInShell({
             <div className={styles.mainConversation}>
               {view.activeConversation ? (
                 <ConversationView
+                  roomCallUrl={elementCallRoomUrl(process.env.NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL, view.activeConversation.id, view.profile.accountAddress)}
                   key={view.activeConversation.id}
                   conversation={view.activeConversation}
                   connection={view.connection}
@@ -295,6 +399,8 @@ function SignedInShell({
         ) : (
           <Suspense fallback={<main className={styles.sectionView}><p role="status">Loading settings…</p></main>}>
           <SettingsView
+            key={settingsStart}
+            initialPage={settingsStart}
             settings={view.settings}
             theme={view.theme}
             currentUserId={view.profile.accountAddress}
@@ -309,6 +415,7 @@ function SignedInShell({
             onOpenDeviceVerification={workspace ? () => setAccountToolsOpen(true) : undefined}
             onSetupSecureRecovery={actions.onSetupSecureRecovery}
             onRecoverSecureHistory={actions.onRecoverSecureHistory}
+            onCheckRecoveryCredential={workspace ? actions.onCheckRecoveryCredential : undefined}
             onInterruptEncryptionTrust={actions.onInterruptEncryptionTrust}
             onSetUserBlocked={actions.onSetUserBlocked}
           />
@@ -350,6 +457,8 @@ function SignedInShell({
           }}
         />
       ) : null}
+      {workspace && actions.onJoinRoom && roomNavigatorOpen ? <Suspense fallback={null}><RoomNavigator workspace={workspace} join={actions.onJoinRoom}
+        openRoom={openConversation} close={() => setRoomNavigatorOpen(false)} /></Suspense> : null}
       {workspace && accountToolsOpen ? <Suspense fallback={null}>
         <AccountTools workspace={workspace} close={() => setAccountToolsOpen(false)} />
       </Suspense> : null}
@@ -381,10 +490,13 @@ function SignedInShell({
         />
       ) : null}
     </div>
+    </GiphySettingsContext.Provider>
+    </DesktopUpdateContext.Provider>
   );
 }
 
 function ConversationView({
+  roomCallUrl,
   conversation,
   connection,
   currentUserId,
@@ -397,6 +509,7 @@ function ConversationView({
 }: {
   conversation: ConversationViewModel;
   connection: ConnectionViewModel;
+  roomCallUrl?: string;
   currentUserId: string;
   onDecrypt?(): void;
   blockedUserIds?: readonly string[];
@@ -406,6 +519,8 @@ function ConversationView({
   onOpenDetails(): void;
 }) {
   const [replyTo, setReplyTo] = useState<ConversationViewModel["messages"][number]>();
+  const [callError, setCallError] = useState("");
+  const [groupCallOpen, setGroupCallOpen] = useState(false);
   const [roomToolsOpen, setRoomToolsOpen] = useState(false);
   const [messageTools, setMessageTools] = useState<MessageViewModel & { eventId: string }>();
   const [openAsThread, setOpenAsThread] = useState(false);
@@ -472,6 +587,19 @@ function ConversationView({
           </h1>
           <p>{conversation.statusText || conversation.participantSummary || "Conversation"}</p>
         </div>
+        {!interactionsDisabled && !connection.isSecondaryTab && connection.state === "connected" && conversation.participantCount === 2 && actions.onStartCall ? <>
+          <button type="button" className={styles.headerAction} aria-label="Start voice call" title="Start voice call" onClick={() => {
+            setCallError("");
+            void actions.onStartCall?.(conversation.id, false).catch(() => setCallError("Couldn’t start a direct call in this room."));
+          }}><Phone aria-hidden="true" /></button>
+          <button type="button" className={styles.headerAction} aria-label="Start video call" title="Start video call" onClick={() => {
+            setCallError("");
+            void actions.onStartCall?.(conversation.id, true).catch(() => setCallError("Couldn’t start a direct call in this room."));
+          }}><Video aria-hidden="true" /></button>
+        </> : null}
+        {workspace && conversation.participantCount !== 2 ? (
+          <button type="button" className={styles.headerAction} onClick={() => setGroupCallOpen(true)} aria-label="Open Matrix group call" title="Open Matrix group call"><Video aria-hidden="true" /></button>
+        ) : null}
         {onDecrypt ? (
           <button type="button" className={styles.decryptAction} onClick={onDecrypt}>
             <LockKeyhole aria-hidden="true" />Decrypt
@@ -492,6 +620,7 @@ function ConversationView({
       </header>
 
       <div className={styles.conversationNotices}>
+        {callError ? <p role="alert">{callError}</p> : null}
         <ConnectionNotice connection={connection} onRetry={actions.onRetryConnection} />
         <BlockedConversationNotice conversation={conversation} />
       </div>
@@ -517,7 +646,7 @@ function ConversationView({
         onMessageTools={workspace ? (message) => { setOpenAsThread(false); setMessageTools(message); } : undefined}
       />
       {moderation.menu}
-      {workspace && roomToolsOpen ? <Suspense fallback={null}><RoomTools workspace={workspace} room={{ id: conversation.id, name: conversation.name }}
+      {workspace && roomToolsOpen ? <Suspense fallback={null}><RoomTools workspace={workspace} room={{ id: conversation.id, name: conversation.name, joined: true }}
         close={() => setRoomToolsOpen(false)} jump={(id) => { setRoomToolsOpen(false); actions.onOpenConversation(conversation.id, id); }}
         openThread={(message) => {
           setRoomToolsOpen(false);
@@ -533,6 +662,10 @@ function ConversationView({
           await actions.onSendAttachment!(destination, file, "", { signal: controller.signal, onProgress: () => undefined });
         } : undefined}
         close={() => setMessageTools(undefined)} /></Suspense> : null}
+      {groupCallOpen && workspace ? <Suspense fallback={<ToolDialog title="Matrix group call" close={() => setGroupCallOpen(false)}>
+        <p role="status">Loading the call…</p>
+      </ToolDialog>}><MatrixGroupCall workspace={workspace} roomId={conversation.id} fallbackUrl={roomCallUrl}
+        close={() => setGroupCallOpen(false)} /></Suspense> : null}
       {conversation.isReadOnly ? (
         <div className={styles.archivedComposer} role="note"><Archive aria-hidden="true" /><span><strong>This chat is archived</strong><small>You can browse retained history, but you can’t send messages after leaving.</small></span></div>
       ) : conversation.isBlockedDirect ? (
@@ -543,10 +676,10 @@ function ConversationView({
         <Composer
           key={conversation.id}
           conversation={conversation}
-          connectionState={connection.state}
           currentUserId={currentUserId}
           blockedUserIds={blockedUserIds}
           onLoadMentionCandidates={actions.onLoadMentionCandidates}
+          connectionState={connection.state}
           isSecondaryTab={connection.isSecondaryTab}
           replyTo={visibleReplyTo}
           onCancelReply={() => setReplyTo(undefined)}

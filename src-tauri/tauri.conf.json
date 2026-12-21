@@ -26,13 +26,20 @@
     ],
     "resources": {
       "../LICENSE": "licenses/Delima.txt",
-      "../docs/THIRD_PARTY_LICENSES.md": "licenses/third-party.md"
+      "../docs/THIRD_PARTY_LICENSES.md": "licenses/third-party.md",
+      "../node_modules/@element-hq/element-call-component/LICENSE-AGPL-3.0": "licenses/Element-Call-AGPL.txt"
     },
     "shortDescription": "Delima Matrix client",
-    "windows": {
-      "nsis": {
-        "installMode": "currentUser",
-        "installerIcon": "icons/icon.ico"
+    "windows": { "nsis": { "installMode": "currentUser", "installerIcon": "icons/icon.ico" } }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/jbrgilbrech/delima-client/releases/latest/download/latest.json"
+      ],
+      "pubkey": "",
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

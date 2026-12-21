@@ -4,7 +4,7 @@
 
 - **Can’t sign in?** Enter your full Matrix ID and select **Find sign-in options**. If discovery fails, enter the HTTPS address of your homeserver’s client API. Your server must allow requests from Delima’s web address.
 - **Browser sign-in fails on localhost?** Some servers require an HTTPS callback. Use an HTTPS deployment or choose single sign-on if offered. Manage your account through your homeserver.
-- **Setting up recovery?** Go to **Settings → Security → Set up secure recovery**. Save your decryption password or recovery key somewhere private before signing out or clearing browser data.
+- **Setting up recovery?** Go to **Settings → Security → Set up a decryption password**. Save your decryption password or recovery key somewhere private before signing out or clearing browser data.
 - **Missing older messages?** Open an encrypted chat or choose **Decrypt chats** in **Settings → Security**. A key-only backup requires the saved key. Delima retries the open chat first. History depends on what the server retained and which message keys your devices or backup still have.
 - **Need to verify a device?** Start verification in **Settings → Security**. Compare the emoji or numbers on both devices and confirm only if they match.
 

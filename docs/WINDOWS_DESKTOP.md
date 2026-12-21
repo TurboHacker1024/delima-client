@@ -33,3 +33,18 @@ The build produces these files.
 | Standalone application executable | `src-tauri/target/release/delima-desktop.exe` |
 
 Use `npm run desktop:dev` for the Tauri window with live frontend changes. The separate frontend build is `npm run desktop:web:build`. Run Rust tests with `cargo test --locked --manifest-path src-tauri/Cargo.toml`.
+
+### Optional configuration
+
+Set `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` to include the optional external call fallback.
+
+To enable GIF search, add your own key in **Settings → API keys**. Delima keeps it in memory until you sign out or close the app. Older installations may still have a local GIPHY environment file. Remove it once the old key has been rotated and the new app is installed.
+
+## GitHub releases and automatic updates
+
+The [Windows release workflow](../.github/workflows/windows-release.yml) builds the release tag and attaches `Delima_<version>_x64-setup.exe` when a GitHub Release is published. Use a version tag such as `v0.2.0`. A manual run produces a workflow artifact for testing.
+
+In the desktop app, open **Settings → Updates** to check GitHub for a newer release:
+
+- **With signing configured:** Delima downloads the signed installer, verifies its signature, installs it, and restarts automatically. Generate a Tauri signing keypair with `npx tauri signer generate`. Add the private key as the repository secret `TAURI_SIGNING_PRIVATE_KEY`, its password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the public key as the repository variable `DELIMA_UPDATER_PUBKEY`. Keep the same signing key for future releases and back up the private key securely. The first installed version must be built with this public key for automatic updates to work.
+- **Without signing secrets:** The workflow still builds and attaches the Windows installer to each release, and **Settings → Updates** opens the GitHub release installer in your browser when a newer version is published.

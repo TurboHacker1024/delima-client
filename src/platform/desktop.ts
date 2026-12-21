@@ -1,6 +1,22 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import {
+  isPermissionGranted,
+  requestPermission as requestTauriNotificationPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
 
 export { isTauri as isDesktop };
+
+export interface DesktopUpdateInfo {
+  readonly currentVersion: string;
+  readonly available: boolean;
+  readonly canAutoInstall: boolean;
+  readonly version?: string;
+  readonly notes?: string;
+  readonly publishedAt?: string;
+  readonly downloadUrl?: string;
+  readonly releaseUrl?: string;
+}
 
 interface DesktopRedirect {
   port: number;
@@ -42,4 +58,39 @@ export async function cancelDesktopSignIn() {
   const port = activeSignIn?.port;
   activeSignIn = undefined;
   if (port !== undefined) await invoke("cancel_desktop_sign_in", { port });
+}
+
+export async function desktopAppVersion(): Promise<string | undefined> {
+  if (!isTauri()) return undefined;
+  return invoke<string>("desktop_app_version").catch(() => undefined);
+}
+
+export async function checkDesktopUpdate(): Promise<DesktopUpdateInfo> {
+  if (!isTauri()) {
+    throw new Error("Desktop updates are only available in the Delima Windows app.");
+  }
+  return invoke<DesktopUpdateInfo>("desktop_update_check");
+}
+
+export async function installDesktopUpdate(): Promise<void> {
+  if (!isTauri()) {
+    throw new Error("Desktop updates are only available in the Delima Windows app.");
+  }
+  await invoke("desktop_update_install");
+}
+
+export async function isDesktopNotificationGranted(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return isPermissionGranted().catch(() => false);
+}
+
+export async function requestDesktopNotificationPermission(): Promise<"granted" | "denied"> {
+  if (!isTauri()) return "denied";
+  const result = await requestTauriNotificationPermission().catch(() => "denied" as const);
+  return result === "granted" ? "granted" : "denied";
+}
+
+export async function sendDesktopNotification(title: string, body: string): Promise<void> {
+  if (!isTauri()) return;
+  sendNotification({ title, body });
 }

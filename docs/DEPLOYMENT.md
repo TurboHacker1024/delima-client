@@ -15,6 +15,10 @@ Open [http://localhost:3308](http://localhost:3308). Enter your Matrix account a
 
 Check startup with `docker ps --filter name=delima` and inspect errors with `docker logs delima`. The health check tests the Delima HTTP server. Sign in to verify Matrix connectivity separately. [Docker run reference](https://docs.docker.com/reference/cli/docker/container/run/)
 
+## GIF search
+
+Each person enters their own GIPHY web API key under **Settings → API keys**. Delima keeps it in memory for the current session and sends it directly to GIPHY. If an older deployment used a shared key, recreate the container without the old GIPHY environment variable or env file and rotate that key in the GIPHY dashboard.
+
 ## HTTPS and self-hosted Matrix
 
 - For shared use, serve Delima through an HTTPS reverse proxy at a stable origin. Keep the loopback port mapping when the proxy runs on the same host. Use the service’s internal Docker network address when the proxy runs in a separate container on that network.

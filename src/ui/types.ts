@@ -5,6 +5,8 @@ import type { MatrixWorkspace } from "@/src/matrix/workspace";
 export type DelimaSection = "activity" | "chat" | "settings";
 export type ThemePreference = "light" | "dark" | "system" | "ocean" | "paper";
 
+import type { CallCommand, CallView } from "@/src/domain/call";
+
 export type ConnectionState =
   | "connecting"
   | "connected"
@@ -106,6 +108,7 @@ export interface MessageViewModel {
   canEdit?: boolean;
   canDelete?: boolean;
   canReact?: boolean;
+  isHighlight?: boolean;
   readBy?: readonly {
     userId: string;
     name: string;
@@ -214,8 +217,6 @@ export type AuthenticationState =
 
 export interface AuthenticationViewModel {
   state: AuthenticationState;
-  initialServerAddress?: string;
-  initialUsername?: string;
   error?: string;
   errorDetails?: string;
 }
@@ -227,6 +228,7 @@ export interface DelimaSignedOutViewModel {
 }
 
 export interface DelimaSignedInViewModel {
+  call?: CallView;
   mode: "app";
   section: DelimaSection;
   theme: ThemePreference;
@@ -365,6 +367,8 @@ export interface DelimaActions {
   onReadRoomMemberModeration?(roomId: string, userId: string): Promise<ModerationMember | undefined>;
   onWatchRoomPower?(roomId: string, invalidate: () => void): (() => void) | undefined;
   onModerateRoom?(roomId: string, action: RoomModerationAction): Promise<void>;
+  onStartCall?(roomId: string, video: boolean): Promise<void>;
+  onControlCall?(command: CallCommand): Promise<void>;
   onLogout(): void | Promise<void>;
   onNavigate(section: DelimaSection): void;
   onOpenConversation(conversationId: string, messageId?: string): void;
@@ -427,6 +431,7 @@ export interface DelimaActions {
     requestAccountPassword?: () => Promise<string | null>,
     decryptionPassword?: string,
   ): Promise<void>;
+  onCheckRecoveryCredential?(kind: "recovery-key" | "passphrase", credential: string): Promise<void>;
   onRecoverSecureHistory?(
     kind: "recovery-key" | "passphrase",
     secret: string,

@@ -181,7 +181,7 @@ const ConversationRow = memo(function ConversationRow({
   const presenceLabel = conversation.presence === "available"
     ? "Available"
     : conversation.presence === "away"
-      ? "Away"
+      ? "Idle"
       : conversation.presence === "offline"
         ? "Offline"
         : conversation.presence === "dnd" ? "Do not disturb" : undefined;

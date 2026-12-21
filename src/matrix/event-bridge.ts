@@ -120,6 +120,7 @@ export class MatrixEventBridge {
   private readonly bindings: ListenerBinding[];
   private readonly historyBatchDepth = new Map<string, number>();
   private readonly dirtyHistoryRooms = new Set<string>();
+  private readonly liveEncryptedEventIds = new Set<string>();
   private readonly roomUnreadBindings = new Map<
     string,
     { readonly room: MatrixSdkRoom; readonly listener: MatrixSdkListener }
@@ -202,6 +203,7 @@ export class MatrixEventBridge {
     this.nonChatRoomIds.clear();
     this.historyBatchDepth.clear();
     this.dirtyHistoryRooms.clear();
+    this.liveEncryptedEventIds.clear();
   }
 
   /**
@@ -565,16 +567,24 @@ export class MatrixEventBridge {
       this.emitConversation(room, true);
       return;
     }
+    const isLive =
+      timelineDataValue !== null &&
+      typeof timelineDataValue === "object" &&
+      "liveEvent" in timelineDataValue &&
+      (timelineDataValue as { liveEvent?: unknown }).liveEvent === true;
+    if (isLive && eventId && message.kind === "encrypted") {
+      if (this.liveEncryptedEventIds.size >= 500) {
+        const oldest = this.liveEncryptedEventIds.values().next().value;
+        if (oldest !== undefined) this.liveEncryptedEventIds.delete(oldest);
+      }
+      this.liveEncryptedEventIds.add(eventId);
+    }
     this.options.emit({
       type: "messages",
       roomId: room.roomId,
       messages: [message],
       mode: toStartValue === true ? "prepend" : "append",
-      live:
-        timelineDataValue !== null &&
-        typeof timelineDataValue === "object" &&
-        "liveEvent" in timelineDataValue &&
-        (timelineDataValue as { liveEvent?: unknown }).liveEvent === true,
+      live: isLive,
     });
     this.emitConversation(room, true);
   };
@@ -706,12 +716,19 @@ export class MatrixEventBridge {
         this.options.getSession()?.serverUrl ?? "",
       );
     if (!message) return;
+    const eventId = event.getId();
+    const decryptedLive = Boolean(
+      eventId &&
+        message.kind !== "encrypted" &&
+        this.liveEncryptedEventIds.delete(eventId),
+    );
     this.options.deduplicator.remember(room.roomId, message.eventId);
     this.options.emit({
       type: "messages",
       roomId: room.roomId,
       messages: [message],
       mode: "upsert",
+      ...(decryptedLive ? { live: true } : {}),
       ...(removedEventIds ? { removedEventIds } : {}),
     });
     this.emitConversation(room, true);

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod sign_in;
+mod updater;
 
 use tauri::{
     AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse,
@@ -34,6 +35,9 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(updater::plugin())
         .manage(sign_in::DesktopSignIn::default())
         .setup(|app| {
             let navigation_app = app.handle().clone();
@@ -61,6 +65,9 @@ fn main() {
             sign_in::prepare_desktop_sign_in,
             sign_in::receive_desktop_sign_in,
             sign_in::cancel_desktop_sign_in,
+            updater::desktop_app_version,
+            updater::desktop_update_check,
+            updater::desktop_update_install,
         ])
         .run(tauri::generate_context!())
         .expect("Delima could not start");

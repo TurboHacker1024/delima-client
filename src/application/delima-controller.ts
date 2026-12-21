@@ -763,6 +763,13 @@ export class DelimaController {
       if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
       await this.gateway.moderateRoom(roomId, action);
     },
+    onStartCall: async (roomId, video) => {
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Calls require an active Matrix session.");
+      await this.gateway.startDirectCall(roomId, video);
+    },
+    onControlCall: async (command) => {
+      await this.gateway?.controlCall(command);
+    },
     onNavigate: (section) => useDelimaStore.getState().setSection(section),
     onOpenConversation: (conversationId, messageId) =>
       this.openConversation(conversationId, messageId),
@@ -814,6 +821,10 @@ export class DelimaController {
       this.setupSecureRecovery(presentRecoveryKey, requestAccountPassword, decryptionPassword),
     onRecoverSecureHistory: (kind, secret) =>
       this.recoverSecureHistory(kind, secret),
+    onCheckRecoveryCredential: async (kind, credential) => {
+      if (!this.sessionSyncLeader || !this.gateway?.checkRecoveryCredential) throw new Error("An active Matrix session is required.");
+      await this.gateway.checkRecoveryCredential(kind, credential);
+    },
     onInterruptEncryptionTrust: () => this.interruptEncryptionTrust(),
     onMessagesVisible: (conversationId, messageIds) =>
       this.messagesVisible(conversationId, messageIds),
@@ -860,7 +871,7 @@ export class DelimaController {
 
     if (!savedSession) {
       finishCachedShell();
-      useDelimaStore.getState().setAuthentication({ state: "signed-out", initialServerAddress: delimaEnvironment.defaultServerAddress });
+      useDelimaStore.getState().setAuthentication({ state: "signed-out" });
       return;
     }
 
@@ -1067,7 +1078,7 @@ export class DelimaController {
     this.lastReceipts.clear();
     this.demoAttachments.clear();
     this.demoHistoryDepth.clear();
-    useDelimaStore.getState().setAuthentication({ state: "submitting", initialServerAddress: request.serverAddress, initialUsername: request.username });
+    useDelimaStore.getState().setAuthentication({ state: "submitting" });
     await searchCleanup;
     await this.teardownGateway();
     this.encryptedRoomIds.clear();
@@ -1129,8 +1140,6 @@ export class DelimaController {
       const safe = knownError(error);
       useDelimaStore.getState().setAuthentication({
         state: "error",
-        initialServerAddress: request.serverAddress,
-        initialUsername: request.username,
         error: safe.message,
         errorDetails: safe.technicalCode ?? safe.code,
       });
@@ -1709,6 +1718,10 @@ export class DelimaController {
 
   private readonly handleGatewayEvent = (event: MatrixGatewayEvent): void => {
     if (!this.session) return;
+    if (event.type === "call") {
+      useDelimaStore.getState().setCall(event.call);
+      return;
+    }
     if (event.type === "presence-write") {
       useDelimaStore.getState().updateProfile({ presenceProblem: event.problem });
       return;
@@ -4487,7 +4500,9 @@ export class DelimaController {
       participantCount,
       participantNames: completeSmallRoster ? participantNames : [],
       participantPresence: request.inviteUserIds.map((userId, index) => ({
-        userId, name: participantNames[index], state: "unknown",
+        userId,
+        name: participantNames[index],
+        state: "unknown",
       })),
       membersComplete: completeSmallRoster,
       participantSummary: request.direct

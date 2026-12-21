@@ -1,6 +1,6 @@
 "use client";
 
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useContext, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Bell,
@@ -13,6 +13,7 @@ import {
   KeyRound,
   LoaderCircle,
   LockKeyhole,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
@@ -33,19 +34,12 @@ import { MatrixAccountAccess, MatrixHomeserver, MatrixPushDestinations } from ".
 import { themeOptions } from "./themes";
 import { RecoveryDialog } from "./RecoveryDialog";
 import { useModalFocus } from "./useModalFocus";
+import { DesktopUpdateContext, DesktopUpdateSettings } from "./DesktopUpdates";
+import { GiphySettings } from "./GiphySettings";
 import styles from "./DelimaApp.module.css";
 
-const settingsPages = [
-  { id: "appearance", label: "Appearance", Icon: Sun },
-  { id: "account", label: "Matrix account", Icon: UserRound },
-  { id: "notifications", label: "Notifications", Icon: Bell },
-  { id: "sessions", label: "Sessions", Icon: Smartphone },
-  { id: "security", label: "Security", Icon: ShieldCheck },
-  { id: "privacy", label: "Privacy", Icon: ShieldAlert },
-  { id: "homeserver", label: "Homeserver", Icon: Server },
-] as const;
-
 interface SettingsViewProps {
+  initialPage?: SettingsPage;
   settings: DelimaSettingsViewModel;
   theme: ThemePreference;
   currentUserId?: string;
@@ -64,9 +58,24 @@ interface SettingsViewProps {
     decryptionPassword?: string,
   ): Promise<void>;
   onRecoverSecureHistory?(kind: "recovery-key" | "passphrase", secret: string): Promise<void>;
+  onCheckRecoveryCredential?(kind: "recovery-key" | "passphrase", secret: string): Promise<void>;
   onInterruptEncryptionTrust?(): void;
   onSetUserBlocked?(userId: string, blocked: boolean): Promise<void>;
 }
+
+const settingsPages = [
+  { id: "account", title: "Account", icon: UserRound },
+  { id: "appearance", title: "Appearance", icon: Sun },
+  { id: "notifications", title: "Notifications", icon: Bell },
+  { id: "sessions", title: "Devices", icon: Smartphone },
+  { id: "security", title: "Security", icon: ShieldCheck },
+  { id: "privacy", title: "Privacy", icon: ShieldAlert },
+  { id: "homeserver", title: "Matrix server", icon: Server },
+  { id: "api", title: "API keys", icon: KeyRound },
+  { id: "updates", title: "Updates", icon: RefreshCw },
+] as const;
+
+export type SettingsPage = typeof settingsPages[number]["id"];
 
 const MATRIX_USER_ID = /^@[^\s:]+:[^\s]+$/u;
 
@@ -77,6 +86,7 @@ const notificationModes: readonly { value: NotificationMode; label: string; desc
 ];
 
 export function SettingsView({
+  initialPage = "account",
   settings,
   theme,
   currentUserId,
@@ -91,10 +101,16 @@ export function SettingsView({
   onOpenDeviceVerification,
   onSetupSecureRecovery,
   onRecoverSecureHistory,
+  onCheckRecoveryCredential,
   onInterruptEncryptionTrust,
   onSetUserBlocked,
 }: SettingsViewProps) {
-  const [page, setPage] = useState<(typeof settingsPages)[number]["id"]>("appearance");
+  const [page, setPage] = useState(initialPage);
+  const pageContent = useRef<HTMLDivElement>(null);
+  const desktopUpdates = useContext(DesktopUpdateContext);
+  const visiblePages = desktopUpdates
+    ? settingsPages
+    : settingsPages.filter((entry) => entry.id !== "updates");
   const notifications = settings.notifications;
   const security = settings.security;
   const [requestingNotifications, setRequestingNotifications] = useState(false);
@@ -113,6 +129,8 @@ export function SettingsView({
   const [accountPassword, setAccountPassword] = useState("");
   const accountPasswordResolver = useRef<((password: string | null) => void) | undefined>(undefined);
   const [recoverDialogOpen, setRecoverDialogOpen] = useState(false);
+  const [checkingCredential, setCheckingCredential] = useState(false);
+  const [checkedCredential, setCheckedCredential] = useState(false);
   const [copied, setCopied] = useState(false);
   const [blockedAccountAddress, setBlockedAccountAddress] = useState("");
   const [blockedUserAction, setBlockedUserAction] = useState<{
@@ -292,39 +310,43 @@ export function SettingsView({
     trust?.assessment.secureRecovery === "ready" &&
     trust.assessment.keyBackup === "not-configured";
   const canUseRecoveryCredential = recoveryMethods.length > 0;
+  const recoveryCredentialAction = checkingCredential ? onCheckRecoveryCredential : onRecoverSecureHistory;
   const blockedUserIds = [...new Set(security.blockedUserIds ?? [])].sort(
     (left, right) => left.localeCompare(right),
   );
 
-  function openRecoveryDialog(opener: HTMLElement) {
+  function openRecoveryDialog(opener: HTMLElement, checkOnly = false) {
     modalReturnFocusRef.current = opener;
     setSecurityError(undefined);
+    setCheckingCredential(checkOnly);
+    setCheckedCredential(false);
     setRecoverDialogOpen(true);
   }
 
   return (
     <main className={styles.sectionView} aria-labelledby="settings-title">
       <header className={styles.sectionHeader}>
-        <div>
-          <h1 id="settings-title">Settings</h1>
-        </div>
+        <h1 id="settings-title">Settings</h1>
       </header>
       <div className={styles.settingsLayout}>
         <nav className={styles.settingsNavigation} aria-label="Settings pages">
-          {settingsPages.map(({ id, label, Icon }) => (
-            <button key={id} type="button" aria-current={page === id ? "page" : undefined} onClick={() => setPage(id)}>
-              <Icon aria-hidden="true" />{label}
+          {visiblePages.map(({ id, title, icon: Icon }) => (
+            <button key={id} type="button" aria-current={page === id ? "page" : undefined} onClick={() => {
+              setPage(id);
+              if (pageContent.current) pageContent.current.scrollTop = 0;
+            }}>
+              <Icon aria-hidden="true" />
+              {title}
             </button>
           ))}
         </nav>
-        <div key={page} className={`${styles.sectionScroll} ${styles.settingsScroll}`}>
+        <div ref={pageContent} className={`${styles.sectionScroll} ${styles.settingsScroll}`}>
         {page === "account" ? (
           <section className={styles.settingsSection} aria-labelledby="account-title">
             <div className={styles.settingsHeading}>
-              <UserRound aria-hidden="true" />
-              <div><h2 id="account-title">Matrix account</h2><p>Manage your Matrix identity and account details.</p></div>
+              <h2 id="account-title">Account</h2>
+              <p>{currentUserId ? `Signed in as ${currentUserId}` : "Manage your profile, signed-in devices, and alert words."}</p>
             </div>
-            {currentUserId ? <p className={styles.settingsAccountId}>{currentUserId}</p> : null}
             {settings.accountManagementUrl ? <a className={styles.secondaryButton} href={settings.accountManagementUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Manage Matrix account</a> : null}
             {workspace ? <>
               <MatrixAccountPanel workspace={workspace} page="profile" />
@@ -335,8 +357,8 @@ export function SettingsView({
         {page === "appearance" ? (
         <section className={styles.settingsSection} aria-labelledby="appearance-title">
           <div className={styles.settingsHeading}>
-            <Sun aria-hidden="true" />
-            <div><h2 id="appearance-title">Appearance</h2><p>Choose a theme for this device.</p></div>
+            <h2 id="appearance-title">Appearance</h2>
+            <p>Pick how Delima looks on this device.</p>
           </div>
           <fieldset className={styles.themeChoices}>
             <legend className={styles.srOnly}>Theme</legend>
@@ -349,28 +371,27 @@ export function SettingsView({
               </label>
             ))}
           </fieldset>
-        </section>
-        ) : null}
+        </section>) : null}
 
         {page === "notifications" ? (
         <section className={styles.settingsSection} aria-labelledby="notifications-title">
           <div className={styles.settingsHeading}>
-            <Bell aria-hidden="true" />
-            <div><h2 id="notifications-title">Notifications</h2><p>Control alerts from this browser.</p></div>
+            <h2 id="notifications-title">Notifications</h2>
+            <p>Choose when Delima alerts you on this device.</p>
           </div>
-          <div className={styles.settingsBody}>
+          <div>
             {!notifications.supported ? (
-              <div className={styles.settingNotice}><strong>Browser notifications aren’t available</strong><p>You’ll still see unread activity while Delima is open.</p></div>
+              <div className={styles.settingNotice}><strong>Notifications aren’t available here</strong><p>You’ll still see unread messages and mentions while Delima is open.</p></div>
             ) : notifications.permission === "default" ? (
               <div className={styles.settingAction}>
-                <div><strong>Get notified about new activity</strong><p>{notifications.description ?? "Delima will ask this browser for permission only after you choose to continue."}</p></div>
+                <div><strong>Turn on alerts for new messages</strong><p>{notifications.description ?? "Delima will ask for permission before showing alerts."}</p></div>
                 {onRequestNotificationPermission ? <button type="button" disabled={requestingNotifications} onClick={() => void requestNotifications()}>{requestingNotifications ? "Requesting…" : "Set up notifications"}</button> : null}
               </div>
             ) : notifications.permission === "denied" ? (
-              <div className={styles.settingNotice} role="status"><strong>Notifications are blocked</strong><p>Update this site’s permission in your browser settings.</p></div>
+              <div className={styles.settingNotice} role="status"><strong>Notifications are turned off</strong><p>Allow notifications for Delima in your browser or system settings.</p></div>
             ) : onNotificationsEnabledChange ? (
               <label className={styles.toggleRow}>
-                <span><strong>Conversation notifications</strong><small>Show browser alerts while Delima is open.</small></span>
+                <span><strong>Message alerts</strong><small>Show alerts while Delima is open.</small></span>
                 <input type="checkbox" role="switch" checked={notifications.enabled} onChange={(event) => onNotificationsEnabledChange(event.currentTarget.checked)} />
               </label>
             ) : null}
@@ -391,7 +412,7 @@ export function SettingsView({
             {notifications.permission === "granted" && notifications.enabled && onQuietHoursChange ? (
               <div className={styles.quietHours}>
                 <label className={styles.toggleRow}>
-                  <span><strong>Quiet hours</strong><small>Pause alerts during a recurring time window.</small></span>
+                  <span><strong>Quiet hours</strong><small>Pause alerts at the same time each day.</small></span>
                   <input type="checkbox" role="switch" checked={quietHours.enabled} onChange={(event) => onQuietHoursChange({ ...quietHours, enabled: event.currentTarget.checked })} />
                 </label>
                 {quietHours.enabled ? (
@@ -406,11 +427,11 @@ export function SettingsView({
             {notifications.error ? <p className={styles.settingError} role="alert">{notifications.error}</p> : null}
             {notificationRequestError ? <p className={styles.settingError} role="alert">{notificationRequestError}</p> : null}
             {notifications.backgroundDelivery === "unconfigured" ? (
-              <p className={styles.limitation}>Delima is ready to receive background push, but this deployment still needs a Matrix push gateway and web-push credentials before alerts can arrive after the browser closes.</p>
+              <p className={styles.limitation}>Keep Delima open to receive alerts. The server hasn’t been set up to send them in the background.</p>
             ) : notifications.backgroundDelivery === "unsupported" ? (
-              <p className={styles.limitation}>This browser can’t install Delima’s background-notification receiver. Alerts work while Delima is open.</p>
+              <p className={styles.limitation}>Alerts work while Delima is open.</p>
             ) : (
-              <p className={styles.limitation}>Background delivery is ready. Your browser may still suppress alerts under its system notification rules.</p>
+              <p className={styles.limitation}>Delima can send alerts in the background if your device allows them.</p>
             )}
           </div>
           {workspace ? <>
@@ -433,7 +454,7 @@ export function SettingsView({
         <section className={styles.settingsSection} aria-labelledby="security-title">
           <div className={styles.settingsHeading}>
             <ShieldCheck aria-hidden="true" />
-            <div><h2 id="security-title">Security</h2><p>Verify this device and recover encrypted history.</p></div>
+            <div><h2 id="security-title">Encryption and device security</h2><p>Set up a decryption password, recover encrypted chats, or verify this device.</p></div>
           </div>
           <div className={styles.capabilityList}>
             <Capability available={security.encryptedMessagingAvailable} label="End-to-end encryption" detail={security.encryptedMessagingAvailable ? "Messages and attachments are encrypted in secure conversations." : "Encryption could not start for this session."} />
@@ -464,15 +485,19 @@ export function SettingsView({
             ) : null}
             {security.deviceVerificationAvailable && onOpenDeviceVerification ? <button type="button" onClick={onOpenDeviceVerification}><Smartphone aria-hidden="true" />Verify with QR code</button> : null}
             {security.secureHistoryRecoveryAvailable && onSetupSecureRecovery && trust?.assessment.secureRecovery === "not-configured" && trust.assessment.keyBackup === "not-configured" ? (
-              <button type="button" onClick={(event) => { modalReturnFocusRef.current = event.currentTarget; setSetupOpen(true); }} disabled={Boolean(securityAction) || trust.status === "working"}><KeyRound aria-hidden="true" />Set up secure recovery</button>
+              <button type="button" onClick={(event) => { modalReturnFocusRef.current = event.currentTarget; setSetupOpen(true); }} disabled={Boolean(securityAction) || trust.status === "working"}><KeyRound aria-hidden="true" />Set up a decryption password</button>
+            ) : null}
+            {onCheckRecoveryCredential && canUseRecoveryCredential && trust?.assessment.keyBackup === "ready" ? (
+              <button type="button" onClick={(event) => openRecoveryDialog(event.currentTarget, true)} disabled={Boolean(securityAction) || trust.status === "working"}>
+                <KeyRound aria-hidden="true" />Check password or recovery key
+              </button>
             ) : null}
             {(trust?.status === "working" || securityAction) && onInterruptEncryptionTrust ? <button type="button" className={styles.secondaryButton} onClick={onInterruptEncryptionTrust}><X aria-hidden="true" />Cancel</button> : null}
           </div>
           {securityError ? <p className={styles.securityError} role="alert"><AlertCircle aria-hidden="true" />{securityError}</p> : null}
+          {checkedCredential ? <p role="status">Your recovery credential matches this account.</p> : null}
           <div className={styles.securityNotice}><LockKeyhole aria-hidden="true" /><p>{security.browserStorageNotice ?? "Use a trusted device and sign out when you’re finished on a shared computer."}</p></div>
-
-        </section>
-        ) : null}
+        </section>) : null}
 
         {page === "privacy" ? (
         <section className={styles.settingsSection} aria-labelledby="privacy-title">
@@ -567,7 +592,7 @@ export function SettingsView({
             {blockedUserError ? <p className={styles.blockedPeopleError} role="alert"><AlertCircle aria-hidden="true" />{blockedUserError}</p> : null}
             <div className={styles.blockingNotice}>
               <ShieldAlert aria-hidden="true" />
-              <p><strong>Blocking changes what you see.</strong> Delima hides their messages and activity, appears offline while anyone is blocked, and uses private read receipts in shared rooms. Blocking does not remove someone from shared rooms, where other members may still see your profile, membership, and messages you send.</p>
+              <p>When you block someone, Delima shows you as offline and sends private read receipts in shared rooms. People in those rooms can still see your profile and the messages you send there.</p>
             </div>
           </div>
         </section>
@@ -576,9 +601,27 @@ export function SettingsView({
         {page === "homeserver" ? (
           <section className={styles.settingsSection} aria-labelledby="homeserver-title">
             <div className={styles.settingsHeading}><Server aria-hidden="true" />
-              <div><h2 id="homeserver-title">Homeserver</h2><p>See which Matrix capabilities your server advertises.</p></div>
+              <div><h2 id="homeserver-title">Matrix server</h2><p>See which features your Matrix server supports.</p></div>
             </div>
             {workspace ? <MatrixHomeserver workspace={workspace} /> : <p>Server information is available in an active Matrix session.</p>}
+          </section>
+        ) : null}
+        {page === "api" ? (
+          <section className={styles.settingsSection} aria-labelledby="api-keys-title">
+            <div className={styles.settingsHeading}>
+              <h2 id="api-keys-title">API keys</h2>
+              <p>Add your own keys for optional extras like GIF search.</p>
+            </div>
+            <GiphySettings />
+          </section>
+        ) : null}
+        {page === "updates" && desktopUpdates ? (
+          <section className={styles.settingsSection} aria-labelledby="updates-title">
+            <div className={styles.settingsHeading}>
+              <h2 id="updates-title">Updates</h2>
+              <p>Check GitHub for newer Windows versions of Delima.</p>
+            </div>
+            <DesktopUpdateSettings />
           </section>
         ) : null}
         </div>
@@ -613,12 +656,16 @@ export function SettingsView({
           returnFocusRef={modalReturnFocusRef}
         />
       ) : null}
-      {recoverDialogOpen && onRecoverSecureHistory && trust ? (
+      {recoverDialogOpen && recoveryCredentialAction && trust ? (
         <RecoveryDialog
           trust={trust}
-          onRecover={onRecoverSecureHistory}
+          onRecover={async (kind, secret) => {
+            await recoveryCredentialAction(kind, secret);
+            if (checkingCredential) setCheckedCredential(true);
+          }}
           onClose={() => setRecoverDialogOpen(false)}
-          finishBackup={finishKeyBackup}
+          finishBackup={!checkingCredential && finishKeyBackup}
+          checkOnly={checkingCredential}
           returnFocusRef={modalReturnFocusRef}
         />
       ) : null}

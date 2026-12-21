@@ -14,6 +14,9 @@ These dependencies can contribute code or assets to the browser/worker applicati
 
 | Package | Declared → locked | Declared license | Use in Delima | Project/source |
 | --- | --- | --- | --- | --- |
+| `@element-hq/element-call-component` | `^0.30.2` → `0.30.2` | `AGPL-3.0-only OR LicenseRef-Element-Commercial` | In-app MatrixRTC group calling. | [Element Call source](https://github.com/element-hq/element-call/tree/v0.30.2) |
+| `@vector-im/compound-design-tokens` | `^11.3.1` → `11.3.1` | AGPL v3 or later or Element commercial terms | Element Call design tokens. | [Compound design tokens](https://github.com/element-hq/compound-design-tokens) |
+| `@vector-im/compound-web` | `^10.10.1` → `10.10.1` | AGPL v3 or later or Element commercial terms | Element Call web UI dependency. | [Compound Web](https://github.com/element-hq/compound-web) |
 | `@tauri-apps/api` | `^2.13.0` → `2.13.0` | `Apache-2.0 OR MIT` | Windows desktop integration. | [Tauri](https://github.com/tauri-apps/tauri) |
 | `jsqr` | `^1.4.0` → `1.4.0` | `Apache-2.0` | QR verification scanning. | [jsQR](https://github.com/cozmo/jsQR) |
 | `qrcode` | `^1.5.4` → `1.5.4` | `MIT` | QR verification codes. | [node-qrcode](https://github.com/soldair/node-qrcode) |
@@ -31,6 +34,8 @@ These dependencies can contribute code or assets to the browser/worker applicati
 | `zustand` | `^5.0.14` → `5.0.14` | `MIT` | Current application/view-model state. | [Zustand](https://github.com/pmndrs/zustand) |
 
 `matrix-js-sdk` transitively installs `@matrix-org/matrix-sdk-crypto-wasm` `18.3.1`, declared `Apache-2.0`, including a browser-loadable WebAssembly crypto runtime. It must be included in the shipped artifact's notices even though Delima does not list it directly.
+
+Delima uses the AGPL option for the Element Call component and Compound packages. For a distributed or hosted build, provide the matching corresponding source and upstream notices. The original Delima license text describes combination with AGPL components in section 13. [Element Call AGPL text](https://github.com/element-hq/element-call/blob/v0.30.2/LICENSE-AGPL-3.0) · [Delima LICENSE](../LICENSE)
 
 ## Direct development and build dependencies
 
@@ -68,11 +73,11 @@ The npm override pins PostCSS to `8.5.35` (MIT). Review it when upgrading Next o
 
 ## Locked license inventory
 
-The lockfile contains 781 non-root entries, including optional platform variants. The shipped subset depends on the build target. Release artifacts require a fresh license scan.
+The lockfile contains 850 non-root entries, including optional platform variants. The shipped subset depends on the build target. Release artifacts require a fresh license scan.
 
 | Declared license expression | Locked entries |
 | --- | ---: |
-| `MIT` | 590 |
+| `MIT` | 651 |
 | `Apache-2.0` | 68 |
 | `ISC` | 31 |
 | `LGPL-3.0-or-later` | 20 |
@@ -81,15 +86,17 @@ The lockfile contains 781 non-root entries, including optional platform variants
 | `BSD-2-Clause` | 13 |
 | `Apache-2.0 AND LGPL-3.0-or-later` | 6 |
 | `BSD-3-Clause` | 6 |
-| `MIT OR Apache-2.0` | 3 |
+| `MIT OR Apache-2.0` | 6 |
 | `Apache-2.0 AND LGPL-3.0-or-later AND MIT` | 3 |
 | `CC0-1.0` | 3 |
-| `MIT-0` | 2 |
+| `OFL-1.1` | 3 |
 | `BlueOak-1.0.0` | 2 |
-| `Python-2.0` | 1 |
-| `CC-BY-4.0` | 1 |
+| `MIT-0` | 2 |
+| `SEE LICENSE IN README.md` | 2 |
 | `(MPL-2.0 OR Apache-2.0)` | 1 |
-| `OFL-1.1` | 1 |
 | `0BSD` | 1 |
+| `AGPL-3.0-only OR LicenseRef-Element-Commercial` | 1 |
+| `CC-BY-4.0` | 1 |
+| `Python-2.0` | 1 |
 
 Common license texts are available from the [SPDX License List](https://spdx.org/licenses/).

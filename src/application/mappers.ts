@@ -176,6 +176,7 @@ export function messageToViewModel(
     canEdit: canEditMessage(message, currentUserId),
     canDelete: canRedactMessage(message, currentUserId) || (moderatorCanDelete && message.kind !== "redacted"),
     canReact: canReactToMessage(message),
+    ...(message.isHighlight ? { isHighlight: true } : {}),
   };
 }
 

@@ -14,6 +14,7 @@ import {
   type TimelineAttachment,
 } from "../domain/media";
 import { stripMatrixFormattedReplyFallback } from "../domain/relations";
+import { matrixDndStatusMessage } from "../domain/account-status";
 import { isInvisibleRelationEvent } from "./relations";
 import { ignoredUserIdsForClient } from "./ignored-users";
 import type {
@@ -236,8 +237,9 @@ function memberAvatar(
 }
 
 function presenceState(presence: string | undefined, statusMessage: string | undefined): PresenceState {
+  if ((presence === "online" || presence === "unavailable") && statusMessage === matrixDndStatusMessage) return "dnd";
   if (presence === "online") return "available";
-  if (presence === "unavailable") return statusMessage === "Do not disturb" ? "dnd" : "away";
+  if (presence === "unavailable") return "away";
   if (presence === "offline") return "offline";
   return "unknown";
 }
@@ -252,7 +254,7 @@ function toParticipantPresence(
   const latest = user?.events?.presence?.getContent();
   const statusMessage = latest ? stringValue(latest.status_msg)?.trim() : user?.presenceStatusMsg?.trim();
   // A User can exist in the SDK cache before the server sends any presence.
-  const presence = user?.events?.presence === null ? undefined : user?.presence;
+  const presence = user?.events?.presence === null ? undefined : stringValue(latest?.presence) ?? user?.presence;
   return {
     userId: member.userId,
     name: member.name ?? member.rawDisplayName ?? member.userId,
@@ -695,6 +697,16 @@ function privacyUnreadCounts(
       }
     } catch {
       // A missing push-rule evaluation cannot invent a mention.
+    }
+    if (!highlighted) {
+      const mentions = event.getContent?.()?.["m.mentions"];
+      const userIds =
+        mentions && typeof mentions === "object"
+          ? (mentions as { readonly user_ids?: unknown }).user_ids
+          : undefined;
+      if (Array.isArray(userIds) && userIds.includes(currentUserId)) {
+        highlighted = true;
+      }
     }
     candidates.push({
       index,

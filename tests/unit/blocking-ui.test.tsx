@@ -75,6 +75,7 @@ describe("blocking privacy UI", () => {
     const onSetUserBlocked = vi.fn().mockResolvedValue(undefined);
     render(
       <SettingsView
+        initialPage="privacy"
         settings={{
           notifications: { supported: false, permission: "denied", enabled: false },
           security: {
@@ -111,7 +112,7 @@ describe("blocking privacy UI", () => {
     await waitFor(() =>
       expect(onSetUserBlocked).toHaveBeenCalledWith(BLOCKED_USER_ID, false),
     );
-    expect(screen.getByText("Blocking changes what you see.")).toBeInTheDocument();
+    expect(screen.getByText(/When you block someone, Delima shows you as offline/u)).toBeInTheDocument();
   });
 
   it("makes a blocked direct chat non-interactive and offers a precise unblock", async () => {

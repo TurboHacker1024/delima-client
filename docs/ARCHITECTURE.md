@@ -15,7 +15,7 @@ Follow the [local setup](../README.md#run-locally) first. Use Node.js 22.13.0 or
 
 For the development demo, enter `https://matrix.example.com`, username `alex`, and password `demo-password`. Use these sample credentials only. The demo uses fixtures. The Chromium suite also tests OAuth with mocked endpoints. Neither requires a live Matrix account.
 
-Set `NEXT_PUBLIC_DELIMA_DEFAULT_SERVER` in `.env.local` to prefill the sign-in form. Docker defaults to `https://matrix-client.matrix.org`. Override it at build time with `--build-arg NEXT_PUBLIC_DELIMA_DEFAULT_SERVER=https://matrix.example.org`. All `NEXT_PUBLIC_*` values are visible to browsers. Never put secrets there.
+The sign-in fields start empty. Enter a Matrix account address or homeserver to find sign-in options. Keep credentials out of public build settings.
 
 Use HTTPS and preserve the public host and scheme behind a reverse proxy. The Cloudflare Worker and standalone Next.js server both use [the shared security headers](../src/config/security-headers.ts). The browser connects directly to the homeserver, which must allow cross-origin requests.
 

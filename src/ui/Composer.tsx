@@ -3,16 +3,17 @@
 import { KeyboardEvent, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, File, Image as ImageIcon, LoaderCircle, Mic, Paperclip, Reply, Send, Smile, Square, Type, WifiOff, X } from "lucide-react";
 import { formatFileSize, isSafeInlineImage, validateAttachment } from "@/src/domain/media";
+import { renderFormattedDraft } from "@/src/domain/formatted-draft";
 import type { ConnectionState, ConversationViewModel, DelimaActions, MessageViewModel } from "./types";
 import { Avatar } from "./Avatar";
-import { useMentions } from "./useMentions";
-import { renderFormattedDraft } from "@/src/domain/formatted-draft";
 import { EmojiPicker } from "./EmojiPicker";
+import { GifPicker } from "./GifPicker";
+import { useMentions } from "./useMentions";
 import styles from "./DelimaApp.module.css";
 
 interface ComposerProps {
   conversation: ConversationViewModel;
-  currentUserId: string;
+  currentUserId?: string;
   blockedUserIds?: readonly string[];
   onLoadMentionCandidates?: DelimaActions["onLoadMentionCandidates"];
   connectionState: ConnectionState;
@@ -32,7 +33,7 @@ interface ComposerProps {
 
 export function Composer({
   conversation,
-  currentUserId,
+  currentUserId = "",
   blockedUserIds,
   onLoadMentionCandidates,
   connectionState,
@@ -61,6 +62,7 @@ export function Composer({
   const [selectedFile, setSelectedFile] = useState<File>();
   const [uploadProgress, setUploadProgress] = useState<number>();
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
   const [formatting, setFormatting] = useState(false);
   const [recording, setRecording] = useState(false);
   const [voiceDurationMs, setVoiceDuration] = useState<number>();
@@ -133,6 +135,11 @@ export function Composer({
     if (value !== draft) nextCaret.current = start + emoji.length;
     updateDraft(value);
     setEmojiOpen(false);
+  }
+
+  function insertGif(link: string) {
+    updateDraft(draft.trim() ? `${draft.trimEnd()}\n${link}` : link);
+    setGifOpen(false);
   }
 
   function openFilePicker(accept: string) {
@@ -344,13 +351,19 @@ export function Composer({
         {showingMentions ? (
           <div role="listbox" id={listId} aria-label="Mention someone" className={styles.mentionList}>
             {mentions.options.map(({ userId, displayName, avatarUrl }, index) => (
-              <button type="button" key={userId} id={`${listId}-${index}`} role="option" tabIndex={-1}
+              <button
+                type="button"
+                key={userId}
+                id={`${listId}-${index}`}
+                role="option"
+                tabIndex={-1}
                 aria-selected={index === mentions.index}
                 ref={(element) => {
                   if (index === mentions.index) element?.scrollIntoView?.({ block: "nearest" });
                 }}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => insertMention(userId)}>
+                onClick={() => insertMention(userId)}
+              >
                 <Avatar name={displayName || userId} src={avatarUrl} size="small" />
                 <span><strong>{displayName || userId}</strong><small>{userId}</small></span>
               </button>
@@ -415,6 +428,8 @@ export function Composer({
           onFocus={() => onTypingChange?.(draft.trim().length > 0)}
           onBlur={() => { mentions.close(); onTypingChange?.(false); }}
         />
+        <button type="button" className={`${styles.composerAction} ${styles.gifButton}`} disabled={sending || isDisabled}
+          aria-label="Find a GIF" aria-haspopup="dialog" title="Find a GIF" onClick={() => setGifOpen(true)}>GIF</button>
         <button type="button" className={styles.composerAction} disabled={sending || isDisabled}
           aria-label="Insert emoji" aria-haspopup="dialog" title="Insert emoji" onClick={() => setEmojiOpen(true)}>
           <Smile aria-hidden="true" />
@@ -440,6 +455,7 @@ export function Composer({
       </div>
       <span className={styles.composerHint}>@ to mention · Enter to send · Shift+Enter for a new line</span>
       {emojiOpen && !isDisabled ? <EmojiPicker title="Insert emoji" onSelect={insertEmoji} onClose={() => setEmojiOpen(false)} /> : null}
+      {gifOpen && !isDisabled ? <GifPicker onSelect={insertGif} onClose={() => setGifOpen(false)} /> : null}
     </div>
   );
 }

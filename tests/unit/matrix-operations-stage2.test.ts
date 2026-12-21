@@ -6,6 +6,7 @@ import {
   downloadMatrixAttachment,
   editMatrixMessage,
   inviteMatrixUser,
+  normalizeClientEvent,
   paginateRoom,
   readBoundedResponseBody,
   redactMatrixEvent,
@@ -1686,5 +1687,115 @@ describe("Stage 2 Matrix onboarding operations", () => {
     await updateMatrixInvitation(client, "!public:example.test", true);
 
     expect(joinRoom).toHaveBeenCalledWith("!public:example.test");
+  });
+
+  it("resolves @username and full Matrix IDs into m.mentions and formatted HTML", async () => {
+    const loadMembersIfNeeded = vi.fn(async () => true);
+    const sendEvent = vi.fn(async () => ({ event_id: "$mention-msg" }));
+    const bob = {
+      userId: "@bob:example.test",
+      name: "Bob Stone",
+      membership: "join" as const,
+    };
+    const carol = {
+      userId: "@carol:other.test",
+      name: "Carol",
+      membership: "join" as const,
+    };
+    const testRoom: MatrixSdkRoom = {
+      ...room(false),
+      membersLoaded: () => false,
+      loadMembersIfNeeded,
+      getJoinedMembers: () => [
+        { userId: "@alice:example.test", name: "Alice", membership: "join" },
+        bob,
+        carol,
+      ],
+      getMember: (userId) =>
+        userId === bob.userId ? bob : userId === carol.userId ? carol : null,
+    };
+    const client = clientFor(testRoom, { sendEvent });
+
+    await sendMatrixMessage(
+      client,
+      { roomId: ROOM_ID, body: "Hey @bob and @carol:other.test (not email@bob.example)" },
+      "txn-mentions",
+    );
+
+    expect(loadMembersIfNeeded).toHaveBeenCalledTimes(1);
+    expect(sendEvent).toHaveBeenCalledWith(
+      ROOM_ID,
+      "m.room.message",
+      expect.objectContaining({
+        msgtype: "m.text",
+        body: "Hey @bob and @carol:other.test (not email@bob.example)",
+        "m.mentions": { user_ids: ["@bob:example.test", "@carol:other.test"] },
+        format: "org.matrix.custom.html",
+        formatted_body:
+          'Hey <a href="https://matrix.to/#/%40bob%3Aexample.test">@Bob Stone</a> and <a href="https://matrix.to/#/%40carol%3Aother.test">@Carol</a> (not email@bob.example)',
+      }),
+      "txn-mentions",
+    );
+  });
+
+  it("treats incoming m.mentions targeting the current user as highlighted and notifiable", () => {
+    const mentionEvent: MatrixSdkEvent = {
+      ...event("$incoming-mention"),
+      getSender: () => "@bob:example.test",
+      getContent: () => ({
+        msgtype: "m.text",
+        body: "Hey @alice check this",
+        "m.mentions": { user_ids: ["@alice:example.test"] },
+      }),
+    };
+    const client = clientFor(room(false), {
+      getPushActionsForEvent: () => ({ notify: false, tweaks: {} }),
+    });
+
+    const normalized = normalizeClientEvent(
+      client,
+      mentionEvent,
+      room(false),
+      "https://matrix.example.test",
+    );
+
+    expect(normalized).toMatchObject({
+      eventId: "$incoming-mention",
+      isHighlight: true,
+      isNotifiable: true,
+    });
+  });
+
+  it("respects disabled mention push rules for incoming m.mentions", () => {
+    const mentionEvent: MatrixSdkEvent = {
+      ...event("$suppressed-mention"),
+      getSender: () => "@bob:example.test",
+      getContent: () => ({
+        msgtype: "m.text",
+        body: "Hey @alice",
+        "m.mentions": { user_ids: ["@alice:example.test"] },
+      }),
+    };
+    const client = clientFor(room(false), {
+      pushRules: {
+        global: {
+          override: [{ rule_id: ".m.rule.is_user_mention", enabled: false }],
+        },
+      },
+      getPushActionsForEvent: () => ({ notify: false, tweaks: {} }),
+    });
+
+    const normalized = normalizeClientEvent(
+      client,
+      mentionEvent,
+      room(false),
+      "https://matrix.example.test",
+    );
+
+    expect(normalized).toMatchObject({
+      eventId: "$suppressed-mention",
+      isHighlight: false,
+      isNotifiable: false,
+    });
   });
 });

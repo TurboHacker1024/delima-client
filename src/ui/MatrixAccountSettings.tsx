@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ContactVerification, MatrixWorkspace } from "@/src/matrix/workspace";
+import { SettingsDataStatus, useSettingsData } from "./settings-data";
 import styles from "./DelimaApp.module.css";
 
 function useRequest() {
@@ -36,15 +37,12 @@ function useRequest() {
 }
 
 export function MatrixAccountAccess({ workspace, delegated }: { workspace: MatrixWorkspace; delegated: boolean }) {
-  const infoRequest = useRequest();
-  const [info, setInfo] = useState<Awaited<ReturnType<MatrixWorkspace["serverSettings"]>>>();
+  const access = useSettingsData(useCallback(() => workspace.serverSettings(), [workspace]), !delegated);
+  const info = access.data;
   if (delegated) return <p>Manage your password and contact details with your Matrix account provider.</p>;
   return <section className={styles.detailsSection} aria-label="Sign-in and contacts">
     <h3>Sign-in and contacts</h3>
-    {!info ? <button type="button" className={styles.secondaryButton} disabled={infoRequest.busy} onClick={() => void infoRequest.run(
-      async () => setInfo(await workspace.serverSettings()), "Couldn’t check which account changes the homeserver allows.",
-    )}>Check available account controls</button> : null}
-    {infoRequest.status}
+    <SettingsDataStatus state={access} label="account options" />
     {info ? <>
       {info.canChangePassword ? <MatrixPassword workspace={workspace} /> : <p>Your homeserver disables password changes through Matrix clients.</p>}
       <MatrixContacts workspace={workspace} editable={info.canChangeContacts} />
@@ -89,13 +87,15 @@ function MatrixPassword({ workspace }: { workspace: MatrixWorkspace }) {
 
 function MatrixContacts({ workspace, editable }: { workspace: MatrixWorkspace; editable: boolean }) {
   const request = useRequest();
-  const [contacts, setContacts] = useState<Awaited<ReturnType<MatrixWorkspace["linkedContacts"]>>>();
+  const linked = useSettingsData(useCallback(() => workspace.linkedContacts(), [workspace]));
+  const contacts = linked.data;
   const [medium, setMedium] = useState<"email" | "msisdn">("email");
   const [verification, setVerification] = useState<ContactVerification>();
   const [codeAccepted, setCodeAccepted] = useState(false);
   const [removal, setRemoval] = useState<{ medium: string; address: string }>();
   return <details className={styles.matrixSettingGroup}>
     <summary>Linked email addresses and phone numbers</summary>
+    <SettingsDataStatus state={linked} label="linked contacts" />
     {contacts ? <>
       {contacts.length ? (
         <ul className={styles.workspaceList}>{contacts.map((contact) => (
@@ -111,12 +111,10 @@ function MatrixContacts({ workspace, editable }: { workspace: MatrixWorkspace; e
         <button type="button" className={styles.secondaryButton} disabled={request.busy} onClick={() => void request.run(async () => {
           await workspace.removeLinkedContact(removal.medium, removal.address);
           setRemoval(undefined);
-          setContacts(contacts.filter((contact) => contact.medium !== removal.medium || contact.address !== removal.address));
+          linked.setData(contacts.filter((contact) => contact.medium !== removal.medium || contact.address !== removal.address));
         }, "Couldn’t remove this contact.", "Contact removed.")}>Confirm removal</button>
       </div> : null}
-    </> : <button type="button" className={styles.secondaryButton} disabled={request.busy} onClick={() => void request.run(
-      async () => setContacts(await workspace.linkedContacts()), "Couldn’t load linked contact details.",
-    )}>Load linked contacts</button>}
+    </> : null}
     {!editable ? <p>Your homeserver disables changes to linked contacts.</p> : verification ? (
       <form className={styles.dialogFields} onSubmit={(event) => {
         event.preventDefault();
@@ -134,7 +132,7 @@ function MatrixContacts({ workspace, editable }: { workspace: MatrixWorkspace; e
           await workspace.finishContactVerification(verification, password);
           setVerification(undefined);
           setCodeAccepted(false);
-          setContacts(undefined);
+          linked.retry();
         }, "Couldn’t link this contact. Check that you’ve confirmed it and that your Matrix password is correct.", "Contact linked.");
       }}>
         {medium === "email" ? <p>Open the verification link in your email, then come back here to finish.</p> : !codeAccepted ? (
@@ -169,13 +167,10 @@ function MatrixContacts({ workspace, editable }: { workspace: MatrixWorkspace; e
 }
 
 export function MatrixHomeserver({ workspace }: { workspace: MatrixWorkspace }) {
-  const request = useRequest();
-  const [server, setServer] = useState<Awaited<ReturnType<MatrixWorkspace["serverSettings"]>>>();
+  const resource = useSettingsData(useCallback(() => workspace.serverSettings(), [workspace]));
+  const server = resource.data;
   return <>
-    <button type="button" className={styles.secondaryButton} disabled={request.busy} onClick={() => void request.run(
-      async () => setServer(await workspace.serverSettings(Boolean(server))), "Couldn’t load homeserver capabilities.",
-    )}>{server ? "Refresh server information" : "Load server information"}</button>
-    {request.status}
+    <SettingsDataStatus state={resource} label="server information" />
     {server ? <dl className={styles.matrixServerDetails}>
       <dt>Homeserver</dt><dd>{server.url}</dd>
       <dt>Supported Matrix versions</dt><dd>{server.versions.join(", ") || "Unspecified"}</dd>
@@ -192,15 +187,13 @@ export function MatrixHomeserver({ workspace }: { workspace: MatrixWorkspace }) 
 export function MatrixPushDestinations({ workspace }: { workspace: MatrixWorkspace }) {
   const request = useRequest();
   type Destination = Awaited<ReturnType<MatrixWorkspace["pushDestinations"]>>[number];
-  const [destinations, setDestinations] = useState<Destination[]>();
+  const resource = useSettingsData(useCallback(() => workspace.pushDestinations(), [workspace]));
+  const destinations = resource.data;
   const [removing, setRemoving] = useState<Destination>();
   return <section className={styles.detailsSection} aria-label="Matrix notification destinations">
     <h3>Matrix notification destinations</h3>
     <p>Review apps and devices registered to receive push notifications for this account.</p>
-    <button type="button" className={styles.secondaryButton} disabled={request.busy} onClick={() => void request.run(async () => {
-      setRemoving(undefined);
-      setDestinations(await workspace.pushDestinations());
-    }, "Couldn’t load notification destinations.")}>{destinations ? "Refresh destinations" : "Load destinations"}</button>
+    <SettingsDataStatus state={resource} label="notification destinations" />
     {destinations?.length ? <ul className={styles.workspaceList}>
       {destinations.map((destination, index) => <li key={index}>
         <div><strong>{destination.name}</strong><p>{destination.device}</p></div>
@@ -212,7 +205,7 @@ export function MatrixPushDestinations({ workspace }: { workspace: MatrixWorkspa
       <button type="button" className={styles.secondaryButton} disabled={request.busy} onClick={() => setRemoving(undefined)}>Cancel</button>
       <button type="button" className={styles.secondaryButton} disabled={request.busy} onClick={() => void request.run(async () => {
         await workspace.removePushDestination(removing.appId, removing.pushKey);
-        setDestinations(destinations?.filter((destination) => destination !== removing));
+        resource.setData((destinations ?? []).filter((destination) => destination !== removing));
         setRemoving(undefined);
       }, "Couldn’t remove this notification destination.", "Notification destination removed.")}>Confirm removal</button>
     </div> : null}

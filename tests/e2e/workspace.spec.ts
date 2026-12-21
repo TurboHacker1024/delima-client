@@ -33,6 +33,7 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
   let presenceRevision = 0;
   let sentPresenceRevision = 0;
   let presenceSupported = true;
+  let statusMessage = "At my desk";
   let spaceTypeRequests = 0;
   const remotePresence = (presence: string, status?: string) => ({
     events: [{ type: "m.presence", sender, content: { presence, status_msg: status } }],
@@ -46,6 +47,13 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
     const method = request.method();
     const respond = (json: object, status = 200) => route.fulfill({ json, status, headers: cors });
     if (method === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    if (path.endsWith(`/profile/${user}`)) return respond({ displayname: "Alex" });
+    if (path.endsWith("/devices")) return respond({ devices: [{ device_id: "WORKSPACE", display_name: "This test device" }] });
+    if (path.endsWith("/pushers")) return respond({ pushers: [] });
+    if (path.endsWith(`/rooms/${space}/hierarchy`)) return respond({ rooms: [
+      { room_id: space, name: "Project Space", room_type: "m.space" },
+      { room_id: room, name: "Workspace room" },
+    ] });
     if (path.endsWith("/capabilities")) return respond({ capabilities: { "m.change_password": { enabled: false }, "m.3pid_changes": { enabled: false }, "m.room_versions": { default: "11", available: { "11": "stable" } } } });
     if (path.endsWith("/account/3pid")) return respond({ threepids: [{ medium: "email", address: "alex@example.test" }] });
     if (path.endsWith("/versions")) return respond({ versions: ["v1.15", "v1.20"] });
@@ -98,8 +106,9 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
       return respond({ room_version: "11", type: "m.space" });
     }
     if (path.includes("/presence/") && path.endsWith("/status")) {
-      if (method === "GET") return respond({ presence: "online", status_msg: "At my desk" });
+      if (method === "GET") return respond({ presence: "online", status_msg: statusMessage });
       if (!presenceSupported) return respond({ errcode: "M_UNRECOGNIZED", error: "Unsupported" }, 404);
+      statusMessage = String(request.postDataJSON().status_msg ?? "");
     }
     if (path.endsWith("/event/$root")) return respond(root);
     if (path.includes("/relations/$root/")) return respond({ chunk: [reply] });
@@ -129,7 +138,17 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
   await expect(chats.getByRole("option", { name: /^Workspace room, Available/u })).toBeVisible({ timeout: 12_000 });
   await expect.poll(() => spaceTypeRequests).toBe(1);
   await expect(chats.getByRole("option", { name: /Project Space/u })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Spaces and room directory" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Spaces and room directory" }).click();
+  const directory = page.getByRole("dialog", { name: "Room browser" });
+  await expect(directory.getByRole("button", { name: "Public directory" })).toBeVisible();
+  await expect(directory.getByRole("textbox", { name: "Space name" })).toHaveCount(0);
+  await directory.getByRole("button", { name: "New Space" }).click();
+  await expect(directory.getByRole("textbox", { name: "Space name" })).toBeFocused();
+  await expect(directory.getByRole("checkbox", { name: /Public Space/ })).not.toBeChecked();
+  await directory.getByRole("button", { name: "Cancel" }).click();
+  await directory.getByRole("listitem").filter({ hasText: "Project Space" }).getByRole("button", { name: "Open" }).click();
+  await expect(directory.getByRole("listitem").filter({ hasText: "Workspace room" })).toBeVisible();
+  await directory.getByRole("button", { name: "Close" }).click();
   expect(syncStates[0]).toBe("offline");
   await expect.poll(() => syncStates.at(-1)).toBe("online");
   await page.getByRole("button", { name: "Open account menu" }).click();
@@ -141,11 +160,17 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
   presenceRevision = 1;
   await expect(chats.getByRole("option", { name: /^Workspace room, Do not disturb/u })).toBeVisible();
   presenceRevision = 2;
-  await expect(chats.getByRole("option", { name: /^Workspace room, Away/u })).toBeVisible();
-  presenceSupported = false;
+  await expect(chats.getByRole("option", { name: /^Workspace room, Idle/u })).toBeVisible();
+  await menu.getByRole("menuitemradio", { name: "Idle" }).click();
+  await expect.poll(() => requests.filter(({ path }) => path.includes("/presence/")).at(-1)?.body)
+    .toEqual({ presence: "unavailable", status_msg: "At my desk" });
   await menu.getByRole("menuitemradio", { name: "Offline" }).click();
+  await expect.poll(() => syncStates.at(-1)).toBe("offline");
+  await expect.poll(() => requests.filter(({ path }) => path.includes("/presence/")).at(-1)?.body.presence).toBe("offline");
+  presenceSupported = false;
+  await menu.getByRole("menuitemradio", { name: "Do not disturb" }).click();
   await expect(menu.getByText("Your homeserver doesn’t support setting presence here.")).toBeVisible();
-  await expect(menu.getByRole("menuitemradio", { name: "Offline" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitemradio", { name: "Do not disturb" })).toBeChecked();
   await page.keyboard.press("Escape");
   await chats.getByRole("option", { name: /^Workspace room/u }).click();
   const message = page.getByRole("article").filter({ hasText: "A topic worth discussing" });
@@ -174,23 +199,24 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
   await account.getByLabel("Keyword or phrase").fill("incident");
   await account.getByRole("button", { name: "Add keyword" }).click();
   await expect(account.getByText("incident", { exact: true })).toBeVisible();
-  await account.getByRole("button", { name: "Load notification rules" }).click();
+  await expect(account.getByText("No push notification destinations registered.")).toBeVisible();
   await account.getByText("Overrides (1)", { exact: true }).click();
   await account.getByRole("combobox", { name: "Action for Invitations" }).selectOption("silent");
   await expect.poll(() => requests.find(({ path }) => path.endsWith("/.m.rule.invite_for_me/actions"))?.body).toEqual({
     actions: ["dont_notify", { set_tweak: "sound", value: "default" }],
   });
 
-  await settingsNav.getByRole("button", { name: "Matrix account" }).click();
-  await account.getByRole("button", { name: "Check available account controls" }).click();
+  await settingsNav.getByRole("button", { name: "Account" }).click();
+  await expect(account.getByRole("textbox", { name: "Display name" })).toHaveValue("Alex");
   await expect(account.getByText("Your homeserver disables password changes through Matrix clients.")).toBeVisible();
   await account.getByText("Linked email addresses and phone numbers", { exact: true }).click();
-  await account.getByRole("button", { name: "Load linked contacts" }).click();
   await expect(account.getByText("alex@example.test")).toBeVisible();
   await expect(account.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
-  await settingsNav.getByRole("button", { name: "Homeserver" }).click();
-  await account.getByRole("button", { name: "Load server information" }).click();
+  await settingsNav.getByRole("button", { name: "Matrix server" }).click();
   await expect(account.getByText("v1.15, v1.20", { exact: true })).toBeVisible();
+  await settingsNav.getByRole("button", { name: "Devices" }).click();
+  await expect(account.getByText("This test device (current)")).toBeVisible();
+  await expect(account.getByRole("button", { name: /^Load / })).toHaveCount(0);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("option", { name: /^Group room/ }).click();
   await page.getByRole("button", { name: "Conversation details" }).click();

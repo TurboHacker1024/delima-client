@@ -41,6 +41,8 @@ import { EmojiPicker } from "./EmojiPicker";
 import { Avatar } from "./Avatar";
 import type { OpenMemberModeration } from "./MemberModerationMenu";
 import { formatDateSeparator, formatTime, isSameCalendarDay } from "./format";
+import { GiphyMessage } from "./GifPicker";
+import { giphyId } from "@/src/services/giphy";
 import { ChatLink, ChatText } from "./ChatText";
 import type { ConversationViewModel, MessageSegment, MessageViewModel } from "./types";
 import { useModalFocus } from "./useModalFocus";
@@ -1175,7 +1177,7 @@ function MessageRow({
 
   return (
     <article
-      className={`${styles.message} ${grouped ? styles.messageGrouped : ""}`}
+      className={`${styles.message} ${grouped ? styles.messageGrouped : ""} ${message.isHighlight && !message.isOwn && !message.isRedacted ? styles.messageHighlight : ""}`}
       data-message-id={message.id}
       aria-label={`${message.senderName}, ${formatTime(message.timestamp)}: ${accessibleMessageText(message)}`}
       aria-keyshortcuts={onOpenMemberModeration ? "F10 Shift+F10" : "F10"}
@@ -1556,6 +1558,13 @@ function accessibleMessageText(message: MessageViewModel): string {
 }
 
 function MessageContent({ message }: { message: MessageViewModel }) {
+  const lines = message.body.trimEnd().split("\n");
+  const link = lines.at(-1)?.trim();
+  const gif = link && giphyId(link);
+  if (gif && link) return <>
+    {lines.length > 1 ? <ChatText value={lines.slice(0, -1).join("\n")} /> : null}
+    <GiphyMessage key={gif} id={gif} link={link} />
+  </>;
   if (!message.segments?.length) return <ChatText value={message.body} />;
   return (
     <>

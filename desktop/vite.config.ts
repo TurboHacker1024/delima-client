@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, project, "NEXT_PUBLIC_DELIMA_");
   const publicSettings = [
     "NEXT_PUBLIC_DELIMA_ENABLE_DEMO",
+    "NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL",
   ];
   return {
     root: desktop,

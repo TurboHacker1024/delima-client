@@ -6,11 +6,12 @@ Enter your full Matrix ID, such as `@alice:example.org`, or enter the homeserver
 
 Use **New conversation** to find people, create a private conversation, or join a Matrix room by alias or ID. Pending chat invitations appear in a banner across Delima and at the top of **Activity**. Select **Review invitation** to accept or decline. The search bar finds people, rooms, and indexed messages or files. Older results become available as Delima discovers retained history and decrypts messages for which it has keys.
 
-Direct and group chats share one list. Use **New conversation → Join a room** to open a room by its Matrix address.
+Direct and group chats share one list. Use **New conversation → Join a room** to open a room by its Matrix address. Open **Spaces and room directory** to browse Spaces and public rooms.
 
 ## Send images and emoji
 
 - Paste an image into the composer with **Ctrl+V** or **Command+V**. Review the attachment, add a caption if needed, then select **Send attachment**. Use the paperclip to attach an existing GIF or another supported file.
+- Open **GIF** to see popular GIFs. Type in the search box to update results or clear it to return to popular GIFs. Choosing a GIF sends its GIPHY link as a Matrix message. Select **Load GIF preview** on a received link to load it in Delima. To enable search and previews, enter your GIPHY key in **Settings → API keys**. It clears when you sign out, reload, or close the app.
 - Matrix image attachments load as you scroll them into view. Select an image to enlarge it, then press **Escape** or select **Close** to return. Select **Copy image** on a loaded image attachment to put it on the clipboard. This button requires browser clipboard support and permission. The attachment’s download control is also available.
 - Use the emoji button in the composer to find Unicode emoji, or use a message’s reaction button to react.
 - Use **Format message** for bold, italic, strikeout, code, and quotes. Use **Record voice message**, then **Stop recording**, to attach a recording for review before sending. Recording requires microphone access and browser support.

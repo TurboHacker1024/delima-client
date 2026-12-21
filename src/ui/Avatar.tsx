@@ -23,7 +23,7 @@ export const Avatar = memo(function Avatar({
     ? presence === "available"
       ? "Available"
       : presence === "away"
-        ? "Away"
+        ? "Idle"
         : presence === "dnd" ? "Do not disturb" : "Offline"
     : undefined;
 
