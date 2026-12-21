@@ -24,7 +24,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || github.ref }}
+          ref: ${{ github.event.release.tag_name || (inputs.release_tag != '' && format('refs/tags/{0}', inputs.release_tag)) || github.ref }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -102,8 +102,21 @@ jobs:
           $signed = (-not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) -and (-not [string]::IsNullOrWhiteSpace($env:DELIMA_UPDATER_PUBKEY))
           Add-Content -Path $env:GITHUB_OUTPUT -Value "enabled=$($signed.ToString().ToLowerInvariant())"
 
+      - name: Find release to publish
+        id: release
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          $encodedTag = [Uri]::EscapeDataString($env:RELEASE_TAG)
+          $id = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$encodedTag" --jq .id
+          if ($LASTEXITCODE -ne 0 -or -not $id) { throw "Could not find the GitHub release for $env:RELEASE_TAG." }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "id=$id"
+
       - name: Build and publish signed Windows release
-        if: github.event_name == 'release' && steps.signing.outputs.enabled == 'true'
+        if: steps.release.outputs.id != '' && steps.signing.outputs.enabled == 'true'
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -111,12 +124,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           DELIMA_UPDATER_PUBKEY: ${{ secrets.DELIMA_UPDATER_PUBKEY || vars.DELIMA_UPDATER_PUBKEY }}
         with:
-          releaseId: ${{ github.event.release.id }}
-          tagName: ${{ github.event.release.tag_name }}
+          releaseId: ${{ steps.release.outputs.id }}
+          tagName: ${{ github.event.release.tag_name || inputs.release_tag }}
           args: --config '{"bundle":{"createUpdaterArtifacts":true}}'
 
       - name: Build unsigned Windows installer
-        if: github.event_name != 'release' || steps.signing.outputs.enabled != 'true'
+        if: steps.release.outputs.id == '' || steps.signing.outputs.enabled != 'true'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

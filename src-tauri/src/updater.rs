@@ -5,8 +5,8 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::UpdaterExt;
 
 const GITHUB_LATEST_RELEASE_URL: &str =
-    "https://api.github.com/repos/jbrgilbrech/delima-client/releases/latest";
-const GITHUB_RELEASES_PREFIX: &str = "https://github.com/jbrgilbrech/delima-client/releases/";
+    "https://api.github.com/repos/TurboHacker1024/delima-client/releases/latest";
+const GITHUB_RELEASES_PREFIX: &str = "https://github.com/TurboHacker1024/delima-client/releases/";
 const COMPILED_UPDATER_PUBKEY: Option<&str> = option_env!("DELIMA_UPDATER_PUBKEY");
 
 #[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
@@ -253,14 +253,14 @@ mod tests {
     fn only_accepts_github_releases_for_this_repository() {
         assert!(
             safe_github_release_url(
-                "https://github.com/jbrgilbrech/delima-client/releases/tag/v0.2.0"
+                "https://github.com/TurboHacker1024/delima-client/releases/tag/v0.2.0"
             )
             .is_some()
         );
         assert!(safe_github_release_url("https://evil.example/Delima-setup.exe").is_none());
         assert!(
             safe_github_release_url(
-                "http://github.com/jbrgilbrech/delima-client/releases/tag/v0.2.0"
+                "http://github.com/TurboHacker1024/delima-client/releases/tag/v0.2.0"
             )
             .is_none()
         );
@@ -271,17 +271,17 @@ mod tests {
         let assets = vec![
             GithubAsset {
                 name: "Delima_0.2.0_x64-setup.exe".into(),
-                browser_download_url: "https://github.com/jbrgilbrech/delima-client/releases/download/v0.2.0/Delima_0.2.0_x64-setup.exe".into(),
+                browser_download_url: "https://github.com/TurboHacker1024/delima-client/releases/download/v0.2.0/Delima_0.2.0_x64-setup.exe".into(),
             },
             GithubAsset {
                 name: "notes.txt".into(),
-                browser_download_url: "https://github.com/jbrgilbrech/delima-client/releases/download/v0.2.0/notes.txt".into(),
+                browser_download_url: "https://github.com/TurboHacker1024/delima-client/releases/download/v0.2.0/notes.txt".into(),
             },
         ];
         assert_eq!(
             select_windows_installer(&assets).as_deref(),
             Some(
-                "https://github.com/jbrgilbrech/delima-client/releases/download/v0.2.0/Delima_0.2.0_x64-setup.exe"
+                "https://github.com/TurboHacker1024/delima-client/releases/download/v0.2.0/Delima_0.2.0_x64-setup.exe"
             )
         );
     }

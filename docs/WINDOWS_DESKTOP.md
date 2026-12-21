@@ -42,7 +42,7 @@ To enable GIF search, add your own key in **Settings → API keys**. Delima keep
 
 ## GitHub releases and automatic updates
 
-The [Windows release workflow](../.github/workflows/windows-release.yml) builds the release tag and attaches `Delima_<version>_x64-setup.exe` when a GitHub Release is published. Use a version tag such as `v0.2.0`. A manual run produces a workflow artifact for testing.
+The [Windows release workflow](../.github/workflows/windows-release.yml) builds the release tag and attaches `Delima_<version>_x64-setup.exe` when a GitHub Release is published. Use a version tag such as `v0.2.0`. A manual run with an existing release tag builds that tag and attaches its installer. Leave the tag blank to produce a workflow artifact for testing. The desktop update feed uses releases from TurboHacker1024/delima-client.
 
 In the desktop app, open **Settings → Updates** to check GitHub for a newer release:
 
