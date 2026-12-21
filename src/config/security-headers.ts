@@ -9,6 +9,7 @@ export function securityHeaders(development = false): Record<string, string> {
       "connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:*",
       "media-src 'self' blob: https:",
       "worker-src 'self' blob:",
+      "frame-src https:",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -17,6 +18,6 @@ export function securityHeaders(development = false): Record<string, string> {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    "Permissions-Policy": "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()",
   };
 }

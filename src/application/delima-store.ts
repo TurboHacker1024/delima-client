@@ -30,6 +30,7 @@ interface DelimaStore {
   setAuthentication(authentication: AuthenticationViewModel): void;
   startWorkspace(payload: WorkspacePayload): void;
   setConnection(connection: ConnectionViewModel): void;
+  updateProfile(updates: Partial<ProfileViewModel>): void;
   setConversations(conversations: readonly ConversationListItemViewModel[]): void;
   replaceWorkspaceData(
     conversations: readonly ConversationListItemViewModel[],
@@ -137,6 +138,12 @@ export const useDelimaStore = create<DelimaStore>((set) => ({
         ? { view: { ...state.view, connection } }
         : {},
     ),
+
+  updateProfile: (updates) =>
+    set((state) => state.view.mode === "app"
+      ? { view: { ...state.view, profile: { ...state.view.profile, ...updates } } }
+      : {}),
+
 
   setConversations: (conversations) =>
     set((state) =>

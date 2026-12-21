@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { themeOptions } from "./themes";
 import { Avatar } from "./Avatar";
+import { accountStatuses, accountStatusLabels, type AccountStatus } from "@/src/domain/account-status";
 import { GlobalSearch } from "./GlobalSearch";
 import type {
   ConnectionViewModel,
@@ -46,6 +47,7 @@ interface TopBarProps {
   onOpenSettings(): void;
   onLogout(): void | Promise<void>;
   onRetryConnection?(): void;
+  onSetAccountStatus?(status: AccountStatus): void;
   onOpenHelp?(): void;
 }
 
@@ -64,6 +66,7 @@ export function TopBar({
   onOpenSettings,
   onLogout,
   onRetryConnection,
+  onSetAccountStatus,
   onOpenHelp,
 }: TopBarProps) {
   const profileButtonRef = useRef<HTMLButtonElement>(null);
@@ -93,7 +96,7 @@ export function TopBar({
 
   useEffect(() => {
     if (!profileOpen) return;
-    const firstItem = menuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]");
+    const firstItem = menuRef.current?.querySelector<HTMLButtonElement>("[role=menuitem], [role=menuitemradio]");
     firstItem?.focus();
     function closeOnOutsidePointer(event: PointerEvent) {
       if (
@@ -138,6 +141,9 @@ export function TopBar({
   }
 
   const status = connectionPresentation(connection);
+  const currentStatus = connection.state === "offline" ? "offline"
+    : profile.displayedStatus ?? (connection.state === "connected" ? "online" : "offline");
+  const presence = currentStatus === "online" ? "available" : currentStatus === "idle" ? "away" : currentStatus;
 
   return (
     <header className={styles.topBar}>
@@ -184,7 +190,7 @@ export function TopBar({
               }
             }}
           >
-            <Avatar name={profile.displayName} src={profile.avatarUrl} size="small" presence={connection.state === "connected" ? "available" : "offline"} />
+            <Avatar name={profile.displayName} src={profile.avatarUrl} size="small" presence={presence} />
             <ChevronDown aria-hidden="true" />
             <span className={styles.srOnly}>Open account menu</span>
           </button>
@@ -192,7 +198,7 @@ export function TopBar({
             <div ref={menuRef} className={styles.profileMenu} id="delima-profile-menu" role="menu" aria-label="Account menu" onKeyDown={handleProfileMenuKeyDown}>
               <div className={styles.profileSummary}>
                 <Avatar name={profile.displayName} src={profile.avatarUrl} />
-                <span><strong>{profile.displayName}</strong><small>{profile.accountAddress}</small></span>
+                <span><strong>{profile.displayName}</strong><small>{profile.accountAddress}</small><small>{accountStatusLabels[currentStatus]}</small></span>
               </div>
               <div className={styles.menuDivider} />
               <div className={styles.profileThemes} role="group" aria-label="Theme">
@@ -206,6 +212,15 @@ export function TopBar({
                 ))}
               </div>
               <div className={styles.menuDivider} />
+              {onSetAccountStatus ? accountStatuses.map((choice) => (
+                <button key={choice} type="button" role="menuitemradio"
+                  aria-checked={(profile.accountStatus ?? "online") === choice}
+                  disabled={connection.isSecondaryTab}
+                  onClick={() => onSetAccountStatus(choice)}>
+                  <span className={`${styles.statusSwatch} ${styles[`presence_${choice === "online" ? "available" : choice === "idle" ? "away" : choice}`]}`} aria-hidden="true" />
+                  {accountStatusLabels[choice]}
+                </button>
+              )) : null}
               {profileError ? <p className={styles.profileMenuError} role="alert">{profileError}</p> : null}
               <button type="button" role="menuitem" onClick={() => { setProfileOpen(false); onOpenSettings(); }}>
                 <Settings aria-hidden="true" />Settings

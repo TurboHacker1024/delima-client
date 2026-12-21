@@ -2022,7 +2022,7 @@ describe("MatrixSdkGateway", () => {
       "$allowed",
     ]);
     expect(setSyncPresence).toHaveBeenLastCalledWith("offline");
-    expect(setPresence).toHaveBeenLastCalledWith({ presence: "offline" });
+    await vi.waitFor(() => expect(setPresence).toHaveBeenLastCalledWith({ presence: "offline" }));
 
     received.length = 0;
     ignoredUsers = [];
@@ -2043,7 +2043,7 @@ describe("MatrixSdkGateway", () => {
       "$blocked",
     ]);
     expect(setSyncPresence).toHaveBeenLastCalledWith(undefined);
-    expect(setPresence).toHaveBeenLastCalledWith({ presence: "online" });
+    await vi.waitFor(() => expect(setPresence).toHaveBeenLastCalledWith({ presence: "online" }));
   });
 
   it("hides a locally blocked account immediately even when the server write fails", async () => {

@@ -14,6 +14,9 @@ These dependencies can contribute code or assets to the browser/worker applicati
 
 | Package | Declared → locked | Declared license | Use in Delima | Project/source |
 | --- | --- | --- | --- | --- |
+| `@tauri-apps/api` | `^2.13.0` → `2.13.0` | `Apache-2.0 OR MIT` | Windows desktop integration. | [Tauri](https://github.com/tauri-apps/tauri) |
+| `jsqr` | `^1.4.0` → `1.4.0` | `Apache-2.0` | QR verification scanning. | [jsQR](https://github.com/cozmo/jsQR) |
+| `qrcode` | `^1.5.4` → `1.5.4` | `MIT` | QR verification codes. | [node-qrcode](https://github.com/soldair/node-qrcode) |
 | `dompurify` | `^3.5.1` → `3.5.1` | `(MPL-2.0 OR Apache-2.0)` | Sanitizes untrusted Matrix formatted bodies before they become inert UI segments. | [DOMPurify](https://github.com/cure53/DOMPurify) |
 | `emojibase-data` | `^18.0.0` → `18.0.0` | `MIT` | Unicode emoji names, categories, and search data. | [Emojibase](https://github.com/milesj/emojibase) |
 | `geist` | `^1.10.0` → `1.10.0` | `OFL-1.1` | Locally bundled Geist and Geist Mono fonts. | [Geist Font](https://github.com/vercel/geist-font) |
@@ -36,6 +39,8 @@ These dependencies can contribute code or assets to the browser/worker applicati
 | Package | Declared → locked | Declared license | Role |
 | --- | --- | --- | --- |
 | `@cloudflare/vite-plugin` | `1.45.1` → `1.45.1` | `MIT` | Cloudflare/Vite development and build integration. |
+| `@tauri-apps/cli` | `^2.13.1` → `2.13.1` | `Apache-2.0 OR MIT` | Desktop packaging. |
+| `@types/qrcode` | `^1.5.6` → `1.5.6` | `MIT` | QR types. |
 | `@playwright/test` | `^1.61.1` → `1.61.1` | `Apache-2.0` | Browser end-to-end test runner. |
 | `@testing-library/jest-dom` | `^6.9.1` → `6.9.1` | `MIT` | DOM test assertions. |
 | `@testing-library/react` | `^16.3.2` → `16.3.2` | `MIT` | React component test utilities. |
@@ -63,57 +68,28 @@ The npm override pins PostCSS to `8.5.35` (MIT). Review it when upgrading Next o
 
 ## Locked license inventory
 
-The lockfile contains 742 non-root entries, including nested copies and optional platform variants. The shipped subset depends on the build target.
+The lockfile contains 781 non-root entries, including optional platform variants. The shipped subset depends on the build target. Release artifacts require a fresh license scan.
 
 | Declared license expression | Locked entries |
 | --- | ---: |
-| `MIT` | 572 |
-| `Apache-2.0` | 67 |
-| `ISC` | 24 |
+| `MIT` | 590 |
+| `Apache-2.0` | 68 |
+| `ISC` | 31 |
 | `LGPL-3.0-or-later` | 20 |
 | `MPL-2.0` | 16 |
+| `Apache-2.0 OR MIT` | 13 |
 | `BSD-2-Clause` | 13 |
 | `Apache-2.0 AND LGPL-3.0-or-later` | 6 |
 | `BSD-3-Clause` | 6 |
+| `MIT OR Apache-2.0` | 3 |
 | `Apache-2.0 AND LGPL-3.0-or-later AND MIT` | 3 |
 | `CC0-1.0` | 3 |
-| `MIT OR Apache-2.0` | 3 |
-| `BlueOak-1.0.0` | 2 |
 | `MIT-0` | 2 |
-| `(MPL-2.0 OR Apache-2.0)` | 1 |
-| `0BSD` | 1 |
-| `CC-BY-4.0` | 1 |
-| `OFL-1.1` | 1 |
+| `BlueOak-1.0.0` | 2 |
 | `Python-2.0` | 1 |
+| `CC-BY-4.0` | 1 |
+| `(MPL-2.0 OR Apache-2.0)` | 1 |
+| `OFL-1.1` | 1 |
+| `0BSD` | 1 |
 
-Common SPDX license texts are available from the SPDX License List: [MIT](https://spdx.org/licenses/MIT.html), [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html), [ISC](https://spdx.org/licenses/ISC.html), [MPL-2.0](https://spdx.org/licenses/MPL-2.0.html), [LGPL-3.0-or-later](https://spdx.org/licenses/LGPL-3.0-or-later.html), [BSD-2-Clause](https://spdx.org/licenses/BSD-2-Clause.html), [BSD-3-Clause](https://spdx.org/licenses/BSD-3-Clause.html), [CC-BY-4.0](https://spdx.org/licenses/CC-BY-4.0.html), and [Python-2.0](https://spdx.org/licenses/Python-2.0.html).
-
-## Notable transitive and non-lockfile considerations
-
-- **Vendored Next code:** `next/dist/compiled` contains many vendored components and license files that are not represented as separate `package-lock.json` entries. Preserve the notices contributed by the Next package in a distributed worker/application.
-- **MPL-2.0 code:** transitive entries include `@vercel/og`, `satori`, `@resvg/resvg-wasm`, `lightningcss` variants, and `axe-core`. MPL obligations are file-level and require artifact-aware review; do not label all of these “test only” without inspecting the build.
-- **libvips binaries:** optional `sharp` paths include platform-specific `@img/sharp-libvips-*` packages declared `LGPL-3.0-or-later` and `@img/sharp-*` packages with combined Apache/LGPL/MIT expressions. They are reachable through Next and Cloudflare/Miniflare tooling. A server or future desktop binary redistribution requires an LGPL compliance review and corresponding notices/source-offer strategy where applicable.
-- **Compatibility data:** `caniuse-lite` declares `CC-BY-4.0`; attribution requirements must be preserved if that data is redistributed in an applicable form.
-- **Crypto WASM:** `@matrix-org/matrix-sdk-crypto-wasm` is part of encrypted-room support and may be emitted as a separate WASM artifact. Preserve Apache-2.0 notices with it.
-- **Playwright browsers:** browser binaries downloaded by `npx playwright install` have their own upstream third-party notices and are outside npm lock metadata. They are test infrastructure and should not be bundled into Delima distributions unintentionally.
-- The `geist` package supplies Geist Sans and Geist Mono locally through `app/layout.tsx`. Include the OFL notice for distributed font assets.
-- **Platform artifacts:** Cloudflare `workerd`, image tooling, and future Electron/Tauri/native packages can have binary-level notices that a JavaScript lockfile scanner misses.
-
-There are no direct GPL or AGPL dependencies in the current manifests. This statement is not a claim that the complete release has no reciprocal-license obligations: the lock contains LGPL/MPL packages, and vendored/generated/binary artifacts require separate inspection.
-
-## Release compliance checklist
-
-For every release or dependency-lock change:
-
-1. Run `npm ci` from the committed lockfile and fail the build if a package lacks license metadata.
-2. Produce an SPDX or CycloneDX SBOM from the actual browser bundle, Worker bundle, WASM files, fonts, and any desktop/server binaries—not only `package-lock.json`.
-3. Generate a notice bundle containing the full license texts and required copyright/attribution notices for shipped components. Keep it accessible from the distributed product.
-4. Review dual-license choices explicitly. In particular, record which permitted option is used for DOMPurify and Wrangler rather than silently rewriting their declared expressions.
-5. Inspect Next's vendored license directory and source maps/build manifests for packages absent from the lock-level graph.
-6. Check optional/platform-specific packages on every release target, especially `sharp`/`libvips`, Workerd, crypto WASM, and future desktop runtimes.
-7. Keep Playwright browser notices with CI/test images but out of the user distribution unless the browsers are actually redistributed.
-8. Have counsel or a qualified compliance owner review reciprocal-license and attribution obligations before commercial or public distribution.
-9. Update this file whenever `package.json` or `package-lock.json` changes and verify that the locked versions still match installed metadata.
-10. Re-evaluate the PostCSS override after every Next/Vinext upgrade; record why it remains or remove it only when upstream resolution, both audits, and the full validation suite are clean.
-
-This file is a readable engineering inventory. The generated artifact-specific notice bundle, once introduced, should be treated as the distribution source of truth.
+Common license texts are available from the [SPDX License List](https://spdx.org/licenses/).

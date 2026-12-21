@@ -9,6 +9,8 @@ import {
   type EncryptionTrustAssessment,
   type EncryptionTrustState,
 } from "@/src/domain/encryption-trust";
+import { accountStatuses, type AccountStatus } from "@/src/domain/account-status";
+import { cancelDesktopSignIn, desktopSignIn, isDesktop } from "@/src/platform/desktop";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   decideAdvancedNotification,
@@ -150,6 +152,7 @@ interface SearchBackfillTask {
 }
 
 interface PendingSend {
+  readonly formattedBody?: string;
   roomId: string;
   transactionId: string;
   body: string;
@@ -652,6 +655,10 @@ export class DelimaController {
     | undefined;
   private lifecycle = 0;
   private demoSession = false;
+  private selectedStatus: AccountStatus = "online";
+  private autoIdle = false;
+  private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  private activityDeadline = 0;
   private storageUnavailable = false;
   private notificationEnabled = loadNotificationPreference();
   private notificationPreferences = loadNotificationRules();
@@ -665,14 +672,38 @@ export class DelimaController {
   });
 
   public readonly actions: DelimaActions = {
+    getMatrixWorkspace: () => this.sessionSyncLeader && !this.demoSession ? this.gateway?.workspace : undefined,
+    onSendFormattedMessage: (roomId, body, formattedBody) => this.sendMessage(roomId, body, undefined, formattedBody),
     onLogin: (request) => this.login(request),
     onDiscoverLogin: (input) => this.discoverLogin(input),
     onStartSso: (discovery, providerId) => this.startSso(discovery, providerId),
     onStartOAuth: async (discovery) => {
       const { startMatrixOAuth } = await import("@/src/services/matrix-service");
-      window.location.assign(await startMatrixOAuth(discovery.serverUrl));
+      if (!isDesktop()) {
+        window.location.assign(await startMatrixOAuth(discovery.serverUrl));
+        return;
+      }
+      const callback = await desktopSignIn("oauth", async (redirectUri) => {
+        const authorizationUrl = await startMatrixOAuth(discovery.serverUrl, redirectUri);
+        const expectedState = new URL(authorizationUrl).searchParams.get("state");
+        if (!expectedState) throw new Error("Browser sign-in could not start.");
+        return { authorizationUrl, expectedState };
+      });
+      await this.completeSsoLogin(this.lifecycle, callback);
     },
+    onCancelBrowserLogin: isDesktop() ? cancelDesktopSignIn : undefined,
     onLogout: () => this.logout(),
+    onSetAccountStatus: (status) => {
+      if (!this.session || !this.sessionSyncLeader) return;
+      this.selectedStatus = status;
+      try {
+        localStorage.setItem(`delima:status:${this.session.id}`, status);
+      } catch {
+        // The current session can still use this choice.
+      }
+      this.handlePresenceActivity();
+      this.applyAccountStatus();
+    },
     onJoinRoom: async (address) => {
       const gateway = this.gateway;
       if (!gateway) throw new Error("Room joining requires an active Matrix session.");
@@ -686,6 +717,21 @@ export class DelimaController {
     onLeaveRoom: async (roomId) => {
       if (!this.gateway) throw new Error("Leaving a room requires an active Matrix session.");
       await this.gateway.leaveRoom(roomId);
+    },
+    onReadRoomModeration: async (roomId) => {
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
+      return this.gateway.readRoomModeration(roomId);
+    },
+    onReadRoomMemberModeration: async (roomId, userId) => {
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
+      return this.gateway.readRoomMemberModeration(roomId, userId);
+    },
+    onWatchRoomPower: (roomId, invalidate) => this.gateway?.subscribe((event) => {
+      if (event.type === "room-power" && event.roomId === roomId) invalidate();
+    }),
+    onModerateRoom: async (roomId, action) => {
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
+      await this.gateway.moderateRoom(roomId, action);
     },
     onNavigate: (section) => useDelimaStore.getState().setSection(section),
     onOpenConversation: (conversationId, messageId) =>
@@ -784,10 +830,7 @@ export class DelimaController {
 
     if (!savedSession) {
       finishCachedShell();
-      useDelimaStore.getState().setAuthentication({
-        state: "signed-out",
-        initialServerAddress: delimaEnvironment.defaultServerAddress,
-      });
+      useDelimaStore.getState().setAuthentication({ state: "signed-out", initialServerAddress: delimaEnvironment.defaultServerAddress });
       return;
     }
 
@@ -878,28 +921,38 @@ export class DelimaController {
   ): Promise<void> {
     const { createMatrixSsoUrl } = await import("@/src/services/matrix-service");
     const state = ssoState();
-    const returnUrl = new URL(window.location.href);
-    returnUrl.searchParams.delete("loginToken");
-    returnUrl.searchParams.set("delima_sso_state", state);
     sessionStorage.setItem(SSO_STATE_KEY, state);
     sessionStorage.setItem(SSO_SERVER_KEY, discovery.serverUrl);
-    const url = await createMatrixSsoUrl({
-      serverUrl: discovery.serverUrl,
-      redirectUrl: returnUrl.toString(),
-      ...(providerId ? { providerId } : {}),
-    });
-    window.location.assign(url);
+    const makeSsoUrl = (returnAddress: string) => {
+      const returnUrl = new URL(returnAddress);
+      returnUrl.searchParams.delete("loginToken");
+      returnUrl.searchParams.set("delima_sso_state", state);
+      return createMatrixSsoUrl({
+        serverUrl: discovery.serverUrl,
+        redirectUrl: returnUrl.toString(),
+        ...(providerId ? { providerId } : {}),
+      });
+    };
+    if (isDesktop()) {
+      const callback = await desktopSignIn("sso", async (redirectUri) => ({
+        authorizationUrl: await makeSsoUrl(redirectUri),
+        expectedState: state,
+      }));
+      await this.completeSsoLogin(this.lifecycle, callback);
+    } else {
+      window.location.assign(await makeSsoUrl(window.location.href));
+    }
   }
 
   /** Exchanges a single-use SSO token without ever putting it in application state. */
-  private async completeSsoLogin(run: number): Promise<boolean> {
-    const url = new URL(window.location.href);
+  private async completeSsoLogin(run: number, desktopCallback?: URL): Promise<boolean> {
+    const url = desktopCallback ?? new URL(window.location.href);
     const loginToken = url.searchParams.get("loginToken");
     let oauthCallback: (() => Promise<MatrixSession>) | undefined;
     if (url.searchParams.has("state") || url.hash.includes("state=")) {
       const { takeMatrixOAuthCallback } = await import("@/src/services/matrix-service");
       if (run !== this.lifecycle) return true;
-      oauthCallback = takeMatrixOAuthCallback(url);
+      oauthCallback = takeMatrixOAuthCallback(url, !desktopCallback);
     }
     if (!loginToken && !oauthCallback) return false;
 
@@ -909,7 +962,7 @@ export class DelimaController {
     const removeCallbackParameters = (): void => {
       url.searchParams.delete("loginToken");
       url.searchParams.delete("delima_sso_state");
-      history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      if (!desktopCallback) history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
       sessionStorage.removeItem(SSO_STATE_KEY);
       sessionStorage.removeItem(SSO_SERVER_KEY);
     };
@@ -925,7 +978,7 @@ export class DelimaController {
         : await gateway.loginWithToken({
           serverAddress: serverAddress!,
           loginToken: loginToken!,
-          deviceName: "Delima Web",
+          deviceName: isDesktop() ? "Delima for Windows" : "Delima Web",
         });
       if (run !== this.lifecycle) return true;
       this.session = session;
@@ -984,11 +1037,7 @@ export class DelimaController {
     this.lastReceipts.clear();
     this.demoAttachments.clear();
     this.demoHistoryDepth.clear();
-    useDelimaStore.getState().setAuthentication({
-      state: "submitting",
-      initialServerAddress: request.serverAddress,
-      initialUsername: request.username,
-    });
+    useDelimaStore.getState().setAuthentication({ state: "submitting", initialServerAddress: request.serverAddress, initialUsername: request.username });
     await searchCleanup;
     await this.teardownGateway();
     this.encryptedRoomIds.clear();
@@ -1024,7 +1073,7 @@ export class DelimaController {
         serverAddress: request.serverAddress,
         username: request.username,
         password: request.password,
-        deviceName: "Delima Web",
+        deviceName: isDesktop() ? "Delima for Windows" : "Delima Web",
       });
       this.session = session;
       const privacyRefreshed = await gateway
@@ -1249,7 +1298,7 @@ export class DelimaController {
       ? connectionToViewModel(this.gateway.connectionState)
       : { state: "connecting" as const, message: "Connecting…" };
     useDelimaStore.getState().startWorkspace({
-      profile: profileFromSession(session),
+      profile: this.profileWithStatus(profileFromSession(session), session),
       conversations: buildConversationList(
         this.conversations,
         Object.fromEntries(this.drafts),
@@ -1321,7 +1370,7 @@ export class DelimaController {
     }
     const connection = { state: "connected" as const, message: "Connected" };
     useDelimaStore.getState().startWorkspace({
-      profile: fixture.profile,
+      profile: this.profileWithStatus(fixture.profile, session),
       conversations: buildConversationList(
         this.conversations,
         Object.fromEntries(this.drafts),
@@ -1462,6 +1511,7 @@ export class DelimaController {
           this.timelines.get(conversation.id) ?? [],
           currentUserId,
           this.drafts.get(conversation.id),
+          (id) => this.gateway?.canModerateMessage?.(conversation.id, id) === true,
         );
         const old = previous[conversation.id];
         return [
@@ -1626,6 +1676,10 @@ export class DelimaController {
 
   private readonly handleGatewayEvent = (event: MatrixGatewayEvent): void => {
     if (!this.session) return;
+    if (event.type === "profile") {
+      useDelimaStore.getState().updateProfile({ displayName: event.displayName });
+      return;
+    }
     if (event.type === "ignored-users") {
       this.applyBlockedUserIds(event.userIds, event.source);
       return;
@@ -1635,6 +1689,7 @@ export class DelimaController {
       useDelimaStore.getState().setConnection(connection);
       useDelimaStore.getState().setActivity(this.activityFor(connection));
       if (event.state.status === "connected") {
+        this.applyAccountStatus();
         this.searchBackfillCoveredRoomIds.clear();
         this.scheduleSearchBackfill(true);
       }
@@ -1800,6 +1855,7 @@ export class DelimaController {
     const removed = [...this.blockedUserIds].filter((userId) => !next.has(userId));
     const changed = added.length > 0 || removed.length > 0;
     this.blockedUserIds = next;
+    if (changed) this.applyAccountStatus();
     if (changed) this.blockedUsersRevision += 1;
     if (added.length) this.notificationService.hideSenders(added);
 
@@ -1944,6 +2000,7 @@ export class DelimaController {
         this.timelines.get(roomId) ?? [],
         this.session.userId,
         this.drafts.get(roomId),
+        (id) => this.gateway?.canModerateMessage?.(roomId, id) === true,
       );
       details[roomId] = {
         ...built,
@@ -2047,6 +2104,7 @@ export class DelimaController {
       this.timelines.get(roomId) ?? [],
       this.session.userId,
       this.drafts.get(roomId),
+      (id) => this.gateway?.canModerateMessage?.(roomId, id) === true,
     );
     const detail: ConversationViewModel = {
       ...built,
@@ -2362,6 +2420,7 @@ export class DelimaController {
         roomId: message.roomId,
         transactionId: message.transactionId,
         body: message.body,
+        formattedBody: message.formattedBody,
       });
     }
   }
@@ -2381,7 +2440,7 @@ export class DelimaController {
     }
   }
 
-  private sendMessage(roomId: string, body: string, replyToMessageId?: string): void {
+  private sendMessage(roomId: string, body: string, replyToMessageId?: string, formattedBody?: string): void {
     this.assertDirectConversationNotBlocked(roomId);
     if (!this.session || !body.trim()) return;
     if (this.demoSession) {
@@ -2410,7 +2469,7 @@ export class DelimaController {
       transactionId: txnId,
       timestamp: Date.now(),
     });
-    const optimistic: TimelineMessage = replyTo && target
+    const optimisticMessage: TimelineMessage = replyTo && target
       ? {
           ...base,
           reply: {
@@ -2422,11 +2481,13 @@ export class DelimaController {
           },
         }
       : base;
+    const optimistic = formattedBody ? { ...optimisticMessage, formattedBody } : optimisticMessage;
     const localId = optimistic.id;
     this.pendingSends.set(localId, {
       roomId,
       transactionId: txnId,
       body,
+      formattedBody,
       ...(replyTo ? { replyTo } : {}),
     });
     this.timelines.set(roomId, reconcileTimeline(this.timelines.get(roomId) ?? [], [optimistic]));
@@ -2440,6 +2501,7 @@ export class DelimaController {
       ?.sendMessage({
         roomId,
         body,
+        formattedBody,
         transactionId: txnId,
         ...(replyTo ? { replyTo } : {}),
       })
@@ -2617,6 +2679,9 @@ export class DelimaController {
     const timeline = this.timelines.get(roomId) ?? [];
     const target = timeline.find(({ id }) => id === messageId);
     if (!target?.eventId) throw new Error("That message can no longer be removed.");
+    if (target.senderId !== this.session?.userId && !this.gateway?.canModerateMessage(roomId, target.eventId)) {
+      throw new Error("You don’t have permission to remove this message.");
+    }
     const optimisticTarget: TimelineMessage = {
       ...target,
       kind: "redacted",
@@ -2813,6 +2878,7 @@ export class DelimaController {
     caption: string,
     options: {
       signal: AbortSignal;
+      voiceDurationMs?: number;
       onProgress(loaded: number, total: number): void;
     },
   ): Promise<void> {
@@ -2888,6 +2954,7 @@ export class DelimaController {
         name: validation.name,
         mimeType: validation.mimeType,
         kind: validation.kind,
+        voiceDurationMs: options.voiceDurationMs,
         transactionId: optimistic.transactionId,
         abortController,
         onProgress: options.onProgress,
@@ -4671,6 +4738,7 @@ export class DelimaController {
       .retryMessage({
         roomId,
         body: pending.body,
+        formattedBody: pending.formattedBody,
         transactionId: pending.transactionId,
         ...(pending.replyTo ? { replyTo: pending.replyTo } : {}),
       })
@@ -4974,7 +5042,7 @@ export class DelimaController {
   }
 
   private notifyForMessages(roomId: string, messages: readonly TimelineMessage[]): void {
-    if (!this.sessionSyncLeader || !this.notificationEnabled || !this.session) return;
+    if (!this.sessionSyncLeader || !this.notificationEnabled || !this.session || this.selectedStatus === "dnd") return;
     const conversation = this.conversations.find(({ id }) => id === roomId);
     if (!conversation) return;
     const state = useDelimaStore.getState();
@@ -5482,16 +5550,23 @@ export class DelimaController {
   private installWindowListeners(): void {
     window.addEventListener("offline", this.handleOffline);
     window.addEventListener("online", this.handleOnline);
+    window.addEventListener("pointerdown", this.handlePresenceActivity, { passive: true });
+    window.addEventListener("keydown", this.handlePresenceActivity);
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", this.handleSystemTheme);
   }
 
   private removeWindowListeners(): void {
     window.removeEventListener("offline", this.handleOffline);
     window.removeEventListener("online", this.handleOnline);
+    window.removeEventListener("pointerdown", this.handlePresenceActivity);
+    window.removeEventListener("keydown", this.handlePresenceActivity);
     window.matchMedia("(prefers-color-scheme: dark)").removeEventListener("change", this.handleSystemTheme);
   }
 
   private clearTimers(): void {
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+    this.autoIdle = false;
     this.stopAllTyping();
     this.abortAttachmentUploads();
     this.receiptTimers.forEach(clearTimeout);
@@ -5503,6 +5578,53 @@ export class DelimaController {
     this.pendingConversationUpdates.clear();
     this.conversationPersistDirty = false;
   }
+
+  private profileWithStatus(profile: ReturnType<typeof profileFromSession>, session: AppSession) {
+    this.selectedStatus = "online";
+    try {
+      const saved = localStorage.getItem(`delima:status:${session.id}`);
+      const selected = accountStatuses.find((status) => status === saved);
+      if (selected) this.selectedStatus = selected;
+    } catch {
+      // Presence preferences are optional on browsers with blocked storage.
+    }
+    this.handlePresenceActivity();
+    const displayedStatus = this.blockedUserIds.size ? "offline" : this.selectedStatus;
+    this.gateway?.setAccountStatus?.(this.selectedStatus);
+    return { ...profile, accountStatus: this.selectedStatus, displayedStatus };
+  }
+
+  private applyAccountStatus(): void {
+    const status = this.selectedStatus === "online" && this.autoIdle ? "idle" : this.selectedStatus;
+    useDelimaStore.getState().updateProfile({
+      accountStatus: this.selectedStatus,
+      displayedStatus: this.blockedUserIds.size ? "offline" : status,
+    });
+    if (this.sessionSyncLeader) this.gateway?.setAccountStatus?.(status);
+  }
+
+  private readonly handlePresenceActivity = (): void => {
+    if (!this.session) return;
+    this.activityDeadline = Date.now() + 5 * 60_000;
+    if (this.autoIdle) {
+      this.autoIdle = false;
+      this.applyAccountStatus();
+    }
+    this.idleTimer ??= setTimeout(this.checkPresenceIdle, 5 * 60_000);
+  };
+
+  private readonly checkPresenceIdle = (): void => {
+    const remaining = this.activityDeadline - Date.now();
+    if (remaining > 0) {
+      this.idleTimer = setTimeout(this.checkPresenceIdle, remaining);
+      return;
+    }
+    this.idleTimer = undefined;
+    if (this.selectedStatus === "online") {
+      this.autoIdle = true;
+      this.applyAccountStatus();
+    }
+  };
 
   private abortAttachmentUploads(roomId?: string): void {
     const entries = roomId
