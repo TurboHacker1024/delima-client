@@ -4,7 +4,6 @@ import { KeyboardEvent, memo, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
   AlertCircle,
-  Archive,
   AtSign,
   FilePenLine,
   LockKeyhole,
@@ -37,27 +36,20 @@ export const ConversationList = memo(function ConversationList({
   onRetry,
 }: ConversationListProps) {
   const [filter, setFilter] = useState("");
-  const [scope, setScope] = useState<"current" | "archived">("current");
   const buttonRefs = useRef(new Map<string, HTMLButtonElement>());
   const normalizedFilter = filter.trim().toLocaleLowerCase();
-  const archivedCount = conversations.filter(
-    (conversation) => conversation.isArchived,
-  ).length;
+  const active = useMemo(() => conversations.filter(({ isArchived }) => !isArchived), [conversations]);
+  const hasSelection = active.some(({ id }) => id === selectedId);
   const filtered = useMemo(() => {
-    const scoped = conversations.filter((conversation) =>
-      scope === "archived"
-        ? conversation.isArchived
-        : !conversation.isArchived,
-    );
-    if (!normalizedFilter) return scoped;
-    return scoped.filter((conversation) => {
+    if (!normalizedFilter) return active;
+    return active.filter((conversation) => {
       const searchable = [
         conversation.name,
         ...(conversation.participantNames ?? []),
       ].join("\n").toLocaleLowerCase();
       return searchable.includes(normalizedFilter);
     });
-  }, [conversations, normalizedFilter, scope]);
+  }, [active, normalizedFilter]);
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
     let targetIndex: number | undefined;
@@ -108,11 +100,6 @@ export const ConversationList = memo(function ConversationList({
         ) : null}
       </div>
 
-      <div className={styles.conversationScopes} aria-label="Conversation view">
-        <button type="button" aria-pressed={scope === "current"} onClick={() => setScope("current")}>Recent</button>
-        <button type="button" aria-pressed={scope === "archived"} onClick={() => setScope("archived")}><Archive aria-hidden="true" />Archived {archivedCount > 0 ? <span>{archivedCount}</span> : null}</button>
-      </div>
-
       <div className={styles.listScroll}>
         {error ? (
           <div className={styles.inlineState} role="alert">
@@ -123,9 +110,9 @@ export const ConversationList = memo(function ConversationList({
           </div>
         ) : null}
 
-        {loading && conversations.length === 0 ? <ConversationSkeleton /> : null}
+        {loading && active.length === 0 ? <ConversationSkeleton /> : null}
 
-        {!loading && !error && conversations.length === 0 ? (
+        {!loading && !error && active.length === 0 ? (
           <div className={styles.emptyList}>
             <Image className={styles.emptyGlyph} src="/delima-orb-256.png" alt="" width={48} height={48} aria-hidden="true" unoptimized />
             <h2>No conversations yet</h2>
@@ -134,11 +121,11 @@ export const ConversationList = memo(function ConversationList({
           </div>
         ) : null}
 
-        {conversations.length > 0 && filtered.length === 0 ? (
+        {active.length > 0 && filtered.length === 0 ? (
           <div className={styles.emptyList} role="status">
-            {scope === "archived" && !normalizedFilter ? <Archive aria-hidden="true" /> : <Search aria-hidden="true" />}
-            <h2>{scope === "archived" && !normalizedFilter ? "No archived chats" : "No matches"}</h2>
-            <p>{scope === "archived" && !normalizedFilter ? "Chats you leave will appear here when the homeserver retains them." : "Try a different conversation or participant name."}</p>
+            <Search aria-hidden="true" />
+            <h2>No matches</h2>
+            <p>Try a different conversation or participant name.</p>
           </div>
         ) : null}
 
@@ -153,7 +140,7 @@ export const ConversationList = memo(function ConversationList({
                 }}
                 conversation={conversation}
                 selected={conversation.id === selectedId}
-                tabIndex={conversation.id === selectedId || (!selectedId && index === 0) ? 0 : -1}
+                tabIndex={conversation.id === selectedId || (!hasSelection && index === 0) ? 0 : -1}
                 onOpen={onOpen}
                 onKeyDown={(event) => moveFocus(event, index)}
               />
@@ -197,7 +184,7 @@ const ConversationRow = memo(function ConversationRow({
       ? "Away"
       : conversation.presence === "offline"
         ? "Offline"
-        : undefined;
+        : conversation.presence === "dnd" ? "Do not disturb" : undefined;
 
   return (
     <button
@@ -221,7 +208,6 @@ const ConversationRow = memo(function ConversationRow({
           <span className={styles.conversationName} title={conversation.name}>
             {conversation.name}
             {conversation.isEncrypted ? <LockKeyhole aria-label="Secure conversation" /> : null}
-            {conversation.isArchived ? <Archive aria-label="Archived conversation" /> : null}
           </span>
           {timeLabel && updatedAt !== undefined ? (
             <time dateTime={new Date(updatedAt).toISOString()} suppressHydrationWarning>{timeLabel}</time>

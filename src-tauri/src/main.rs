@@ -2,7 +2,6 @@
 
 mod sign_in;
 
-use std::{env, fs, path::PathBuf};
 use tauri::{
     AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse,
 };
@@ -24,36 +23,6 @@ fn open_web_link(app: &AppHandle, url: &Url) {
     {
         let _ = app.opener().open_url(url.as_str(), None::<&str>);
     }
-}
-
-fn configured_giphy_key(path: Option<PathBuf>) -> Option<String> {
-    let clean = |value: &str| {
-        let value = value.trim();
-        (!value.is_empty()
-            && value.len() <= 256
-            && value
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-        .then(|| value.to_owned())
-    };
-    if let Some(key) = env::var("DELIMA_GIPHY_API_KEY")
-        .ok()
-        .and_then(|value| clean(&value))
-    {
-        return Some(key);
-    }
-    let content = fs::read_to_string(path?).ok()?;
-    content
-        .lines()
-        .find_map(|line| clean(line.strip_prefix("DELIMA_GIPHY_API_KEY=")?))
-}
-
-#[tauri::command]
-fn desktop_giphy_key() -> Option<String> {
-    let path = env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .map(|directory| directory.join("Delima").join("giphy.env"));
-    configured_giphy_key(path)
 }
 
 fn main() {
@@ -89,7 +58,6 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            desktop_giphy_key,
             sign_in::prepare_desktop_sign_in,
             sign_in::receive_desktop_sign_in,
             sign_in::cancel_desktop_sign_in,

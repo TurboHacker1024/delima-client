@@ -11,7 +11,10 @@ import type {
   DelimaSignedInViewModel,
 } from "../../src/ui";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function actions(overrides: Partial<DelimaActions> = {}): DelimaActions {
   return {
@@ -270,7 +273,34 @@ describe("Delima UI", () => {
     expect(within(message).getByRole("link", { name: "safe" })).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("loads inline image previews only after an explicit user request", async () => {
+  it("linkifies plain chat URLs while preserving surrounding punctuation", () => {
+    const conversation = signedInView().activeConversation!;
+    const original = conversation.messages[0];
+    const body = "See (https://example.org/Topic_(detail)), www.example.net. Skip javascript:https://example.com and https://user:pass@example.com.";
+    render(<DelimaApp view={signedInView({
+      activeConversation: { ...conversation, messages: [{ ...original, body, segments: [{ type: "text", text: body }] }] },
+    })} actions={actions()} />);
+
+    const message = screen.getByRole("article");
+    const links = within(message).getAllByRole("link");
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveTextContent("https://example.org/Topic_(detail)");
+    expect(links[0]).toHaveAttribute("href", "https://example.org/Topic_(detail)");
+    expect(links[1]).toHaveAttribute("href", "https://www.example.net");
+    expect(links[1]).toHaveAttribute("rel", "noopener noreferrer");
+    expect(message).toHaveTextContent(body);
+  });
+
+  it("starts loading an inline image when it enters the viewport", async () => {
+    let visible: IntersectionObserverCallback = () => undefined;
+    const observed: Element[] = [];
+    class PreviewObserver {
+      constructor(callback: IntersectionObserverCallback) { visible = callback; }
+      observe(element: Element) { observed.push(element); }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", PreviewObserver);
     const onLoadAttachment = vi.fn(
       () => new Promise<Blob>(() => {
         // Keep the request pending so this test never needs a browser object URL.
@@ -302,10 +332,10 @@ describe("Delima UI", () => {
       />,
     );
 
-    expect(screen.getAllByRole("button", { name: "Load preview" })).toHaveLength(2);
+    expect(observed).toHaveLength(2);
     expect(onLoadAttachment).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Load preview" })[0]!);
+    visible([{ target: observed[0], isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
     await waitFor(() => expect(onLoadAttachment).toHaveBeenCalledTimes(1));
     expect(onLoadAttachment).toHaveBeenCalledWith(
       "design",
@@ -418,6 +448,7 @@ describe("Delima UI", () => {
         onVerifyDevice={onVerifyDevice}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
 
     const opener = screen.getByRole("button", { name: "Approve from another device" });
     opener.focus();
@@ -474,6 +505,7 @@ describe("Delima UI", () => {
         onVerifyDevice={onVerifyDevice}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
 
     const review = screen.getByRole("button", {
       name: "Review device request · MY-LAPTOP",
@@ -511,6 +543,7 @@ describe("Delima UI", () => {
         onRecoverSecureHistory={onRecoverSecureHistory}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Finish key backup" }));
     const dialog = screen.getByRole("dialog", { name: "Finish key backup" });
@@ -549,6 +582,7 @@ describe("Delima UI", () => {
         onRecoverSecureHistory={vi.fn()}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
 
     const opener = screen.getByRole("button", { name: "Decrypt chats" });
     opener.focus();
@@ -594,6 +628,7 @@ describe("Delima UI", () => {
         onInterruptEncryptionTrust={onInterruptEncryptionTrust}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
 
     const opener = screen.getByRole("button", { name: "Decrypt chats" });
     fireEvent.click(opener);
@@ -642,6 +677,7 @@ describe("Delima UI", () => {
         onInterruptEncryptionTrust={vi.fn()}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Decrypt chats" }));
     const dialog = screen.getByRole("dialog", { name: "Decrypt your chats" });
@@ -672,6 +708,11 @@ describe("Delima UI", () => {
       secureHistoryRecoveryAvailable: true, trustState: locked } };
     const encrypted = { ...view, settings, activeConversation: { ...view.activeConversation!, isEncrypted: true } };
     const { rerender } = render(<DelimaApp view={view} actions={callbacks} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    rerender(<DelimaApp view={{ ...view, settings: {
+      ...settings,
+      security: { ...settings.security, trustState: { ...locked, assessment: { ...locked.assessment, recoveryMethods: undefined } } },
+    } }} actions={callbacks} />);
     expect(screen.queryByRole("dialog")).toBeNull();
     rerender(<DelimaApp view={{ ...view, settings }} actions={callbacks} />);
     const password = screen.getByLabelText("Decryption password");

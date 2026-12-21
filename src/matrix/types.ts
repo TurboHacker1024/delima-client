@@ -279,6 +279,7 @@ export interface PendingDeviceVerification {
 
 export type MatrixGatewayEvent =
   | { readonly type: "profile"; readonly displayName: string }
+  | { readonly type: "presence-write"; readonly problem?: "unsupported" | "failed" }
   | { readonly type: "room-power"; readonly roomId: string }
   | {
       readonly type: "connection";
@@ -375,7 +376,7 @@ export interface MatrixGatewayErrorShape {
 
 /** The only Matrix-facing interface application stores and UI should consume. */
 export interface MatrixGateway {
-  setAccountStatus(status: AccountStatus): void;
+  setAccountStatus(status: AccountStatus, publish?: boolean): void;
   readRoomModeration(roomId: string): Promise<RoomModerationView>;
   readonly workspace?: MatrixWorkspace;
   readRoomMemberModeration(roomId: string, userId: string): Promise<ModerationMember | undefined>;
@@ -395,6 +396,7 @@ export interface MatrixGateway {
   /** Permanently releases the active client and its single-tab crypto lease. */
   dispose(): Promise<void>;
   getConversations(): readonly Conversation[];
+  isNonChatRoom?(roomId: string): boolean;
   /** Seeds a persisted privacy barrier before the SDK account-data cache is ready. */
   seedIgnoredUserIds(userIds: readonly string[]): void;
   getIgnoredUserIds(): readonly string[];
@@ -460,7 +462,7 @@ export interface MatrixGateway {
   interruptEncryptionTrust(): boolean;
   /** Announces active composing state; callers must always clear it on blur/send. */
   sendTyping(roomId: string, isTyping: boolean): Promise<void>;
-  sendReadReceipt(roomId: string, eventId: string): Promise<void>;
+  sendReadReceipt(roomId: string, eventId: string, privateReceipt?: boolean): Promise<void>;
   logout(options?: { clearLocalData?: boolean }): Promise<void>;
   clearSession(): Promise<void>;
 }

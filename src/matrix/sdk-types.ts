@@ -38,6 +38,7 @@ export interface MatrixSdkEvent {
   getRoomId(): string | undefined;
   getTs(): number;
   getType(): string;
+  getStateKey?(): string | undefined;
   getWireType?(): string;
   getContent(): Record<string, unknown>;
   getOriginalContent?(): Record<string, unknown>;
@@ -76,6 +77,15 @@ export interface MatrixSdkEventTimelineSet {
   getTimelineForEvent?(eventId?: string): MatrixSdkTimeline | null;
 }
 
+export type MatrixPresence = "offline" | "online" | "unavailable";
+
+export interface MatrixSdkPresenceUser {
+  readonly presence?: string;
+  readonly currentlyActive?: boolean;
+  readonly presenceStatusMsg?: string;
+  readonly events?: { readonly presence?: MatrixSdkEvent | null };
+}
+
 export interface MatrixSdkMember {
   readonly roomId?: string;
   readonly userId: string;
@@ -88,11 +98,7 @@ export interface MatrixSdkMember {
     readonly member?: MatrixSdkEvent;
   };
   getDMInviter?(): string | undefined;
-  readonly user?: {
-    readonly presence?: string;
-    readonly currentlyActive?: boolean;
-    readonly presenceStatusMsg?: string;
-  };
+  readonly user?: MatrixSdkPresenceUser;
   getAvatarUrl?(
     baseUrl: string,
     width: number,
@@ -113,6 +119,13 @@ export interface MatrixSdkTimeline {
 
 export interface MatrixSdkRoom {
   readonly roomId: string;
+  readonly currentState?: {
+    getStateEvents(
+      eventType: string,
+      stateKey: string,
+    ): Pick<MatrixSdkEvent, "getContent" | "getStateKey"> | Pick<MatrixSdkEvent, "getContent" | "getStateKey">[] | null;
+  };
+  getType?(): string | undefined;
   isSpaceRoom?(): boolean;
   readonly name?: string;
   on?(event: string, listener: MatrixSdkListener): unknown;
@@ -245,7 +258,6 @@ export interface MatrixSdkClient {
   off(event: string, listener: MatrixSdkListener): unknown;
   startClient(options?: Record<string, unknown>): Promise<void> | void;
   stopClient(): void;
-  syncLeftRooms?(): Promise<readonly MatrixSdkRoom[]>;
   clearStores?(options?: { cryptoDatabasePrefix?: string }): Promise<void>;
   logout?(stopClient?: boolean): Promise<unknown>;
   loginRequest?(request: Record<string, unknown>): Promise<MatrixSdkLoginResponse>;
@@ -262,6 +274,7 @@ export interface MatrixSdkClient {
     cryptoDatabasePrefix?: string;
   }): Promise<void>;
   getUserId(): string | null;
+  getUser?(userId: string): MatrixSdkPresenceUser | null;
   getProfileInfo?(
     userId: string,
     info?: "avatar_url" | "displayname",
@@ -272,6 +285,7 @@ export interface MatrixSdkClient {
   getHomeserverUrl?(): string;
   getRooms(): MatrixSdkRoom[];
   getRoom(roomId: string): MatrixSdkRoom | null;
+  getStateEvent?(roomId: string, eventType: string, stateKey: string): Promise<Record<string, unknown>>;
   getAccountData?(eventType: string): MatrixSdkEvent | undefined;
   /** Fetches authoritative account-data content before initial sync is ready. */
   getAccountDataFromServer?(
@@ -293,11 +307,12 @@ export interface MatrixSdkClient {
     isTyping: boolean,
     timeoutMs: number,
   ): Promise<unknown>;
-  setSyncPresence?(presence?: "offline" | "online" | "unavailable"): Promise<void>;
+  setSyncPresence?(presence?: MatrixPresence): Promise<void>;
   setPresence?(options: {
-    readonly presence: "offline" | "online" | "unavailable";
+    readonly presence: MatrixPresence;
     readonly status_msg?: string;
   }): Promise<void>;
+  getPresence?(userId: string): Promise<{ readonly status_msg?: string }>;
   sendEvent?(
     roomId: string,
     eventType: string,
@@ -525,6 +540,7 @@ export interface MatrixClientHandle {
   readonly storageNamespace: string;
   readonly secretStorage?: MatrixSecretStorageBroker;
   readonly revokeOAuth?: () => Promise<void>;
+  readonly setSyncPresencePolicy?: (presence: MatrixPresence) => void;
 }
 
 export type MatrixRecoveryCredentialKind = "recovery-key" | "passphrase";

@@ -15,6 +15,7 @@ import {
   encryptAttachmentPayload,
 } from "../services/attachment-crypto";
 import { MatrixEventDeduplicator } from "./deduplicator";
+import { isMatrixChat, isNonChatRoomType } from "./chat-rooms";
 import {
   MatrixGatewayError,
   MatrixSendError,
@@ -1196,9 +1197,7 @@ export async function searchMatrixPublicRooms(
     throwIfAborted(request.signal);
     const rooms = (response.chunk ?? []).flatMap((entry) => {
       const roomId = trimmedString(entry.room_id, 1_024);
-      // Spaces remain out of Delima's conversation search until that product
-      // surface is intentionally enabled.
-      if (!roomId || entry.room_type === "m.space") return [];
+      if (!roomId || isNonChatRoomType(entry.room_type)) return [];
       const canonicalAlias = trimmedString(entry.canonical_alias, 255);
       const name =
         trimmedString(entry.name, 255) || canonicalAlias || roomId;
@@ -1266,7 +1265,7 @@ export function conversationsForClient(
 ): readonly Conversation[] {
   return client
     .getRooms()
-    .filter((room) => !room.isSpaceRoom?.() || room.getMyMembership?.() === "invite")
+    .filter(isMatrixChat)
     .map((room) =>
       normalizeMatrixRoom(room, client, session.serverUrl, session.userId),
     );
@@ -1294,11 +1293,6 @@ export function timelineForRoom(
   return timelineForSdkRoom(client, session, room, deduplicator);
 }
 
-/**
- * Projects a room supplied directly by an SDK event. Archived-room import can
- * emit Room.timeline before MatrixClient.getRoom exposes that room, so an ID
- * lookup in this path would throw back into and abort the SDK sync pipeline.
- */
 export function timelineForSdkRoom(
   client: MatrixSdkClient,
   session: MatrixSession,

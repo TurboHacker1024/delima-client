@@ -143,12 +143,15 @@ export function TopBar({
   const status = connectionPresentation(connection);
   const currentStatus = connection.state === "offline" ? "offline"
     : profile.displayedStatus ?? (connection.state === "connected" ? "online" : "offline");
-  const presence = currentStatus === "online" ? "available" : currentStatus === "idle" ? "away" : currentStatus;
+  const unsupportedPresence = profile.presenceProblem === "unsupported";
+  const presenceRestricted = Boolean(blockedUserIds?.length);
+  const presence = profile.presenceProblem ? undefined
+    : currentStatus === "online" ? "available" : currentStatus === "idle" ? "away" : currentStatus;
 
   return (
     <header className={styles.topBar}>
       <div className={styles.topBrand} aria-label={brandName}>
-        <Image className={styles.brandMark} src="/delima-orb-256.png" alt="" width={30} height={30} priority unoptimized />
+        <Image className={styles.brandMark} src="/delima-orb-256.png" alt="" width={34} height={34} priority unoptimized />
         <strong>{brandName}</strong>
       </div>
 
@@ -198,7 +201,9 @@ export function TopBar({
             <div ref={menuRef} className={styles.profileMenu} id="delima-profile-menu" role="menu" aria-label="Account menu" onKeyDown={handleProfileMenuKeyDown}>
               <div className={styles.profileSummary}>
                 <Avatar name={profile.displayName} src={profile.avatarUrl} />
-                <span><strong>{profile.displayName}</strong><small>{profile.accountAddress}</small><small>{accountStatusLabels[currentStatus]}</small></span>
+                <span><strong>{profile.displayName}</strong><small>{profile.accountAddress}</small>
+                  <small>{profile.presenceProblem ? "Presence unavailable" : accountStatusLabels[currentStatus]}</small>
+                </span>
               </div>
               <div className={styles.menuDivider} />
               <div className={styles.profileThemes} role="group" aria-label="Theme">
@@ -212,15 +217,18 @@ export function TopBar({
                 ))}
               </div>
               <div className={styles.menuDivider} />
-              {onSetAccountStatus ? accountStatuses.map((choice) => (
+              {onSetAccountStatus && !unsupportedPresence ? accountStatuses.map((choice) => (
                 <button key={choice} type="button" role="menuitemradio"
-                  aria-checked={(profile.accountStatus ?? "online") === choice}
-                  disabled={connection.isSecondaryTab}
+                  aria-checked={(presenceRestricted ? "offline" : profile.accountStatus ?? "online") === choice}
+                  disabled={connection.isSecondaryTab || connection.state !== "connected" || presenceRestricted}
                   onClick={() => onSetAccountStatus(choice)}>
                   <span className={`${styles.statusSwatch} ${styles[`presence_${choice === "online" ? "available" : choice === "idle" ? "away" : choice}`]}`} aria-hidden="true" />
                   {accountStatusLabels[choice]}
                 </button>
               )) : null}
+              {presenceRestricted ? <p className={styles.profileMenuError}>Presence stays offline while your block list is in use.</p> : null}
+              {unsupportedPresence ? <p className={styles.profileMenuError}>Your homeserver doesn’t support setting presence here.</p> : null}
+              {profile.presenceProblem === "failed" ? <p className={styles.profileMenuError} role="alert">Couldn’t publish your status. Try again.</p> : null}
               {profileError ? <p className={styles.profileMenuError} role="alert">{profileError}</p> : null}
               <button type="button" role="menuitem" onClick={() => { setProfileOpen(false); onOpenSettings(); }}>
                 <Settings aria-hidden="true" />Settings

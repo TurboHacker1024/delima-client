@@ -33,7 +33,3 @@ The build produces these files.
 | Standalone application executable | `src-tauri/target/release/delima-desktop.exe` |
 
 Use `npm run desktop:dev` for the Tauri window with live frontend changes. The separate frontend build is `npm run desktop:web:build`. Run Rust tests with `cargo test --locked --manifest-path src-tauri/Cargo.toml`.
-
-### Optional configuration
-
-For GIPHY, set the `DELIMA_GIPHY_API_KEY` environment variable before launching or set the same variable in `%LOCALAPPDATA%\Delima\giphy.env`. Restart Delima after changing it. Windows and the local Docker setup can use the same file. The key is delivered to the web UI for direct GIPHY requests. Keep the configuration file outside the repository and installer.

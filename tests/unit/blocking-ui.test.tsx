@@ -91,6 +91,7 @@ describe("blocking privacy UI", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Privacy" }));
     const input = screen.getByRole("textbox", { name: "Matrix account address" });
     fireEvent.change(input, { target: { value: "not-an-id" } });
     fireEvent.click(screen.getByRole("button", { name: "Block" }));

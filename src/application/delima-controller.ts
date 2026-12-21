@@ -123,6 +123,7 @@ import { useDelimaStore } from "./delima-store";
 
 const NOTIFICATIONS_ENABLED_KEY = "delima:preference:notifications-enabled";
 const NOTIFICATION_RULES_KEY = "delima:preference:notification-rules";
+const PRIVACY_KEY = "delima:preference:privacy";
 const SSO_STATE_KEY = "delima:sso:state";
 const SSO_SERVER_KEY = "delima:sso:server";
 const ACTIVE_CONVERSATION_PREFIX = "active-conversation:";
@@ -458,6 +459,21 @@ function saveNotificationRules(preferences: NotificationPreferences): void {
   }
 }
 
+function loadPrivacySettings() {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PRIVACY_KEY) ?? "null");
+    if (saved && typeof saved === "object") {
+      return {
+        sendTyping: !("sendTyping" in saved) || saved.sendTyping !== false,
+        privateReceipts: "privateReceipts" in saved && saved.privateReceipts === true,
+      };
+    }
+  } catch {
+    // Use the default for this device if storage is unavailable.
+  }
+  return { sendTyping: true, privateReceipts: false };
+}
+
 function demoTrustState(
   assessment: EncryptionTrustAssessment = {
     cryptoAvailable: true,
@@ -662,6 +678,7 @@ export class DelimaController {
   private storageUnavailable = false;
   private notificationEnabled = loadNotificationPreference();
   private notificationPreferences = loadNotificationRules();
+  private privacy = loadPrivacySettings();
   private encryptionTrustState = initialEncryptionTrustState(Date.now());
   private pendingDeviceVerification:
     | DelimaSettingsViewModel["security"]["pendingDeviceVerification"]
@@ -672,6 +689,16 @@ export class DelimaController {
   });
 
   public readonly actions: DelimaActions = {
+    onPrivacyChange: (privacy) => {
+      this.privacy = privacy;
+      if (!privacy.sendTyping) this.stopAllTyping();
+      try {
+        localStorage.setItem(PRIVACY_KEY, JSON.stringify(privacy));
+      } catch {
+        // The current tab still honors the setting.
+      }
+      useDelimaStore.getState().setSettings(this.currentSettings(this.gateway?.cryptoState === "ready" || this.demoSession));
+    },
     getMatrixWorkspace: () => this.sessionSyncLeader && !this.demoSession ? this.gateway?.workspace : undefined,
     onSendFormattedMessage: (roomId, body, formattedBody) => this.sendMessage(roomId, body, undefined, formattedBody),
     onLogin: (request) => this.login(request),
@@ -702,7 +729,7 @@ export class DelimaController {
         // The current session can still use this choice.
       }
       this.handlePresenceActivity();
-      this.applyAccountStatus();
+      this.applyAccountStatus(true);
     },
     onJoinRoom: async (address) => {
       const gateway = this.gateway;
@@ -715,8 +742,11 @@ export class DelimaController {
       return roomId;
     },
     onLeaveRoom: async (roomId) => {
-      if (!this.gateway) throw new Error("Leaving a room requires an active Matrix session.");
-      await this.gateway.leaveRoom(roomId);
+      const gateway = this.gateway;
+      if (!gateway || !this.sessionSyncLeader) throw new Error("Leaving a room requires an active Matrix session.");
+      const session = this.session;
+      await gateway.leaveRoom(roomId);
+      if (this.gateway === gateway && this.session === session) this.removeConversation(roomId);
     },
     onReadRoomModeration: async (roomId) => {
       if (!this.gateway || !this.sessionSyncLeader) throw new Error("Room moderation requires an active Matrix session.");
@@ -1212,12 +1242,13 @@ export class DelimaController {
         this.blockedUsersRevision += 1;
       }
       const privacySafeConversations = conversations
+        .filter(({ id }) => !this.gateway?.isNonChatRoom?.(id))
         .map((conversation) =>
           filterBlockedConversation(conversation, this.blockedUserIds, {
             conservativeCounts: true,
           }),
         )
-        .filter(({ blockedInvite }) => blockedInvite !== true);
+        .filter(({ blockedInvite, membership }) => blockedInvite !== true && membership !== "left");
       this.conversations = privacySafeConversations.map((conversation) =>
         this.preserveRoomEncryption(conversation),
       );
@@ -1283,7 +1314,7 @@ export class DelimaController {
     this.conversations = mergeConversationList(
       [],
       this.conversations
-        .filter(({ blockedInvite }) => blockedInvite !== true)
+        .filter(({ blockedInvite, membership }) => blockedInvite !== true && membership !== "left")
         .map((conversation) =>
           this.withOptimisticUnread(
             this.preserveRoomEncryption(
@@ -1354,6 +1385,7 @@ export class DelimaController {
     settings.notifications.mode = this.notificationPreferences.mode;
     settings.notifications.quietHours = this.notificationPreferences.quietHours;
     settings.notifications.roomModes = this.notificationPreferences.roomModes;
+    settings.privacy = this.privacy;
     settings.notifications.backgroundDelivery = this.backgroundDelivery;
     settings.security.deviceVerificationAvailable = true;
     settings.security.secureHistoryRecoveryAvailable = true;
@@ -1387,7 +1419,7 @@ export class DelimaController {
   }
 
   private stageDemoDomain(fixture: DemoWorkspace): void {
-    const joinedConversations = fixture.conversations.map((item) => {
+    const joinedConversations = fixture.conversations.filter(({ isArchived }) => !isArchived).map((item) => {
       const detail = fixture.conversationDetails[item.id];
       const latestMessage = detail?.messages[detail.messages.length - 1];
       return {
@@ -1407,7 +1439,7 @@ export class DelimaController {
           ? { participantPresence: [...detail.participantPresence] }
           : {}),
         ...(item.avatarUrl ? { avatarUrl: item.avatarUrl } : {}),
-        membership: item.isArchived ? "left" as const : "joined" as const,
+        membership: "joined" as const,
         isEncrypted: item.isEncrypted === true,
         encryptionState: item.isEncrypted === true
           ? "encrypted" as const
@@ -1460,6 +1492,7 @@ export class DelimaController {
     this.timelines.clear();
     for (const [roomId, detail] of Object.entries(fixture.conversationDetails)) {
       const listItem = fixture.conversations.find(({ id }) => id === roomId);
+      if (listItem?.isArchived) continue;
       this.timelines.set(
         roomId,
         detail.messages.map((message) => ({
@@ -1633,7 +1666,7 @@ export class DelimaController {
   ): void {
     if (!this.session) return;
     const protectedConversations = this.conversations
-      .filter(({ blockedInvite }) => blockedInvite !== true)
+      .filter(({ blockedInvite, membership, id }) => blockedInvite !== true && membership !== "left" && !this.gateway?.isNonChatRoom?.(id))
       .map((conversation) =>
         this.preserveRoomEncryption(
           filterBlockedConversation(conversation, this.blockedUserIds),
@@ -1676,6 +1709,10 @@ export class DelimaController {
 
   private readonly handleGatewayEvent = (event: MatrixGatewayEvent): void => {
     if (!this.session) return;
+    if (event.type === "presence-write") {
+      useDelimaStore.getState().updateProfile({ presenceProblem: event.problem });
+      return;
+    }
     if (event.type === "profile") {
       useDelimaStore.getState().updateProfile({ displayName: event.displayName });
       return;
@@ -1699,7 +1736,7 @@ export class DelimaController {
       this.discardPendingConversationUpdates();
       const previous = this.conversations;
       const incoming = event.conversations
-        .filter(({ blockedInvite }) => blockedInvite !== true)
+        .filter(({ blockedInvite, membership }) => blockedInvite !== true && membership !== "left")
         .map((conversation) =>
           this.withOptimisticUnread(
             this.preserveRoomEncryption(
@@ -1723,8 +1760,6 @@ export class DelimaController {
       const activeId =
         currentView.mode === "app" ? currentView.activeConversationId : undefined;
       if (this.gateway?.connectionState.status === "connected") {
-        // This also catches rooms imported by syncLeftRooms after the first
-        // PREPARED snapshot; the gateway de-duplicates already-attempted IDs.
         void this.gateway.hydrateConversationSummaries();
       }
       if (event.source === "sync") {
@@ -1738,7 +1773,7 @@ export class DelimaController {
       return;
     }
     if (event.type === "conversation") {
-      if (event.conversation.blockedInvite === true) {
+      if (event.conversation.blockedInvite === true || event.conversation.membership === "left" || this.gateway?.isNonChatRoom?.(event.conversation.id)) {
         this.removeConversation(event.conversation.id);
         return;
       }
@@ -1780,6 +1815,7 @@ export class DelimaController {
       return;
     }
     if (event.type === "messages") {
+      if (this.gateway?.isNonChatRoom?.(event.roomId)) return;
       const removed = new Set(event.removedEventIds ?? []);
       const current = (this.timelines.get(event.roomId) ?? []).filter(
         (message) => !message.eventId || !removed.has(message.eventId),
@@ -1863,7 +1899,7 @@ export class DelimaController {
     // from the in-memory timelines. The subsequent Matrix room projection
     // supplies an authoritative roster for small rooms and direct chats.
     this.conversations = this.conversations
-      .filter(({ blockedInvite }) => blockedInvite !== true)
+      .filter(({ blockedInvite, membership }) => blockedInvite !== true && membership !== "left")
       .map((conversation) => {
         const associated = new Set(conversation.blockedParticipantIds ?? []);
         for (const participant of conversation.participantPresence ?? []) {
@@ -2079,6 +2115,9 @@ export class DelimaController {
     this.conversations = this.conversations.filter(({ id }) => id !== roomId);
     this.timelines.delete(roomId);
     this.searchBackfillCoveredRoomIds.delete(roomId);
+    for (const [id, item] of this.liveActivity) {
+      if (item.conversationId === roomId) this.liveActivity.delete(id);
+    }
     void this.searchIndex?.removeRoom(roomId).catch(() => undefined);
     const state = useDelimaStore.getState();
     const connection =
@@ -2343,7 +2382,7 @@ export class DelimaController {
   }
 
   private updateTyping(roomId: string, isTyping: boolean): void {
-    if (this.demoSession || !this.gateway || !this.session) return;
+    if (this.demoSession || !this.gateway || !this.session || !this.privacy.sendTyping) return;
     if (
       this.conversations.find(({ id }) => id === roomId)
         ?.blockedParticipantIds?.length
@@ -4517,7 +4556,8 @@ export class DelimaController {
 
   private async acceptInvitation(roomId: string): Promise<void> {
     if (!this.demoSession) {
-      await this.gateway?.acceptInvitation(roomId);
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Use the active Matrix session to respond.");
+      await this.gateway.acceptInvitation(roomId);
       return;
     }
     const state = useDelimaStore.getState();
@@ -4548,7 +4588,8 @@ export class DelimaController {
 
   private async declineInvitation(roomId: string): Promise<void> {
     if (!this.demoSession) {
-      await this.gateway?.declineInvitation(roomId);
+      if (!this.gateway || !this.sessionSyncLeader) throw new Error("Use the active Matrix session to respond.");
+      await this.gateway.declineInvitation(roomId);
       return;
     }
     const state = useDelimaStore.getState();
@@ -4962,7 +5003,7 @@ export class DelimaController {
         candidateEventId,
         lastReceiptEventId: knownReceiptEventId,
         isConversationActive:
-          currentView.mode === "app" && currentView.activeConversationId === roomId,
+          currentView.mode === "app" && currentView.section === "chat" && currentView.activeConversationId === roomId,
         isDocumentVisible: document.visibilityState === "visible",
         isWindowFocused: document.hasFocus(),
         now: Date.now(),
@@ -4976,9 +5017,12 @@ export class DelimaController {
         });
         return;
       }
-      void this.gateway
-        ?.sendReadReceipt(roomId, decision.eventId)
-        .then(() => {
+      const gateway = this.gateway;
+      const sendReceipt = this.privacy.privateReceipts
+        ? gateway?.sendReadReceipt(roomId, decision.eventId, true)
+        : gateway?.sendReadReceipt(roomId, decision.eventId);
+      void sendReceipt
+        ?.then(() => {
           this.lastReceipts.set(roomId, decision.eventId);
           this.applyOptimisticUnread(roomId);
           diagnostics.record({ name: "read-receipt-decision", outcome: "success", reason: "visible" });
@@ -5167,6 +5211,8 @@ export class DelimaController {
   private currentSettings(encryptedMessagingAvailable: boolean): DelimaSettingsViewModel {
     const settings = this.withStorageNotice(defaultSettings(encryptedMessagingAvailable));
     settings.accountManagementUrl = this.session?.oauth?.accountManagementUrl;
+    settings.usesDelegatedAuthentication = Boolean(this.session?.oauth);
+    settings.privacy = this.privacy;
     settings.notifications.enabled =
       settings.notifications.permission === "granted" && this.notificationEnabled;
     settings.notifications.mode = this.notificationPreferences.mode;
@@ -5594,13 +5640,13 @@ export class DelimaController {
     return { ...profile, accountStatus: this.selectedStatus, displayedStatus };
   }
 
-  private applyAccountStatus(): void {
+  private applyAccountStatus(publish = false): void {
     const status = this.selectedStatus === "online" && this.autoIdle ? "idle" : this.selectedStatus;
     useDelimaStore.getState().updateProfile({
       accountStatus: this.selectedStatus,
       displayedStatus: this.blockedUserIds.size ? "offline" : status,
     });
-    if (this.sessionSyncLeader) this.gateway?.setAccountStatus?.(status);
+    if (this.sessionSyncLeader) this.gateway?.setAccountStatus?.(status, publish);
   }
 
   private readonly handlePresenceActivity = (): void => {

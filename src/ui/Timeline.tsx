@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import {
   AlertCircle,
@@ -37,13 +38,13 @@ import {
 import { isNearTimelineBottom } from "@/src/domain/timeline";
 import { formatFileSize, inlineAttachmentKind } from "@/src/domain/media";
 import { EmojiPicker } from "./EmojiPicker";
-import { GiphyMessage } from "./GifPicker";
-import { giphyId } from "@/src/services/giphy";
 import { Avatar } from "./Avatar";
 import type { OpenMemberModeration } from "./MemberModerationMenu";
-import { formatDateSeparator, formatTime, isSafeLink, isSameCalendarDay } from "./format";
+import { formatDateSeparator, formatTime, isSameCalendarDay } from "./format";
+import { ChatLink, ChatText } from "./ChatText";
 import type { ConversationViewModel, MessageSegment, MessageViewModel } from "./types";
 import { useModalFocus } from "./useModalFocus";
+import { queueImagePreview, whenImageVisible } from "./image-preview-loading";
 import styles from "./DelimaApp.module.css";
 
 interface TimelineProps {
@@ -1254,7 +1255,11 @@ function MessageRow({
             <>
               {message.body && message.body !== message.attachment?.name ? <MessageContent message={message} /> : null}
               {message.attachment && onLoadAttachment ? (
-                <AttachmentView attachment={message.attachment} onLoad={onLoadAttachment} />
+                <AttachmentView
+                  key={message.attachment.encryptedFile?.url ?? message.attachment.mxcUrl ?? message.id}
+                  attachment={message.attachment}
+                  onLoad={onLoadAttachment}
+                />
               ) : null}
             </>
           )}
@@ -1360,22 +1365,28 @@ function AttachmentView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [copyStatus, setCopyStatus] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const onLoadRef = useRef(onLoad);
   const loadedImage = useRef<Blob | undefined>(undefined);
+  const urlRef = useRef<string | undefined>(undefined);
   const abortRef = useRef<AbortController | undefined>(undefined);
   const inline = attachment.kind === inlineAttachmentKind(attachment.mimeType) ? attachment.kind : "file";
   const canPreview = inline !== "file";
 
+  useLayoutEffect(() => { onLoadRef.current = onLoad; }, [onLoad]);
+
   const load = useCallback(async () => {
-    if (objectUrl || loading) return objectUrl;
+    if (urlRef.current || abortRef.current) return urlRef.current;
     const controller = new AbortController();
-    abortRef.current?.abort();
     abortRef.current = controller;
     setLoading(true);
     setError(undefined);
     try {
-      const blob = await onLoad(controller.signal);
+      const blob = await onLoadRef.current(controller.signal);
       if (controller.signal.aborted) return undefined;
       const url = URL.createObjectURL(blob);
+      urlRef.current = url;
       loadedImage.current = blob;
       setObjectUrl(url);
       return url;
@@ -1383,17 +1394,46 @@ function AttachmentView({
       if (!controller.signal.aborted) setError("This attachment couldn’t be loaded securely.");
       return undefined;
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (abortRef.current === controller) {
+        abortRef.current = undefined;
+        setLoading(false);
+      }
     }
-  }, [loading, objectUrl, onLoad]);
-
-  useEffect(() => () => {
-    abortRef.current?.abort();
   }, []);
 
   useEffect(() => () => {
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-  }, [objectUrl]);
+    abortRef.current?.abort();
+    abortRef.current = undefined;
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = undefined;
+    loadedImage.current = undefined;
+  }, []);
+
+  useEffect(() => {
+    const preview = previewRef.current;
+    if (inline !== "image" || !preview) return;
+    let cancelQueued: (() => void) | undefined;
+    let observing = true;
+    const stop = whenImageVisible(preview, () => {
+      cancelQueued = queueImagePreview(async () => {
+        if (observing) await load();
+      });
+    });
+    return () => {
+      observing = false;
+      stop();
+      cancelQueued?.();
+    };
+  }, [inline, load]);
+
+  function imageFailed() {
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = undefined;
+    loadedImage.current = undefined;
+    setObjectUrl(undefined);
+    setExpanded(false);
+    setError("This image couldn’t be displayed.");
+  }
 
   async function download() {
     const url = objectUrl ?? await load();
@@ -1437,10 +1477,21 @@ function AttachmentView({
 
   return (
     <div className={`${styles.attachmentCard} ${inline === "image" ? styles.imageAttachment : ""}`}>
-      {inline === "image" && objectUrl ? (
-        // Authenticated Matrix media is exposed only through a short-lived local object URL.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={objectUrl} alt={attachment.name} width={attachment.width} height={attachment.height} draggable={false} />
+      {inline === "image" ? (
+        <div ref={previewRef} className={styles.imageSlot} style={{
+          aspectRatio: attachment.width && attachment.height
+            ? Math.min(4, Math.max(0.5, attachment.width / attachment.height))
+            : 2.5,
+        }}>
+          {objectUrl ? (
+            <button type="button" className={styles.enlargeImage} aria-label={`Enlarge ${attachment.name}`} onClick={() => setExpanded(true)}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={objectUrl} alt={attachment.name} decoding="async" onError={imageFailed} draggable={false} />
+            </button>
+          ) : loading ? (
+            <span className={styles.imageLoading} role="status"><LoaderCircle className={styles.spin} aria-hidden="true" />Loading image…</span>
+          ) : <ImageIcon aria-hidden="true" />}
+        </div>
       ) : inline === "audio" && objectUrl ? (
         <audio controls preload="metadata" src={objectUrl} aria-label={attachment.name} />
       ) : inline === "video" && objectUrl ? (
@@ -1450,7 +1501,7 @@ function AttachmentView({
       ) : canPreview ? (
         <div className={styles.attachmentPreviewPrompt}>
           <ImageIcon aria-hidden="true" />
-          <span>{inline === "image" ? "Image" : inline === "audio" ? "Audio" : "Video"} preview is available on request.</span>
+          <span>{inline === "audio" ? "Audio" : "Video"} preview is available on request.</span>
           <button type="button" onClick={() => void load()}>Load preview</button>
         </div>
       ) : null}
@@ -1467,7 +1518,29 @@ function AttachmentView({
         <button type="button" className={styles.secondaryButton} onClick={() => void copyImage()}>Copy image</button>
       ) : null}
       {copyStatus ? <small role="status">{copyStatus}</small> : null}
+      {expanded && objectUrl ? <ExpandedImage name={attachment.name} url={objectUrl} close={() => setExpanded(false)} /> : null}
     </div>
+  );
+}
+
+function ExpandedImage({ name, url, close }: { name: string; url: string; close(): void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, close);
+  return createPortal(
+    <div className={`${styles.modalBackdrop} ${styles.imageBackdrop}`} onMouseDown={(event) => {
+      if (event.target === event.currentTarget) close();
+    }}>
+      <div ref={dialogRef} className={styles.imageViewer} role="dialog" aria-modal="true" aria-label={name}>
+        <div className={styles.imageViewerHeader}>
+          <strong>{name}</strong>
+          <a href={url} download={name} className={styles.secondaryButton}>Download</a>
+          <button type="button" className={styles.secondaryButton} data-modal-initial-focus onClick={close}>Close</button>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={name} draggable={false} />
+      </div>
+    </div>,
+    document.querySelector(`.${styles.delimaRoot}`) ?? document.body,
   );
 }
 
@@ -1483,14 +1556,7 @@ function accessibleMessageText(message: MessageViewModel): string {
 }
 
 function MessageContent({ message }: { message: MessageViewModel }) {
-  const lines = message.body.trimEnd().split("\n");
-  const link = lines.at(-1)?.trim();
-  const gif = link && giphyId(link);
-  if (gif && link) return <>
-    {lines.length > 1 ? lines.slice(0, -1).join("\n") : null}
-    <GiphyMessage key={gif} id={gif} link={link} />
-  </>;
-  if (!message.segments?.length) return <>{message.body}</>;
+  if (!message.segments?.length) return <ChatText value={message.body} />;
   return (
     <>
       {message.segments.map((segment, index) => (
@@ -1503,23 +1569,19 @@ function MessageContent({ message }: { message: MessageViewModel }) {
 function MessageSegmentView({ segment }: { segment: MessageSegment }) {
   switch (segment.type) {
     case "strong":
-      return <strong>{segment.text}</strong>;
+      return <strong><ChatText value={segment.text} /></strong>;
     case "emphasis":
-      return <em>{segment.text}</em>;
+      return <em><ChatText value={segment.text} /></em>;
     case "code":
       return <code>{segment.text}</code>;
     case "strike":
-      return <s>{segment.text}</s>;
+      return <s><ChatText value={segment.text} /></s>;
     case "quote":
-      return <span className={styles.messageQuote}>{segment.text}</span>;
+      return <span className={styles.messageQuote}><ChatText value={segment.text} /></span>;
     case "link":
-      return isSafeLink(segment.href) ? (
-        <a href={segment.href} target="_blank" rel="noopener noreferrer">{segment.text}</a>
-      ) : (
-        <>{segment.text}</>
-      );
+      return <ChatLink href={segment.href}>{segment.text}</ChatLink>;
     default:
-      return <>{segment.text}</>;
+      return <ChatText value={segment.text} />;
   }
 }
 

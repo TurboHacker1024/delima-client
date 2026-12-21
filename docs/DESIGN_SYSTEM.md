@@ -2,7 +2,7 @@
 
 ## Navigation
 
-- **Chat** lists recent and archived conversations. Use **Filter conversations** to narrow this list. Drag the divider or use the keyboard to resize it. In narrow windows, use **Back** to return to the list.
+- **Chat** lists your current direct and group conversations. Use **Filter conversations** to narrow this list. Drag the divider or use the keyboard to resize it. In narrow windows, use **Back** to return to the list.
 - **New conversation** starts a direct or group chat or joins a room by alias or ID.
 - **Conversation details** shows participants, encryption, notification settings, and available actions such as inviting people or leaving. Rooms with more than ten members show a summary.
 - **Activity** lists mentions, replies, invitations, and other updates. Select an item to open its chat or accept or decline an invitation.

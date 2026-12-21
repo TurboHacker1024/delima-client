@@ -428,7 +428,21 @@ test("Stage 2 message actions are immediate, reversible, and keyboard reachable"
   await expect(source.getByRole("button", { name: "Reply", exact: true })).toBeFocused();
 });
 
-test("Unicode emoji, GIF attachments, and theme preferences work together", async ({ page }) => {
+test("clicking a plain chat URL opens the link in a new tab", async ({ page, context }) => {
+  const url = "https://links.example.test/guide?section=chat";
+  await context.route(url, (route) => route.fulfill({ body: "Chat guide", contentType: "text/plain" }));
+  await signIn(page);
+  const input = composer(page, "Product design");
+  await input.fill(`See (${url}).`);
+  await input.press("Enter");
+  const link = page.getByRole("log").getByRole("link", { name: url, exact: true });
+  await expect(link).toHaveAttribute("href", url);
+  const [opened] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+  await expect(opened).toHaveURL(url);
+  await opened.close();
+});
+
+test("Unicode emoji, image attachments, and theme preferences work together", async ({ page }) => {
   await signIn(page);
   const draft = composer(page, "Product design");
   await draft.fill("Well done");
@@ -446,9 +460,17 @@ test("Unicode emoji, GIF attachments, and theme preferences work together", asyn
   });
   await page.getByRole("button", { name: "Send attachment" }).click();
   const message = page.getByRole("article").filter({ hasText: "Well done🎉" });
-  await message.getByRole("button", { name: "Load preview" }).click();
   await expect(message.getByRole("img", { name: "party.gif" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Find a GIF" })).toHaveCount(0);
   await expect(message.getByRole("button", { name: "Copy image" })).toBeVisible();
+  const enlarge = message.getByRole("button", { name: "Enlarge party.gif" });
+  await enlarge.click();
+  const viewer = page.getByRole("dialog", { name: "party.gif" });
+  await expect(viewer.getByRole("img", { name: "party.gif" })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(enlarge).toBeFocused();
 
   await page.getByRole("button", { name: "Open account menu" }).click();
   await page.getByRole("menuitemradio", { name: "Do not disturb" }).click();
@@ -461,53 +483,6 @@ test("Unicode emoji, GIF attachments, and theme preferences work together", asyn
   await expect(page.locator('html[data-theme="ocean"]')).toBeVisible();
   await page.getByRole("button", { name: "Open account menu" }).click();
   await expect(page.getByRole("menuitemradio", { name: "Do not disturb" })).toHaveAttribute("aria-checked", "true");
-});
-
-test("GIPHY search shares a normal Matrix link and opens its preview on demand", async ({ page }) => {
-  const gif = {
-    id: "bright123",
-    title: "Bright celebration",
-    url: "https://giphy.com/gifs/bright-celebration-bright123",
-    images: { fixed_width: { url: "https://media0.giphy.com/media/bright123/200w.gif?fixture=1" } },
-  };
-  const popular = {
-    ...gif,
-    id: "popular123",
-    title: "Popular celebration",
-    url: "https://giphy.com/gifs/popular-celebration-popular123",
-  };
-  await page.addInitScript(() => localStorage.setItem("delima:giphy:key", "fixture-key"));
-  let giphyRequests = 0;
-  await page.route("https://api.giphy.com/v1/gifs/**", (route) => {
-    giphyRequests++;
-    const url = new URL(route.request().url());
-    const search = url.pathname.endsWith("/search");
-    if (search) expect(url.searchParams.get("q")).toBe("celebration");
-    return route.fulfill({
-      json: { data: search ? [gif] : url.pathname.endsWith("/trending") ? [popular] : gif },
-      headers: { "access-control-allow-origin": "*" },
-    });
-  });
-  await page.route("https://media0.giphy.com/**", (route) => route.fulfill({
-    contentType: "image/gif",
-    body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
-  }));
-  await signIn(page);
-  await page.getByRole("button", { name: "Find a GIF" }).click();
-  const picker = page.getByRole("dialog", { name: "Find a GIF" });
-  await expect(picker.getByText(/GIPHY receives your search terms/)).toBeVisible();
-  expect(giphyRequests).toBe(0);
-  await picker.getByRole("button", { name: "Enable GIPHY search" }).click();
-  await expect(picker.getByRole("button", { name: popular.title })).toBeVisible();
-  await expect(picker.getByRole("button", { name: /api key/i })).toHaveCount(0);
-  await picker.getByRole("searchbox", { name: "Search GIPHY" }).fill("celebration");
-  await picker.getByRole("button", { name: gif.title }).click();
-  await expect(composer(page, "Product design")).toHaveValue(gif.url);
-  await page.getByRole("button", { name: "Send message" }).click();
-  const link = page.getByRole("link", { name: "Open on GIPHY" });
-  await expect(link).toHaveAttribute("href", gif.url);
-  await page.getByRole("button", { name: "Load GIF preview" }).click();
-  await expect(page.getByRole("img", { name: gif.title })).toBeVisible();
 });
 
 test("Stage 2 attachments, people search, invitations, and room controls work together", async ({
@@ -556,8 +531,12 @@ test("Stage 2 attachments, people search, invitations, and room controls work to
   await expect(details.getByRole("radio", { name: /Muted/u })).toBeChecked();
   await details.getByRole("button", { name: "Done" }).click();
 
-  await page.getByRole("button", { name: /Activity/u }).click();
-  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  const invitationBanner = page.getByRole("complementary", { name: "Pending chat invitations" });
+  await expect(invitationBanner).toContainText("Customer research");
+  await invitationBanner.getByRole("button", { name: "Review invitation" }).click();
+  const invitations = page.getByRole("dialog", { name: "Chat invitations" });
+  await invitations.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(invitationBanner).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: /Customer research/u }),
   ).toBeVisible();
@@ -586,6 +565,7 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
   await expect(page.getByRole("heading", { name: "Chat" })).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
 
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Notifications" }).click();
   const notificationToggle = page.getByRole("switch", {
     name: /Conversation notifications/u,
   });
@@ -595,6 +575,7 @@ test("Stage 2 notification and encrypted-account setup is explicit and secret-sa
   await page.getByText("Quiet hours", { exact: true }).click();
   await expect(page.getByRole("switch", { name: /Quiet hours/u })).toBeChecked();
 
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Security" }).click();
   await expect(page.getByText("End-to-end encryption", { exact: true })).toBeVisible();
   await expect(page.getByText("Device approval", { exact: true })).toBeVisible();
   await expect(page.getByText("Recovery and key backup", { exact: true })).toBeVisible();
@@ -670,32 +651,13 @@ test("long encrypted history can seek to the beginning without manual paging", a
   await expect(oldestMessage).toBeFocused();
 });
 
-test("archived conversations stay browseable and read-only", async ({ page }) => {
+test("the chat list only shows current conversations", async ({ page }) => {
   await signIn(page);
 
-  const archivedScope = page.getByRole("button", { name: /Archived/u });
-  await archivedScope.click();
-  await expect(archivedScope).toHaveAttribute("aria-pressed", "true");
-
-  const archivedConversation = conversationOption(page, "Release retrospective");
-  await expect(archivedConversation).toBeVisible();
-  await archivedConversation.click();
-
-  await expect(
-    page.getByRole("heading", { name: "Release retrospective" }),
-  ).toBeVisible();
-  await expect(page.getByRole("note")).toContainText("This chat is archived");
-  await expect(page.getByRole("note")).toContainText(
-    "You can browse retained history, but you can’t send messages after leaving.",
-  );
-  await expect(composer(page, "Release retrospective")).toHaveCount(0);
-  await expect(
-    page.getByRole("log", { name: "Messages in Release retrospective" }),
-  ).not.toBeEmpty();
-
-  await page.getByRole("button", { name: "Recent", exact: true }).click();
-  await expect(conversationOption(page, "Product design")).toBeVisible();
-  await expect(archivedConversation).toHaveCount(0);
+  const conversations = page.getByRole("listbox", { name: "Conversations" });
+  await expect(conversations.getByRole("option", { name: /^Product design/u })).toBeVisible();
+  await expect(conversations.getByRole("option", { name: /^Release retrospective/u })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Archived|Spaces and room directory/u })).toHaveCount(0);
 });
 
 test("blocking hides a person across chats and locks their direct conversation", async ({
@@ -704,6 +666,9 @@ test("blocking hides a person across chats and locks their direct conversation",
   await signIn(page);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Privacy" }).click();
+  await page.getByRole("switch", { name: /Send typing indicators/ }).uncheck();
+  await page.getByRole("switch", { name: /Use private read receipts/ }).check();
   await page
     .getByRole("textbox", { name: "Matrix account address" })
     .fill("@jordan:delima.local");
@@ -726,6 +691,9 @@ test("blocking hides a person across chats and locks their direct conversation",
   ).toHaveCount(0);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Privacy" }).click();
+  await expect(page.getByRole("switch", { name: /Send typing indicators/ })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: /Use private read receipts/ })).toBeChecked();
   await page
     .getByRole("button", { name: "Unblock @jordan:delima.local" })
     .click();
@@ -759,6 +727,7 @@ test("room mentions, account themes and password recovery setup", async ({ page 
   await expect(page.locator('html[data-theme="ocean"]')).toBeVisible();
   await menu.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page.getByRole("radio", { name: /Ocean/ })).toBeChecked();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Security" }).click();
   await page.getByRole("button", { name: "Set up secure recovery" }).click();
   const setup = page.getByRole("dialog", { name: "Create a decryption password" });
   await setup.getByLabel("Decryption password", { exact: true }).fill("demo decryption password");
@@ -790,10 +759,7 @@ test("chat stays pinned through previews, edits and composer resizing but respec
   });
   await page.getByRole("button", { name: "Send attachment" }).click();
   await expectPinned();
-  const beforePreview = await log.evaluate((el) => el.scrollHeight);
-  await log.getByRole("button", { name: "Load preview", exact: true }).click();
   await expect(log.getByRole("img", { name: "preview.gif" })).toBeVisible();
-  await expect.poll(() => log.evaluate((el) => el.scrollHeight)).toBeGreaterThan(beforePreview + 100);
   await expectPinned();
 
   await input.fill("A short message");

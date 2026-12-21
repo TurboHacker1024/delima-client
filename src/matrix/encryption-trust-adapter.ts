@@ -102,10 +102,11 @@ async function inspectAssessment(
       : !hasBackupKey || backupTrust.matchesDecryptionKey !== true
         ? "locked"
         : "ready";
-  const recoveryMethods = recoveryMethodsForAccount(
+  const recoveryMethods = await recoveryMethodsForAccount(
     handle,
     secretStorage.defaultKeyId,
   );
+  throwIfAborted(signal);
   const backupKeyCount = finiteWorkUnit(
     (backupInfo as { readonly count?: number } | null)?.count,
   );
@@ -134,29 +135,27 @@ function finiteWorkUnit(value: unknown): number | undefined {
     : undefined;
 }
 
-function recoveryMethodsForAccount(
+async function recoveryMethodsForAccount(
   handle: MatrixClientHandle,
   defaultKeyId: string | null,
-): readonly RecoveryMethod[] {
+): Promise<readonly RecoveryMethod[]> {
   if (!defaultKeyId) return [];
-  const client = handle.client as MatrixClientHandle["client"] & {
-    getAccountData?(eventType: string):
-      | { getContent(): Record<string, unknown> }
-      | undefined;
-  };
+  const { client } = handle;
+  const eventType = `m.secret_storage.key.${defaultKeyId}`;
   try {
-    const keyInfo = client
-      .getAccountData?.(`m.secret_storage.key.${defaultKeyId}`)
-      ?.getContent();
+    // The default key ID and its metadata are separate account-data events.
+    // An early key ID alone cannot tell us whether a password was configured.
+    const keyInfo = client.getAccountData?.(eventType)?.getContent()
+      ?? await client.getAccountDataFromServer?.(eventType);
     if (keyInfo?.algorithm !== "m.secret_storage.v1.aes-hmac-sha2") {
-      return ["recovery-key"];
+      return [];
     }
     const passphrase = objectValue(keyInfo.passphrase);
     return passphrase?.algorithm === "m.pbkdf2"
-      ? ["recovery-key", "passphrase"]
+      ? ["passphrase", "recovery-key"]
       : ["recovery-key"];
   } catch {
-    return ["recovery-key"];
+    return [];
   }
 }
 

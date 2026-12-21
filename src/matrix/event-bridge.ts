@@ -6,6 +6,7 @@ import {
 } from "./errors";
 import { normalizeMatrixRoom } from "./normalize";
 import { normalizeClientEvent, timelineForSdkRoom } from "./operations";
+import { isKnownNonChatRoom, isMatrixChat, isNonChatRoomType } from "./chat-rooms";
 import { isInvisibleRelationEvent } from "./relations";
 import { isIgnoredUserListEvent } from "./ignored-users";
 import type {
@@ -34,7 +35,7 @@ const SDK_EVENTS = {
   roomMembership: "Room.myMembership",
   roomStateEvents: "RoomState.events",
   unread: "Room.UnreadNotifications",
-  presence: "User.presence",
+  event: "event",
   typing: "RoomMember.typing",
   timeline: "Room.timeline",
   timelineReset: "Room.timelineReset",
@@ -75,6 +76,7 @@ export interface MatrixEventBridgeOptions {
   readonly onRoomProjected?: (room: MatrixSdkRoom) => void;
   readonly onCryptoStateChanged?: () => void;
   readonly onIgnoredUsersChanged?: () => void;
+  readonly onInitialSync?: () => void;
   readonly onIncomingVerificationRequest?: (
     request: MatrixSdkVerificationRequest,
   ) => void;
@@ -125,6 +127,7 @@ export class MatrixEventBridge {
   private client: MatrixSdkClient | null = null;
   private hasLivePrepared = false;
   private hasEmittedCachedSnapshot = false;
+  private readonly nonChatRoomIds = new Set<string>();
 
   public constructor(private readonly options: MatrixEventBridgeOptions) {
     this.bindings = [
@@ -138,7 +141,7 @@ export class MatrixEventBridge {
       { event: SDK_EVENTS.roomReceipt, listener: this.onRoomReceipt },
       { event: SDK_EVENTS.roomMembership, listener: this.onRoomMembership },
       { event: SDK_EVENTS.roomStateEvents, listener: this.onRoomStateEvent },
-      { event: SDK_EVENTS.presence, listener: this.onPresence },
+      { event: SDK_EVENTS.event, listener: this.onPresenceEvent },
       { event: SDK_EVENTS.typing, listener: this.onTyping },
       { event: SDK_EVENTS.timeline, listener: this.onTimeline },
       { event: SDK_EVENTS.timelineReset, listener: this.onTimelineReset },
@@ -196,6 +199,7 @@ export class MatrixEventBridge {
     this.client = null;
     this.hasLivePrepared = false;
     this.hasEmittedCachedSnapshot = false;
+    this.nonChatRoomIds.clear();
     this.historyBatchDepth.clear();
     this.dirtyHistoryRooms.clear();
   }
@@ -263,7 +267,11 @@ export class MatrixEventBridge {
   }
 
   private emitConversation(room: MatrixSdkRoom, coalesce = false): void {
-    if (room.isSpaceRoom?.() && room.getMyMembership?.() !== "invite") return;
+    if (this.isNonChatRoom(room.roomId, room)) {
+      this.hideNonChatRoom(room.roomId);
+      return;
+    }
+    if (!isMatrixChat(room)) return;
     const client = this.client;
     const session = this.options.getSession();
     if (!client || !session) return;
@@ -280,11 +288,24 @@ export class MatrixEventBridge {
     this.options.onRoomProjected?.(room);
   }
 
+  public isNonChatRoom(roomId: string, room = this.client?.getRoom(roomId)): boolean {
+    return this.nonChatRoomIds.has(roomId) || Boolean(room && isKnownNonChatRoom(room));
+  }
+
+  public hideNonChatRoom(roomId: string): void {
+    if (this.nonChatRoomIds.has(roomId)) return;
+    this.nonChatRoomIds.add(roomId);
+    this.detachRoomUnreadListener(roomId);
+    this.options.deduplicator.reset(roomId);
+    this.options.emit({ type: "conversation-removed", roomId });
+  }
+
   private attachKnownRoomUnreadListeners(): void {
     this.client?.getRooms().forEach((room) => this.attachRoomUnreadListener(room));
   }
 
   private attachRoomUnreadListener(room: MatrixSdkRoom): void {
+    if (this.isNonChatRoom(room.roomId, room) || !isMatrixChat(room)) return;
     const current = this.roomUnreadBindings.get(room.roomId);
     if (current?.room === room) return;
     if (current) {
@@ -330,6 +351,7 @@ export class MatrixEventBridge {
       }
       const wasPrepared = this.hasLivePrepared;
       this.hasLivePrepared = true;
+      if (!wasPrepared) this.options.onInitialSync?.();
       this.options.transition("connected", 0);
       if (!wasPrepared) {
         // Initial inspection can run before secret-storage account data arrives.
@@ -423,7 +445,7 @@ export class MatrixEventBridge {
 
   private readonly onRoomReceipt: MatrixSdkListener = (...args) => {
     const room = args.map(sdkRoom).find(Boolean);
-    if (!room) return;
+    if (!room || !isMatrixChat(room)) return;
     // Receipts affect the compact "Seen by" marker beneath outgoing
     // messages, so refresh the projected timeline as well as room metadata.
     this.options.emit({
@@ -435,15 +457,18 @@ export class MatrixEventBridge {
     this.emitConversation(room, true);
   };
 
-  private readonly onPresence: MatrixSdkListener = (_eventValue, userValue) => {
-    const user = userValue as { readonly userId?: unknown } | undefined;
-    const userId = typeof user?.userId === "string" ? user.userId : undefined;
+  private readonly onPresenceEvent: MatrixSdkListener = (value) => {
+    if (!this.hasLivePrepared) return;
+    const event = sdkEvent(value);
+    if (event?.getType() !== "m.presence") return;
+    const userId = event.getSender();
     const client = this.client;
-    if (!userId || !client) return;
+    if (!userId || !client || userId === client.getUserId()) return;
     // A person can be present in multiple rooms. Update only their shared
     // conversations instead of replacing the whole workspace for each pulse.
     for (const room of client.getRooms()) {
-      if (room.getMember?.(userId)) this.emitConversation(room, true);
+      const count = room.getJoinedMemberCount?.();
+      if (count !== undefined && count <= 10 && room.getMember?.(userId)) this.emitConversation(room, true);
     }
   };
 
@@ -461,6 +486,16 @@ export class MatrixEventBridge {
   ) => {
     const room = sdkRoom(roomValue);
     if (!room || typeof membershipValue !== "string") return;
+    if (this.isNonChatRoom(room.roomId, room)) {
+      this.hideNonChatRoom(room.roomId);
+      return;
+    }
+    if (!isMatrixChat(room) || membershipValue === "leave" || membershipValue === "ban") {
+      this.detachRoomUnreadListener(room.roomId);
+      this.options.deduplicator.reset(room.roomId);
+      this.options.emit({ type: "conversation-removed", roomId: room.roomId });
+      return;
+    }
     this.emitConversation(room, true);
   };
 
@@ -473,7 +508,7 @@ export class MatrixEventBridge {
   ) => {
     const event = sdkEvent(eventValue);
     const room = sdkRoom(roomValue);
-    if (!event || !room) return;
+    if (!event || !room || this.isNonChatRoom(room.roomId, room) || !isMatrixChat(room)) return;
     const eventId = event.getId();
     if (removedValue === true) {
       this.options.deduplicator.forget(room.roomId, eventId);
@@ -546,7 +581,7 @@ export class MatrixEventBridge {
 
   private readonly onTimelineReset: MatrixSdkListener = (roomValue) => {
     const room = sdkRoom(roomValue);
-    if (!room) return;
+    if (!room || !isMatrixChat(room)) return;
     this.options.deduplicator.reset(room.roomId);
     this.options.emit({
       type: "messages",
@@ -559,7 +594,7 @@ export class MatrixEventBridge {
   private readonly onRedaction: MatrixSdkListener = (eventValue, roomValue) => {
     const event = sdkEvent(eventValue);
     const room = sdkRoom(roomValue);
-    if (!event || !room) return;
+    if (!event || !room || !isMatrixChat(room)) return;
     this.options.emit({
       type: "messages",
       roomId: room.roomId,
@@ -576,7 +611,7 @@ export class MatrixEventBridge {
   ) => {
     const event = sdkEvent(eventValue);
     const room = sdkRoom(roomValue);
-    if (!event || !room) return;
+    if (!event || !room || !isMatrixChat(room)) return;
     const oldEventId =
       typeof oldEventIdValue === "string" ? oldEventIdValue : undefined;
     this.options.deduplicator.forget(room.roomId, oldEventId);
@@ -588,7 +623,7 @@ export class MatrixEventBridge {
     if (!event) return;
     const roomId = event.getRoomId();
     const room = roomId ? this.client?.getRoom(roomId) : null;
-    if (room && !this.deferHistoryUpdate(room.roomId)) {
+    if (room && isMatrixChat(room) && !this.deferHistoryUpdate(room.roomId)) {
       this.emitUpdatedEvent(event, room);
     }
   };
@@ -610,8 +645,13 @@ export class MatrixEventBridge {
     const event = sdkEvent(eventValue);
     if (!event) return;
     const roomId = event.getRoomId();
-    const room = roomId ? this.client?.getRoom(roomId) : null;
-    if (!room) return;
+    if (!roomId) return;
+    if (event.getType() === "m.room.create" && event.getStateKey?.() === "" && isNonChatRoomType(event.getContent().type)) {
+      this.hideNonChatRoom(roomId);
+      return;
+    }
+    const room = this.client?.getRoom(roomId);
+    if (!room || !isMatrixChat(room)) return;
     if (event.getType() === "m.room.power_levels") {
       this.options.emit({ type: "room-power", roomId: room.roomId });
       return;

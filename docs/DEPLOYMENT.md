@@ -1,6 +1,6 @@
 # Deploy Delima
 
-Delima serves a browser client. Your Matrix homeserver handles accounts, sync, room state, and media storage. The browser connects directly to the homeserver and to optional services such as GIPHY. The Delima container needs no account database or volume.
+Delima serves a browser client. Your Matrix homeserver handles accounts, sync, room state, and media storage. The browser connects directly to the homeserver. The Delima container needs no account database or volume.
 
 ## Build and start the container
 
@@ -14,22 +14,6 @@ docker run --rm -d --name delima -p 127.0.0.1:3308:3000 delima-client:local
 Open [http://localhost:3308](http://localhost:3308). Enter your Matrix account address or homeserver to sign in.
 
 Check startup with `docker ps --filter name=delima` and inspect errors with `docker logs delima`. The health check tests the Delima HTTP server. Sign in to verify Matrix connectivity separately. [Docker run reference](https://docs.docker.com/reference/cli/docker/container/run/)
-
-## Enable popular GIFs and search
-
-Create a GIPHY web API key and put it in an ignored `.env.docker` file beside the Dockerfile. Replace the placeholder with your key.
-
-```dotenv
-DELIMA_GIPHY_API_KEY=replace-with-your-giphy-web-key
-```
-
-If the example container is running, stop it with `docker stop delima`. Then start it on the same port with the runtime environment file.
-
-```sh
-docker run --rm -d --name delima --env-file .env.docker -p 127.0.0.1:3308:3000 delima-client:local
-```
-
-Visitors must enable GIPHY in the picker before requests are sent. All visitors share the configured key and its quota. Delima sends the key to browsers because they request GIFs directly from GIPHY. Use a key intended for browser access and keep the value out of Git, the Docker build context, and image layers. To change it, update the runtime file and recreate the container. For development, set the same variable in `.env.local` and restart the dev server. [GIPHY API documentation](https://developers.giphy.com/docs/api/)
 
 ## HTTPS and self-hosted Matrix
 

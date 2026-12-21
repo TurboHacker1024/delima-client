@@ -8,7 +8,6 @@ import { Avatar } from "./Avatar";
 import { useMentions } from "./useMentions";
 import { renderFormattedDraft } from "@/src/domain/formatted-draft";
 import { EmojiPicker } from "./EmojiPicker";
-import { GifPicker } from "./GifPicker";
 import styles from "./DelimaApp.module.css";
 
 interface ComposerProps {
@@ -62,7 +61,6 @@ export function Composer({
   const [selectedFile, setSelectedFile] = useState<File>();
   const [uploadProgress, setUploadProgress] = useState<number>();
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [gifOpen, setGifOpen] = useState(false);
   const [formatting, setFormatting] = useState(false);
   const [recording, setRecording] = useState(false);
   const [voiceDurationMs, setVoiceDuration] = useState<number>();
@@ -135,11 +133,6 @@ export function Composer({
     if (value !== draft) nextCaret.current = start + emoji.length;
     updateDraft(value);
     setEmojiOpen(false);
-  }
-
-  function insertGif(link: string) {
-    updateDraft(draft.trim() ? `${draft.trimEnd()}\n${link}` : link);
-    setGifOpen(false);
   }
 
   function openFilePicker(accept: string) {
@@ -422,8 +415,6 @@ export function Composer({
           onFocus={() => onTypingChange?.(draft.trim().length > 0)}
           onBlur={() => { mentions.close(); onTypingChange?.(false); }}
         />
-        <button type="button" className={`${styles.composerAction} ${styles.gifButton}`} disabled={sending || isDisabled}
-          aria-label="Find a GIF" aria-haspopup="dialog" title="Find a GIF" onClick={() => setGifOpen(true)}>GIF</button>
         <button type="button" className={styles.composerAction} disabled={sending || isDisabled}
           aria-label="Insert emoji" aria-haspopup="dialog" title="Insert emoji" onClick={() => setEmojiOpen(true)}>
           <Smile aria-hidden="true" />
@@ -449,7 +440,6 @@ export function Composer({
       </div>
       <span className={styles.composerHint}>@ to mention · Enter to send · Shift+Enter for a new line</span>
       {emojiOpen && !isDisabled ? <EmojiPicker title="Insert emoji" onSelect={insertEmoji} onClose={() => setEmojiOpen(false)} /> : null}
-      {gifOpen && !isDisabled ? <GifPicker onSelect={insertGif} onClose={() => setGifOpen(false)} /> : null}
     </div>
   );
 }

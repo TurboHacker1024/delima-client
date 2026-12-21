@@ -2,12 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { DelimaApp } from "@/src/ui";
-import { GiphyKeyContext } from "@/src/ui/GifPicker";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { DelimaController } from "./delima-controller";
 import { useDelimaStore } from "./delima-store";
 
-export function DelimaRoot({ giphyApiKey }: { giphyApiKey?: string }) {
+export function DelimaRoot() {
   const view = useDelimaStore((state) => state.view);
   const [controller] = useState(() => new DelimaController());
 
@@ -18,9 +17,7 @@ export function DelimaRoot({ giphyApiKey }: { giphyApiKey?: string }) {
 
   return (
     <ErrorBoundary>
-      <GiphyKeyContext.Provider value={giphyApiKey}>
-        <DelimaApp view={view} actions={controller.actions} brandName="Delima" />
-      </GiphyKeyContext.Provider>
+      <DelimaApp view={view} actions={controller.actions} brandName="Delima" />
     </ErrorBoundary>
   );
 }

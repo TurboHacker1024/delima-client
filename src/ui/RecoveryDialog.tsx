@@ -17,21 +17,24 @@ interface RecoveryDialogProps {
 export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, returnFocusRef }: RecoveryDialogProps) {
   const dialogRef = useRef<HTMLFormElement>(null);
   const methods = trust.assessment.recoveryMethods ?? [];
-  const [useKey, setUseKey] = useState(false);
-  const [secret, setSecret] = useState("");
+  const preferredMethod = methods.includes("passphrase") ? "passphrase" : "recovery-key";
+  const [selectedMethod, setSelectedMethod] = useState<RecoveryMethod>(preferredMethod);
+  const [draft, setDraft] = useState<{ method: RecoveryMethod; value: string }>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const password = methods.includes("passphrase") && !useKey;
+  const method = methods.includes(selectedMethod) ? selectedMethod : preferredMethod;
+  const secret = draft?.method === method ? draft.value : "";
+  const password = method === "passphrase";
   const issue = trust.issue?.operation === "recover-history" ? trust.issue : undefined;
   useModalFocus(dialogRef, () => { if (!busy) onClose(); }, returnFocusRef);
 
   async function submit() {
-    if (busy || !secret.trim()) return;
+    if (busy || !methods.includes(method) || !secret.trim()) return;
     setBusy(true);
     setFailed(false);
-    setSecret("");
+    setDraft(undefined);
     try {
-      await onRecover(password ? "passphrase" : "recovery-key", secret);
+      await onRecover(method, secret);
       onClose();
     } catch {
       setBusy(false);
@@ -47,7 +50,7 @@ export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, return
     disabled: busy,
     value: secret,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setSecret(event.currentTarget.value);
+      setDraft({ method, value: event.currentTarget.value });
       setFailed(false);
     },
   };
@@ -88,7 +91,11 @@ export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, return
           ) : null}
           {methods.includes("passphrase") && methods.includes("recovery-key") ? (
             <button type="button" className={styles.alternateMethod} disabled={busy}
-              onClick={() => { setSecret(""); setFailed(false); setUseKey(password); }}>
+              onClick={() => {
+                setDraft(undefined);
+                setFailed(false);
+                setSelectedMethod(password ? "recovery-key" : "passphrase");
+              }}>
               {password ? "Use a recovery key instead" : "Use a decryption password instead"}
             </button>
           ) : null}

@@ -8,6 +8,8 @@ import {
   Clipboard,
   Download,
   ExternalLink,
+  Server,
+  UserRound,
   KeyRound,
   LoaderCircle,
   LockKeyhole,
@@ -25,22 +27,36 @@ import type {
   ThemePreference,
   VerificationSasViewModel,
 } from "./types";
+import type { MatrixWorkspace } from "@/src/matrix/workspace";
+import { MatrixAccountPanel } from "./WorkspaceTools";
+import { MatrixAccountAccess, MatrixHomeserver, MatrixPushDestinations } from "./MatrixAccountSettings";
 import { themeOptions } from "./themes";
 import { RecoveryDialog } from "./RecoveryDialog";
 import { useModalFocus } from "./useModalFocus";
 import styles from "./DelimaApp.module.css";
+
+const settingsPages = [
+  { id: "appearance", label: "Appearance", Icon: Sun },
+  { id: "account", label: "Matrix account", Icon: UserRound },
+  { id: "notifications", label: "Notifications", Icon: Bell },
+  { id: "sessions", label: "Sessions", Icon: Smartphone },
+  { id: "security", label: "Security", Icon: ShieldCheck },
+  { id: "privacy", label: "Privacy", Icon: ShieldAlert },
+  { id: "homeserver", label: "Homeserver", Icon: Server },
+] as const;
 
 interface SettingsViewProps {
   settings: DelimaSettingsViewModel;
   theme: ThemePreference;
   currentUserId?: string;
   onThemeChange(theme: ThemePreference): void;
+  onPrivacyChange?(privacy: NonNullable<DelimaSettingsViewModel["privacy"]>): void;
   onRequestNotificationPermission?(): void | Promise<void>;
   onNotificationsEnabledChange?(enabled: boolean): void;
   onNotificationModeChange?(mode: NotificationMode): void;
   onQuietHoursChange?(quietHours: QuietHours): void;
   onVerifyDevice?(presentSas: (sas: VerificationSasViewModel) => Promise<"match" | "mismatch" | "cancel">): Promise<void>;
-  onOpenMatrixAccount?(): void;
+  workspace?: MatrixWorkspace;
   onOpenDeviceVerification?(): void;
   onSetupSecureRecovery?(
     presentRecoveryKey: (recoveryKey: string) => Promise<"confirmed-saved" | "cancelled">,
@@ -65,18 +81,20 @@ export function SettingsView({
   theme,
   currentUserId,
   onThemeChange,
+  onPrivacyChange,
   onRequestNotificationPermission,
   onNotificationsEnabledChange,
   onNotificationModeChange,
   onQuietHoursChange,
   onVerifyDevice,
-  onOpenMatrixAccount,
+  workspace,
   onOpenDeviceVerification,
   onSetupSecureRecovery,
   onRecoverSecureHistory,
   onInterruptEncryptionTrust,
   onSetUserBlocked,
 }: SettingsViewProps) {
+  const [page, setPage] = useState<(typeof settingsPages)[number]["id"]>("appearance");
   const notifications = settings.notifications;
   const security = settings.security;
   const [requestingNotifications, setRequestingNotifications] = useState(false);
@@ -288,22 +306,33 @@ export function SettingsView({
     <main className={styles.sectionView} aria-labelledby="settings-title">
       <header className={styles.sectionHeader}>
         <div>
-          <span className={styles.eyebrow}>Preferences</span>
           <h1 id="settings-title">Settings</h1>
-          <p>Choose how Delima looks, alerts you, and protects your privacy.</p>
         </div>
       </header>
-      <div className={`${styles.sectionScroll} ${styles.settingsScroll}`}>
-        {settings.accountManagementUrl || onOpenMatrixAccount ? (
+      <div className={styles.settingsLayout}>
+        <nav className={styles.settingsNavigation} aria-label="Settings pages">
+          {settingsPages.map(({ id, label, Icon }) => (
+            <button key={id} type="button" aria-current={page === id ? "page" : undefined} onClick={() => setPage(id)}>
+              <Icon aria-hidden="true" />{label}
+            </button>
+          ))}
+        </nav>
+        <div key={page} className={`${styles.sectionScroll} ${styles.settingsScroll}`}>
+        {page === "account" ? (
           <section className={styles.settingsSection} aria-labelledby="account-title">
             <div className={styles.settingsHeading}>
-              <ExternalLink aria-hidden="true" />
-              <div><h2 id="account-title">Matrix account</h2><p>Manage your profile, devices, and account notification rules.</p></div>
+              <UserRound aria-hidden="true" />
+              <div><h2 id="account-title">Matrix account</h2><p>Manage your Matrix identity and account details.</p></div>
             </div>
-            {onOpenMatrixAccount ? <button type="button" className={styles.secondaryButton} onClick={onOpenMatrixAccount}>Profile, sessions, and keywords</button> : null}
-            {settings.accountManagementUrl ? <a className={styles.secondaryButton} href={settings.accountManagementUrl} target="_blank" rel="noopener noreferrer">Manage Matrix account</a> : null}
+            {currentUserId ? <p className={styles.settingsAccountId}>{currentUserId}</p> : null}
+            {settings.accountManagementUrl ? <a className={styles.secondaryButton} href={settings.accountManagementUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Manage Matrix account</a> : null}
+            {workspace ? <>
+              <MatrixAccountPanel workspace={workspace} page="profile" />
+              <MatrixAccountAccess workspace={workspace} delegated={settings.usesDelegatedAuthentication === true} />
+            </> : <p>Account tools are available in an active Matrix session.</p>}
           </section>
         ) : null}
+        {page === "appearance" ? (
         <section className={styles.settingsSection} aria-labelledby="appearance-title">
           <div className={styles.settingsHeading}>
             <Sun aria-hidden="true" />
@@ -321,7 +350,9 @@ export function SettingsView({
             ))}
           </fieldset>
         </section>
+        ) : null}
 
+        {page === "notifications" ? (
         <section className={styles.settingsSection} aria-labelledby="notifications-title">
           <div className={styles.settingsHeading}>
             <Bell aria-hidden="true" />
@@ -382,12 +413,27 @@ export function SettingsView({
               <p className={styles.limitation}>Background delivery is ready. Your browser may still suppress alerts under its system notification rules.</p>
             )}
           </div>
+          {workspace ? <>
+            <MatrixAccountPanel workspace={workspace} page="notifications" />
+            <MatrixPushDestinations workspace={workspace} />
+          </> : null}
         </section>
+        ) : null}
 
+        {page === "sessions" ? (
+          <section className={styles.settingsSection} aria-labelledby="sessions-title">
+            <div className={styles.settingsHeading}><Smartphone aria-hidden="true" />
+              <div><h2 id="sessions-title">Devices and sessions</h2><p>Review which devices are signed into your Matrix account.</p></div>
+            </div>
+            {workspace ? <MatrixAccountPanel workspace={workspace} page="sessions" /> : <p>Session management is available in an active Matrix session.</p>}
+          </section>
+        ) : null}
+
+        {page === "security" ? (
         <section className={styles.settingsSection} aria-labelledby="security-title">
           <div className={styles.settingsHeading}>
             <ShieldCheck aria-hidden="true" />
-            <div><h2 id="security-title">Security</h2><p>Verify this device, recover encrypted history, and manage blocked people.</p></div>
+            <div><h2 id="security-title">Security</h2><p>Verify this device and recover encrypted history.</p></div>
           </div>
           <div className={styles.capabilityList}>
             <Capability available={security.encryptedMessagingAvailable} label="End-to-end encryption" detail={security.encryptedMessagingAvailable ? "Messages and attachments are encrypted in secure conversations." : "Encryption could not start for this session."} />
@@ -425,6 +471,28 @@ export function SettingsView({
           {securityError ? <p className={styles.securityError} role="alert"><AlertCircle aria-hidden="true" />{securityError}</p> : null}
           <div className={styles.securityNotice}><LockKeyhole aria-hidden="true" /><p>{security.browserStorageNotice ?? "Use a trusted device and sign out when you’re finished on a shared computer."}</p></div>
 
+        </section>
+        ) : null}
+
+        {page === "privacy" ? (
+        <section className={styles.settingsSection} aria-labelledby="privacy-title">
+          <div className={styles.settingsHeading}><ShieldAlert aria-hidden="true" />
+            <div><h2 id="privacy-title">Privacy</h2><p>Choose what Delima shares and manage blocked accounts.</p></div>
+          </div>
+          {settings.privacy && onPrivacyChange ? <div className={styles.settingsBody}>
+            <label className={styles.toggleRow}>
+              <span><strong>Send typing indicators</strong><small>Let people in the room see when you’re composing a message.</small></span>
+              <input type="checkbox" role="switch" checked={settings.privacy.sendTyping} onChange={(event) => {
+                if (settings.privacy) onPrivacyChange({ ...settings.privacy, sendTyping: event.currentTarget.checked });
+              }} />
+            </label>
+            <label className={styles.toggleRow}>
+              <span><strong>Use private read receipts</strong><small>Sync your read position with Matrix without showing others what you’ve read.</small></span>
+              <input type="checkbox" role="switch" checked={settings.privacy.privateReceipts} onChange={(event) => {
+                if (settings.privacy) onPrivacyChange({ ...settings.privacy, privateReceipts: event.currentTarget.checked });
+              }} />
+            </label>
+          </div> : null}
           <div className={styles.blockedPeople}>
             <div className={styles.blockedPeopleHeading}>
               <UserX aria-hidden="true" />
@@ -503,6 +571,17 @@ export function SettingsView({
             </div>
           </div>
         </section>
+        ) : null}
+
+        {page === "homeserver" ? (
+          <section className={styles.settingsSection} aria-labelledby="homeserver-title">
+            <div className={styles.settingsHeading}><Server aria-hidden="true" />
+              <div><h2 id="homeserver-title">Homeserver</h2><p>See which Matrix capabilities your server advertises.</p></div>
+            </div>
+            {workspace ? <MatrixHomeserver workspace={workspace} /> : <p>Server information is available in an active Matrix session.</p>}
+          </section>
+        ) : null}
+        </div>
       </div>
 
       {sas ? <SasDialog sas={sas} returnFocusRef={modalReturnFocusRef} onResolve={resolveSas} /> : null}

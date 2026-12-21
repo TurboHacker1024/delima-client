@@ -380,7 +380,7 @@ function serverLabel(value: string): string {
 function Brand({ brandName }: { brandName: string }) {
   return (
     <div className={styles.authBrand} aria-label={brandName}>
-      <Image className={styles.brandMark} src="/delima-orb-256.png" alt="" width={30} height={30} priority unoptimized />
+      <Image className={styles.brandMark} src="/delima-orb-256.png" alt="" width={34} height={34} priority unoptimized />
       <span>{brandName}</span>
     </div>
   );

@@ -9,11 +9,6 @@ interface DesktopRedirect {
 
 let activeSignIn: { port?: number } | undefined;
 
-export async function desktopGiphyKey(): Promise<string | undefined> {
-  if (!isTauri()) return undefined;
-  return (await invoke<string | null>("desktop_giphy_key").catch(() => null)) ?? undefined;
-}
-
 export async function desktopSignIn(
   flow: "oauth" | "sso",
   makeRequest: (redirectUri: string) => Promise<{ authorizationUrl: string; expectedState: string }>,

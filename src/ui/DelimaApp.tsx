@@ -2,6 +2,8 @@
 
 import {
   Component,
+  lazy,
+  Suspense,
   type CSSProperties,
   type ErrorInfo,
   type PointerEvent as ReactPointerEvent,
@@ -19,13 +21,14 @@ import {
   ArrowLeft,
   Info,
   LockKeyhole,
+  MailPlus,
   MessageCircle,
   RefreshCw,
   ShieldAlert,
   UserX,
   WifiOff,
 } from "lucide-react";
-import { ActivityView } from "./ActivityView";
+import { ActivityView, InvitationList } from "./ActivityView";
 import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { ConversationList } from "./ConversationList";
@@ -35,10 +38,9 @@ import { useMemberModerationMenu } from "./MemberModerationMenu";
 import { NavigationRail } from "./NavigationRail";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { RecoveryDialog } from "./RecoveryDialog";
-import { SettingsView } from "./SettingsView";
 import { Timeline, type TimelineScrollSnapshot } from "./Timeline";
 import { TopBar } from "./TopBar";
-import { AccountTools, MessageTools, RoomNavigator, RoomTools } from "./WorkspaceTools";
+import { ToolDialog } from "./ToolDialog";
 import type {
   ConnectionViewModel,
   ConversationViewModel,
@@ -53,6 +55,10 @@ import styles from "./DelimaApp.module.css";
 const MIN_PANE_WIDTH = 248;
 const MAX_PANE_WIDTH = 440;
 const DEFAULT_PANE_WIDTH = 328;
+const SettingsView = lazy(() => import("./SettingsView").then(({ SettingsView }) => ({ default: SettingsView })));
+const AccountTools = lazy(() => import("./WorkspaceTools").then(({ AccountTools }) => ({ default: AccountTools })));
+const RoomTools = lazy(() => import("./WorkspaceTools").then(({ RoomTools }) => ({ default: RoomTools })));
+const MessageTools = lazy(() => import("./WorkspaceTools").then(({ MessageTools }) => ({ default: MessageTools })));
 
 export function DelimaApp({ view, actions, brandName = "Delima" }: DelimaAppProps) {
   return (
@@ -100,8 +106,8 @@ function SignedInShell({
     assessment.recoveryMethods?.length && assessment.keyBackup !== "ready" &&
     (assessment.keyBackup === "locked" || assessment.secureRecovery === "locked"));
   const [newConversationOpen, setNewConversationOpen] = useState(false);
-  const [roomNavigatorOpen, setRoomNavigatorOpen] = useState(false);
-  const [accountToolsOpen, setAccountToolsOpen] = useState<"profile" | "verify">();
+  const [invitationsOpen, setInvitationsOpen] = useState(false);
+  const [accountToolsOpen, setAccountToolsOpen] = useState(false);
   const workspace = view.connection.isSecondaryTab ? undefined : actions.getMatrixWorkspace?.();
   const [detailsConversationId, setDetailsConversationId] = useState<string>();
   const readDetailsModeration = useCallback(() =>
@@ -115,10 +121,14 @@ function SignedInShell({
   const paneWidthRef = useRef(paneWidth);
   const resizeStart = useRef<{ pointerX: number; width: number } | undefined>(undefined);
   const [timelinePositionStore] = useState(() => new Map<string, TimelineScrollSnapshot>());
-  const activityCount = useMemo(
-    () => view.activity.reduce((count, item) => count + (item.isUnread ? 1 : 0), 0),
+  const { invitations, activityCount } = useMemo(
+    () => ({
+      invitations: view.activity.filter((item) => item.kind === "invitation" && item.conversationId),
+      activityCount: view.activity.filter((item) => item.kind !== "invitation" && item.isUnread).length,
+    }),
     [view.activity],
   );
+  const showInvitations = invitationsOpen && invitations.length > 0;
 
   useEffect(() => {
     function handleSettingsShortcut(event: KeyboardEvent) {
@@ -181,7 +191,7 @@ function SignedInShell({
   const rootStyle = { "--conversation-pane-width": `${paneWidth}px` } as CSSProperties;
 
   return (
-    <div className={styles.appShell} style={rootStyle}>
+    <div className={styles.appShell} data-has-invitations={invitations.length > 0} style={rootStyle}>
       <TopBar
         brandName={brandName}
         connection={view.connection}
@@ -201,6 +211,19 @@ function SignedInShell({
         onOpenHelp={actions.onOpenHelp}
       />
 
+      {invitations.length ? (
+        <aside className={styles.invitationBanner} aria-label="Pending chat invitations">
+          <MailPlus aria-hidden="true" />
+          <div role="status">
+            <strong>{invitations.length === 1 ? "You’ve been invited to a chat" : `You have ${invitations.length} chat invitations`}</strong>
+            {invitations.length === 1 ? <span>{invitations[0].description}</span> : null}
+          </div>
+          <button type="button" className={styles.secondaryButton} onClick={() => setInvitationsOpen(true)}>
+            {invitations.length === 1 ? "Review invitation" : "Review invitations"}
+          </button>
+        </aside>
+      ) : null}
+
       <div
         className={`${styles.appBody} ${view.section === "chat" ? styles.chatBody : styles.sectionBody}`}
         data-mobile-pane={view.activeConversationId ? mobilePane : "list"}
@@ -210,8 +233,6 @@ function SignedInShell({
         {view.section === "chat" ? (
           <>
             <div className={styles.conversationListCell}>
-              {workspace && actions.onJoinRoom ? <div className={styles.workspaceRoomLauncher}><button type="button" className={styles.secondaryButton}
-                onClick={() => setRoomNavigatorOpen(true)}><FolderOpen aria-hidden="true" /> Spaces and room directory</button></div> : null}
               <ConversationList
                 conversations={view.conversations}
                 selectedId={view.activeConversationId}
@@ -268,31 +289,48 @@ function SignedInShell({
           <ActivityView
             items={view.activity}
             onOpenConversation={openConversation}
-            onAcceptInvitation={actions.onAcceptInvitation}
-            onDeclineInvitation={actions.onDeclineInvitation}
+            onAcceptInvitation={view.connection.isSecondaryTab || showInvitations ? undefined : actions.onAcceptInvitation}
+            onDeclineInvitation={view.connection.isSecondaryTab || showInvitations ? undefined : actions.onDeclineInvitation}
           />
         ) : (
+          <Suspense fallback={<main className={styles.sectionView}><p role="status">Loading settings…</p></main>}>
           <SettingsView
             settings={view.settings}
             theme={view.theme}
             currentUserId={view.profile.accountAddress}
             onThemeChange={actions.onThemeChange}
+            onPrivacyChange={actions.onPrivacyChange}
             onRequestNotificationPermission={actions.onRequestNotificationPermission}
             onNotificationsEnabledChange={actions.onNotificationsEnabledChange}
             onNotificationModeChange={actions.onNotificationModeChange}
             onQuietHoursChange={actions.onQuietHoursChange}
             onVerifyDevice={actions.onVerifyDevice}
-            onOpenMatrixAccount={workspace ? () => setAccountToolsOpen("profile") : undefined}
-            onOpenDeviceVerification={workspace ? () => setAccountToolsOpen("verify") : undefined}
+            workspace={workspace}
+            onOpenDeviceVerification={workspace ? () => setAccountToolsOpen(true) : undefined}
             onSetupSecureRecovery={actions.onSetupSecureRecovery}
             onRecoverSecureHistory={actions.onRecoverSecureHistory}
             onInterruptEncryptionTrust={actions.onInterruptEncryptionTrust}
             onSetUserBlocked={actions.onSetUserBlocked}
           />
+          </Suspense>
         )}
       </div>
+      {showInvitations ? (
+        <ToolDialog title="Chat invitations" close={() => setInvitationsOpen(false)}>
+          {view.connection.isSecondaryTab ? <p>Switch to the active Delima tab to respond.</p> : null}
+          <InvitationList
+            items={invitations}
+            onAcceptInvitation={view.connection.isSecondaryTab ? undefined : actions.onAcceptInvitation}
+            onDeclineInvitation={view.connection.isSecondaryTab ? undefined : actions.onDeclineInvitation}
+            onResponded={(action) => {
+              if (action === "accept" || invitations.length === 1) setInvitationsOpen(false);
+              if (action === "accept") setMobilePane("conversation");
+            }}
+          />
+        </ToolDialog>
+      ) : null}
       {needsDecryption && trust && actions.onRecoverSecureHistory &&
-        view.section === "chat" && !newConversationOpen && !detailsConversationId &&
+        view.section === "chat" && !showInvitations && !newConversationOpen && !detailsConversationId &&
         dismissedOpen !== openCount && (openCount === 0 || activeEncryptedId) ? (
         <RecoveryDialog
           trust={trust}
@@ -312,10 +350,9 @@ function SignedInShell({
           }}
         />
       ) : null}
-      {workspace && actions.onJoinRoom && roomNavigatorOpen ? <RoomNavigator workspace={workspace} join={actions.onJoinRoom}
-        openRoom={openConversation} close={() => setRoomNavigatorOpen(false)} /> : null}
-      {workspace && accountToolsOpen ? <AccountTools workspace={workspace} verify={accountToolsOpen === "verify"}
-        close={() => setAccountToolsOpen(undefined)} /> : null}
+      {workspace && accountToolsOpen ? <Suspense fallback={null}>
+        <AccountTools workspace={workspace} close={() => setAccountToolsOpen(false)} />
+      </Suspense> : null}
       {detailsConversationId && view.activeConversation?.id === detailsConversationId ? (
         <ConversationDetailsDialog
           conversation={view.activeConversation}
@@ -480,14 +517,14 @@ function ConversationView({
         onMessageTools={workspace ? (message) => { setOpenAsThread(false); setMessageTools(message); } : undefined}
       />
       {moderation.menu}
-      {workspace && roomToolsOpen ? <RoomTools workspace={workspace} room={{ id: conversation.id, name: conversation.name, joined: true }}
+      {workspace && roomToolsOpen ? <Suspense fallback={null}><RoomTools workspace={workspace} room={{ id: conversation.id, name: conversation.name }}
         close={() => setRoomToolsOpen(false)} jump={(id) => { setRoomToolsOpen(false); actions.onOpenConversation(conversation.id, id); }}
         openThread={(message) => {
           setRoomToolsOpen(false);
           setOpenAsThread(true);
           setMessageTools({ id: message.id, eventId: message.id, senderId: message.sender, senderName: message.sender, body: message.body, timestamp: message.timestamp });
-        }} /> : null}
-      {workspace && messageTools ? <MessageTools workspace={workspace} roomId={conversation.id} message={messageTools}
+        }} /></Suspense> : null}
+      {workspace && messageTools ? <Suspense fallback={null}><MessageTools workspace={workspace} roomId={conversation.id} message={messageTools}
         initialThread={openAsThread}
         forwardAttachment={messageTools.attachment && actions.onLoadAttachment && actions.onSendAttachment ? async (destination) => {
           const controller = new AbortController();
@@ -495,7 +532,7 @@ function ConversationView({
           const file = new File([payload], messageTools.attachment!.name, { type: messageTools.attachment!.mimeType });
           await actions.onSendAttachment!(destination, file, "", { signal: controller.signal, onProgress: () => undefined });
         } : undefined}
-        close={() => setMessageTools(undefined)} /> : null}
+        close={() => setMessageTools(undefined)} /></Suspense> : null}
       {conversation.isReadOnly ? (
         <div className={styles.archivedComposer} role="note"><Archive aria-hidden="true" /><span><strong>This chat is archived</strong><small>You can browse retained history, but you can’t send messages after leaving.</small></span></div>
       ) : conversation.isBlockedDirect ? (

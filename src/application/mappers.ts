@@ -77,12 +77,14 @@ function directConversationPresence(
   return conversation.participantPresence?.[0];
 }
 
-function presenceLabel(state: "available" | "away" | "offline" | "unknown"): string {
+function presenceLabel(state: NonNullable<Conversation["participantPresence"]>[number]["state"]): string {
   switch (state) {
     case "available":
       return "Available";
     case "away":
       return "Away";
+    case "dnd":
+      return "Do not disturb";
     case "offline":
       return "Offline";
     default:
@@ -288,7 +290,7 @@ export function buildConversationList(
 ): ConversationListItemViewModel[] {
   const ordered = preserveOrder ? conversations : sortConversations(conversations);
   return ordered
-    .filter((conversation) => conversation.membership !== "invited")
+    .filter((conversation) => conversation.membership === "joined")
     .map((conversation) =>
       conversationToListItem(conversation, drafts[conversation.id]),
     );
@@ -300,6 +302,7 @@ export function buildActivity(
 ): ActivityItemViewModel[] {
   const items: ActivityItemViewModel[] = [];
   for (const conversation of conversations) {
+    if (conversation.membership === "left") continue;
     if (conversation.mentionCount > 0) {
       items.push({
         id: `mention:${conversation.id}`,

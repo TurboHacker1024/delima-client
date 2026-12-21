@@ -20,6 +20,7 @@ import type {
   MatrixSdkClient,
   MatrixSdkEvent,
   MatrixSdkMember,
+  MatrixSdkPresenceUser,
   MatrixSdkRoom,
 } from "./sdk-types";
 
@@ -234,10 +235,9 @@ function memberAvatar(
   }
 }
 
-function presenceState(member: MatrixSdkMember): PresenceState {
-  const presence = member.user?.presence;
+function presenceState(presence: string | undefined, statusMessage: string | undefined): PresenceState {
   if (presence === "online") return "available";
-  if (presence === "unavailable") return "away";
+  if (presence === "unavailable") return statusMessage === "Do not disturb" ? "dnd" : "away";
   if (presence === "offline") return "offline";
   return "unknown";
 }
@@ -245,15 +245,19 @@ function presenceState(member: MatrixSdkMember): PresenceState {
 function toParticipantPresence(
   member: MatrixSdkMember,
   baseUrl: string,
-  room?: MatrixSdkRoom,
+  room: MatrixSdkRoom,
+  user: MatrixSdkPresenceUser | undefined,
 ): ParticipantPresence {
   const avatarUrl = memberAvatar(member, baseUrl, room);
-  const statusMessage = member.user?.presenceStatusMsg?.trim();
+  const latest = user?.events?.presence?.getContent();
+  const statusMessage = latest ? stringValue(latest.status_msg)?.trim() : user?.presenceStatusMsg?.trim();
+  // A User can exist in the SDK cache before the server sends any presence.
+  const presence = user?.events?.presence === null ? undefined : user?.presence;
   return {
     userId: member.userId,
     name: member.name ?? member.rawDisplayName ?? member.userId,
     ...(avatarUrl ? { avatarUrl } : {}),
-    state: presenceState(member),
+    state: presenceState(presence, statusMessage),
     ...(statusMessage ? { statusMessage } : {}),
   };
 }
@@ -788,12 +792,12 @@ export function normalizeMatrixRoom(
   const privacyVisibleMembers = liveMembers.filter(
     ({ userId }) => !blockedUserIds.has(userId),
   );
-  const participantPresence = privacyVisibleMembers.map((member) =>
-    toParticipantPresence(member, baseUrl, room),
-  );
+  const projectPresence = (member: MatrixSdkMember) =>
+    toParticipantPresence(member, baseUrl, room, client.getUser?.(member.userId) ?? member.user);
+  const participantPresence = privacyVisibleMembers.map(projectPresence);
   const typingParticipants = privacyVisibleMembers
     .filter((member) => member.typing === true)
-    .map((member) => toParticipantPresence(member, baseUrl, room));
+    .map(projectPresence);
   const alias = room.getCanonicalAlias?.() ?? undefined;
   const avatarUrl = directRoomAvatar(
     safeAvatar(room, baseUrl),

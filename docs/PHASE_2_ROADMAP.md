@@ -5,7 +5,7 @@ For sign-in, recovery, and chat instructions, see the [quick start](../README.md
 | Available now | Still missing |
 | --- | --- |
 | Browser sign-in with Matrix OAuth, SSO/CAS, or password when offered | Multiple active accounts and an app lock |
-| Direct chats, rooms, Spaces, threads, and room administration | Additional room administration features |
+| Direct chats, rooms, threads, and room administration | Additional room administration features |
 | Mentions, replies, edits, reactions, pins, and polls | Edit history and scheduling |
 | File sharing, GIFs, voice messages, and audio/video playback | Resumable uploads, sticker sending, calls, and screen sharing |
 | Member lists for small rooms and summaries for larger rooms | Full large-room rosters |

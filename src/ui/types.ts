@@ -29,10 +29,11 @@ export interface ProfileViewModel {
   presenceLabel?: string;
   accountStatus?: AccountStatus;
   displayedStatus?: AccountStatus;
+  presenceProblem?: "unsupported" | "failed";
 }
 
 export type ConversationKind = "direct" | "group";
-export type PresenceState = "available" | "away" | "offline" | "unknown";
+export type PresenceState = "available" | "away" | "dnd" | "offline" | "unknown";
 
 export interface ParticipantPresenceViewModel {
   userId: string;
@@ -199,6 +200,8 @@ export interface SecuritySettingsViewModel {
 
 export interface DelimaSettingsViewModel {
   accountManagementUrl?: string;
+  usesDelegatedAuthentication?: boolean;
+  privacy?: { sendTyping: boolean; privateReceipts: boolean };
   notifications: NotificationSettingsViewModel;
   security: SecuritySettingsViewModel;
 }
@@ -344,6 +347,7 @@ export interface VerificationSasViewModel {
 }
 
 export interface DelimaActions {
+  onPrivacyChange?(privacy: NonNullable<DelimaSettingsViewModel["privacy"]>): void;
   getMatrixWorkspace?(): MatrixWorkspace | undefined;
   onSendFormattedMessage?(roomId: string, body: string, html: string): void | Promise<void>;
   onLogin(request: LoginRequest): void | Promise<void>;
