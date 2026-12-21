@@ -8,11 +8,6 @@ import {
   isSafeInlineImage,
   normalizeMimeType,
 } from "../domain/media";
-import { SyncApi, type SyncApiOptions } from "matrix-js-sdk/lib/sync.js";
-import type {
-  IStoredClientOpts,
-  MatrixClient,
-} from "matrix-js-sdk/lib/client.js";
 import { initialEncryptionTrustState } from "../domain/encryption-trust";
 import {
   isBlockedDirectConversation,
@@ -28,12 +23,14 @@ import {
   requestPasswordSession,
   requestTokenSession,
 } from "./authentication";
+import type { MatrixClient } from "matrix-js-sdk/lib/client.js";
 import type { AccountStatus } from "../domain/account-status";
 import type { RoomModerationAction } from "../domain/room-moderation";
 import { moderateRoom, readRoomMemberModeration, readRoomModeration } from "./moderation";
 import { MatrixWorkspace } from "./workspace";
 import { MatrixDirectCalls } from "./direct-calls";
 import type { CallCommand } from "../domain/call";
+import { isNonChatRoomType } from "./chat-rooms";
 import { MatrixEventDeduplicator } from "./deduplicator";
 import {
   MatrixGatewayError,
@@ -112,37 +109,6 @@ export interface MatrixSdkGatewayOptions {
   readonly now?: () => number;
   readonly isOnline?: () => boolean;
   readonly maxReconnectAttempts?: number;
-  readonly syncArchivedRooms?: (
-    client: MatrixSdkClient,
-  ) => Promise<readonly MatrixSdkRoom[]>;
-}
-
-interface MatrixClientSyncInternals {
-  readonly clientOpts?: IStoredClientOpts;
-  buildSyncApiOptions(): SyncApiOptions;
-}
-
-/**
- * matrix-js-sdk 41.9.0's MatrixClient.syncLeftRooms() creates an internal
- * derived promise without a rejection handler. Calling SyncApi directly keeps
- * the same SDK parsing/store behavior while ensuring Delima owns the only
- * promise chain. The fallback exists for narrow test doubles only.
- */
-async function syncArchivedRoomsWithoutUnhandledRejection(
-  client: MatrixSdkClient,
-): Promise<readonly MatrixSdkRoom[]> {
-  const internalClient = client as unknown as MatrixClient &
-    MatrixClientSyncInternals;
-  if (typeof internalClient.buildSyncApiOptions !== "function") {
-    return (await client.syncLeftRooms?.()) ?? [];
-  }
-
-  const syncApi = new SyncApi(
-    internalClient,
-    internalClient.clientOpts,
-    internalClient.buildSyncApiOptions(),
-  );
-  return syncApi.syncLeftRooms() as Promise<readonly MatrixSdkRoom[]>;
 }
 
 interface MatrixCryptoStoreLease {
@@ -283,10 +249,9 @@ export class MatrixSdkGateway implements MatrixGateway {
   private readonly now: () => number;
   private readonly isOnline: () => boolean;
   private readonly maxReconnectAttempts: number;
-  private readonly syncArchivedRooms: (
-    client: MatrixSdkClient,
-  ) => Promise<readonly MatrixSdkRoom[]>;
   private readonly subscribers = new Set<MatrixGatewayListener>();
+  private readonly attemptedRoomTypeIds = new Set<string>();
+  private roomTypeRequest: Promise<void> | undefined;
   private readonly deduplicator = new MatrixEventDeduplicator();
   private readonly eventBridge: MatrixEventBridge;
   private readonly paginationRequests = new Map<
@@ -326,7 +291,9 @@ export class MatrixSdkGateway implements MatrixGateway {
   private ignoredUsersAuthoritative = false;
   private accountStatus: AccountStatus = "online";
   private presenceRequest: Promise<void> = Promise.resolve();
-  private publishedDnd = false;
+  private publishedPresence?: AccountStatus;
+  private presenceUnsupported = false;
+  private statusBeforeDnd?: string;
   private ignoredUserMutation: Promise<void> = Promise.resolve();
   private handle: MatrixClientHandle | null = null;
   private cryptoStoreLease: MatrixCryptoStoreLease | null = null;
@@ -354,8 +321,6 @@ export class MatrixSdkGateway implements MatrixGateway {
       1,
       Math.floor(options.maxReconnectAttempts ?? 8),
     );
-    this.syncArchivedRooms =
-      options.syncArchivedRooms ?? syncArchivedRoomsWithoutUnhandledRejection;
     this._connectionState = {
       status: "idle",
       changedAt: this.now(),
@@ -388,6 +353,9 @@ export class MatrixSdkGateway implements MatrixGateway {
             [room],
             true,
           );
+          if (!room.currentState?.getStateEvents("m.room.create", "")) {
+            this.checkMissingRoomTypes(client, session, this.operationEpoch);
+          }
         }
       },
       onCryptoStateChanged: () => this.scheduleTrustInspection(),
@@ -409,6 +377,13 @@ export class MatrixSdkGateway implements MatrixGateway {
           "sync",
           true,
         );
+      },
+      onInitialSync: () => {
+        const client = this.handle?.client;
+        const session = this._session;
+        if (!client || !session || this.ignoredUsersAuthoritative || this.ignoredUserIds.size) return;
+        this.ignoredUsersAuthoritative = true;
+        this.applyIgnoredUsers(client, session, new Set(serverIgnoredUserIdsForClient(client)), "sync", true);
       },
       onIncomingVerificationRequest: (request) =>
         this.rememberIncomingVerificationRequest(request),
@@ -489,8 +464,8 @@ export class MatrixSdkGateway implements MatrixGateway {
     const epoch = this.beginOperationRun();
     this.started = true;
     this.eventBridge.attach(client);
-    const sdk = client as unknown as MatrixClient;
-    if (typeof sdk.createCall === "function") this.calls.attach(sdk);
+    const callClient = client as unknown as MatrixClient;
+    if (typeof callClient.createCall === "function") this.calls.attach(callClient);
     this.transition("connecting", 0);
     this.applyIgnoredUsers(
       client,
@@ -516,24 +491,13 @@ export class MatrixSdkGateway implements MatrixGateway {
         ),
         lazyLoadMembers: options.lazyLoadMembers ?? true,
         pendingEventOrdering: "chronological",
-        // Presence cannot be hidden from one Matrix account. When anyone is
-        // blocked, Delima appears offline globally instead of leaking a live
-        // presence signal to a blocked member of a shared room.
-        disablePresence:
-          !this.ignoredUsersAuthoritative || this.ignoredUserIds.size > 0,
+        // Handles without the live request policy still start fail-closed.
+        ...(this.handle?.setSyncPresencePolicy ? {} : {
+          disablePresence: !this.ignoredUsersAuthoritative || this.ignoredUserIds.size > 0,
+        }),
       });
       if (!this.isCurrent(client, session, epoch)) return;
       this.publishAccountPresence(client);
-      try {
-        await this.syncArchivedRooms(client);
-      } catch {
-        // Archived rooms are supplementary. A homeserver that does not expose
-        // them must not prevent the joined-room sync from becoming usable.
-      }
-      if (!this.isCurrent(client, session, epoch)) return;
-      if (this.isCurrent(client, session, epoch)) {
-        await this.refreshRoomEncryptionBeliefs(client);
-      }
       if (this.isCurrent(client, session, epoch)) {
         this.emit({
           type: "conversations",
@@ -576,58 +540,74 @@ export class MatrixSdkGateway implements MatrixGateway {
     const session = this._session;
     if (!client || !session) return [];
     return conversationsForClient(client, session)
-      .filter((conversation) => conversation.blockedInvite !== true)
+      .filter((conversation) => conversation.blockedInvite !== true && !this.isNonChatRoom(conversation.id))
       .map((conversation) => this.withRoomEncryptionBelief(conversation));
+  }
+
+  public isNonChatRoom(roomId: string): boolean {
+    return this.eventBridge.isNonChatRoom(roomId, this.handle?.client.getRoom(roomId));
   }
 
   public getIgnoredUserIds(): readonly string[] {
     return [...this.ignoredUserIds].sort();
   }
 
-  public setAccountStatus(status: AccountStatus): void {
+  public setAccountStatus(status: AccountStatus, publish = false): void {
     this.accountStatus = status;
-    if (this.started && this.handle) this.publishAccountPresence(this.handle.client, true);
+    if (this.started && this.handle) this.publishAccountPresence(this.handle.client, publish);
   }
 
-  public startDirectCall(roomId: string, video: boolean): Promise<void> {
-    return this.calls.start(roomId, video);
-  }
-
-  public controlCall(command: CallCommand): Promise<void> {
-    return this.calls.control(command);
-  }
-
-  private canCallInRoom(roomId: string): boolean {
-    const client = this.handle?.client;
-    const room = client?.getRoom(roomId);
-    if (!this.started || !client || room?.getMyMembership?.() !== "join" || room.getJoinedMemberCount?.() !== 2) return false;
-    try {
-      this.assertDirectRoomNotBlocked(client, roomId);
-      return true;
-    } catch {
-      return false;
-    }
+  private effectiveAccountStatus(): AccountStatus {
+    // Matrix doesn't offer presence visibility per blocked user.
+    return this.ignoredUserIds.size || !this.ignoredUsersAuthoritative ? "offline" : this.accountStatus;
   }
 
   private publishAccountPresence(client: MatrixSdkClient, write = false): void {
-    const status = () => {
-      const hidden = this.ignoredUserIds.size > 0 || !this.ignoredUsersAuthoritative;
-      return hidden ? "offline" : this.accountStatus;
-    };
-    const effective = status();
+    const effective = this.effectiveAccountStatus();
     const matrixPresence = (value: AccountStatus) => value === "online" || value === "offline" ? value : "unavailable";
-    void client.setSyncPresence?.(effective === "online" ? undefined : matrixPresence(effective)).catch(() => undefined);
-    if (!write && effective !== "dnd") return;
+    if (this.handle?.setSyncPresencePolicy) {
+      this.handle.setSyncPresencePolicy(matrixPresence(effective));
+    } else {
+      void client.setSyncPresence?.(effective === "online" ? undefined : matrixPresence(effective)).catch(() => undefined);
+    }
+    const previous = this.publishedPresence;
+    const accountWrite = write || effective === "dnd" || previous === "dnd" ||
+      (this.ignoredUsersAuthoritative && effective === "offline");
+    if (!accountWrite || !client.setPresence || this.presenceUnsupported) return;
     this.presenceRequest = this.presenceRequest.then(async () => {
-      if (this.handle?.client !== client || !this.started) return;
-      const next = status();
-      const dnd = next === "dnd";
-      await client.setPresence?.({
-        presence: matrixPresence(next),
-        ...(dnd ? { status_msg: "Do not disturb" } : this.publishedDnd ? { status_msg: "" } : {}),
-      });
-      if (this.handle?.client === client) this.publishedDnd = dnd;
-    }).catch(() => undefined);
+      if (this.handle?.client !== client || !this.started || this.presenceUnsupported ||
+        effective !== this.effectiveAccountStatus()) return;
+      if (effective === this.publishedPresence) {
+        if (write) this.emit({ type: "presence-write" });
+        return;
+      }
+      try {
+        const userId = this.requireSession().userId;
+        const current = await client.getPresence?.(userId).catch(() => undefined);
+        if (this.handle?.client !== client || !this.started || effective !== this.effectiveAccountStatus()) return;
+        const wasDnd = this.publishedPresence === "dnd";
+        const currentMessage = current?.status_msg;
+        let statusMessage = currentMessage;
+        if (effective === "dnd") {
+          statusMessage = "Do not disturb";
+        } else if (wasDnd && (!currentMessage || currentMessage === "Do not disturb")) {
+          statusMessage = this.statusBeforeDnd ?? "";
+        }
+        await client.setPresence?.({
+          presence: matrixPresence(effective),
+          ...(statusMessage !== undefined ? { status_msg: statusMessage } : {}),
+        });
+        if (this.handle?.client !== client || !this.started) return;
+        if (!wasDnd && effective === "dnd") this.statusBeforeDnd = currentMessage === "Do not disturb" ? undefined : currentMessage;
+        this.publishedPresence = effective;
+        if (effective === this.effectiveAccountStatus()) this.emit({ type: "presence-write" });
+      } catch (error) {
+        if (this.handle?.client !== client || !this.started || effective !== this.effectiveAccountStatus()) return;
+        const response = error as { httpStatus?: number; errcode?: string } | null;
+        this.presenceUnsupported = response?.errcode === "M_UNRECOGNIZED" || [404, 501].includes(response?.httpStatus ?? 0);
+        this.emit({ type: "presence-write", problem: this.presenceUnsupported ? "unsupported" : "failed" });
+      }
+    });
   }
 
   public seedIgnoredUserIds(userIds: readonly string[]): void {
@@ -769,6 +749,7 @@ export class MatrixSdkGateway implements MatrixGateway {
     const client = this.requireClient();
     const session = this.requireSession();
     const epoch = this.operationEpoch;
+    this.checkMissingRoomTypes(client, session, epoch);
     this.queueMatrixAvatarHydration(client, session, epoch);
     for (const conversation of this.getConversations()) {
       if (
@@ -782,6 +763,38 @@ export class MatrixSdkGateway implements MatrixGateway {
     if (this.summaryHydrationRequest) return this.summaryHydrationRequest;
     if (this.pendingSummaryRoomIds.size === 0) return Promise.resolve();
     return this.startSummaryHydration(client, session, epoch);
+  }
+
+  private checkMissingRoomTypes(client: MatrixSdkClient, session: MatrixSession, epoch: number): void {
+    const readState = client.getStateEvent?.bind(client);
+    if (this.roomTypeRequest || !readState ||
+      this._connectionState.status !== "connected" || !this.isCurrent(client, session, epoch)) return;
+
+    const rooms = client.getRooms().filter((room) =>
+      room.getMyMembership?.() === "join" &&
+      room.currentState &&
+      !room.currentState.getStateEvents("m.room.create", "") &&
+      !this.attemptedRoomTypeIds.has(room.roomId) && !this.isNonChatRoom(room.roomId),
+    ).slice(0, MatrixSdkGateway.SUMMARY_HYDRATION_CONCURRENCY);
+    if (!rooms.length) return;
+
+    // A restored or lazy room can have a usable timeline before the SDK has
+    // its creation state. Check only those joined rooms, a few at a time.
+    const request = Promise.all(rooms.map(async (room) => {
+      this.attemptedRoomTypeIds.add(room.roomId);
+      try {
+        const create = await readState(room.roomId, "m.room.create", "");
+        if (this.isCurrent(client, session, epoch) && client.getRoom(room.roomId) === room &&
+          isNonChatRoomType(create.type)) this.eventBridge.hideNonChatRoom(room.roomId);
+      } catch {
+        // A missing or forbidden response does not identify the room as a Space.
+      }
+    })).then(() => undefined).finally(() => {
+      if (this.roomTypeRequest !== request) return;
+      this.roomTypeRequest = undefined;
+      this.checkMissingRoomTypes(client, session, epoch);
+    });
+    this.roomTypeRequest = request;
   }
 
   /**
@@ -1685,7 +1698,7 @@ export class MatrixSdkGateway implements MatrixGateway {
     const epoch = this.operationEpoch;
     const page = await searchMatrixPublicRooms(client, request);
     this.assertOperationCurrent(client, session, epoch, request.signal);
-    return page;
+    return { ...page, rooms: page.rooms.filter(({ roomId }) => !this.isNonChatRoom(roomId)) };
   }
 
   public async createConversation(
@@ -1748,63 +1761,45 @@ export class MatrixSdkGateway implements MatrixGateway {
       MatrixGateway["setupSecureRecovery"]
     >[0],
     requestAccountPassword?: RequestAccountPassword,
+    decryptionPassword?: string,
   ) {
     return this.requireTrustService().setupSecureRecovery({
       presentGeneratedRecoveryKey,
       requestAccountPassword,
+      decryptionPassword,
     });
   }
 
   public async recoverSecureHistory(
-    withRecoveryCredential: Parameters<
-      MatrixGateway["recoverSecureHistory"]
-    >[0],
+    withRecoveryCredential: Parameters<MatrixGateway["recoverSecureHistory"]>[0],
+    activeRoomId?: string,
   ) {
     const client = this.requireClient();
     const session = this.requireSession();
-    const roomIds = client.getRooms().map(({ roomId }) => roomId);
-    roomIds.forEach((roomId) => this.eventBridge.beginHistoryBatch(roomId));
-    let refreshed = false;
-    try {
-      const state = await this.requireTrustService().recoverSecureHistory({
-        withRecoveryCredential,
-      });
-      if (
-        !state.issue &&
-        state.status !== "error" &&
-        state.status !== "interrupted" &&
-        state.status !== "unavailable"
-      ) {
-        await this.retryLoadedDecryptionAfterRecovery(
-          client,
-          session,
-          roomIds,
-        );
-        refreshed = true;
-      }
-      return state;
-    } finally {
-      const current =
-        this.handle?.client === client && this._session?.id === session.id;
-      roomIds.forEach((roomId) =>
-        this.eventBridge.endHistoryBatch(roomId, {
-          flush: current && !refreshed,
-        }),
-      );
+    const state = await this.requireTrustService().recoverSecureHistory({
+      withRecoveryCredential,
+    });
+    if (!state.issue && state.assessment.keyBackup === "ready" &&
+        this.handle?.client === client && this._session?.id === session.id) {
+      const rooms = new Set(client.getRooms().map(({ roomId }) => roomId));
+      const roomIds = activeRoomId && rooms.delete(activeRoomId) ? [activeRoomId, ...rooms] : [...rooms];
+      // New keys are usable now. Do not keep Settings waiting for every room.
+      void this.retryLoadedDecryptionAfterRecovery(client, session, roomIds).catch(() => undefined);
     }
+    return state;
   }
 
   public interruptEncryptionTrust(): boolean {
     return this.trustService?.interrupt() ?? false;
   }
 
-  public async sendReadReceipt(roomId: string, eventId: string): Promise<void> {
+  public async sendReadReceipt(roomId: string, eventId: string, privateReceipt = false): Promise<void> {
     const client = this.requireClient();
     await sendMatrixReadReceipt(
       client,
       roomId,
       eventId,
-      this.roomContainsIgnoredParticipant(client, roomId),
+      privateReceipt || this.roomContainsIgnoredParticipant(client, roomId),
     );
   }
 
@@ -1812,6 +1807,26 @@ export class MatrixSdkGateway implements MatrixGateway {
     const client = this.requireClient();
     if (isTyping && this.roomContainsIgnoredParticipant(client, roomId)) return;
     await sendMatrixTyping(client, roomId, isTyping);
+  }
+
+  public startDirectCall(roomId: string, video: boolean): Promise<void> {
+    return this.calls.start(roomId, video);
+  }
+
+  public controlCall(command: CallCommand): Promise<void> {
+    return this.calls.control(command);
+  }
+
+  private canCallInRoom(roomId: string): boolean {
+    const client = this.handle?.client;
+    const room = client?.getRoom(roomId);
+    if (!this.started || !client || room?.getMyMembership?.() !== "join" || room.getJoinedMemberCount?.() !== 2) return false;
+    try {
+      this.assertDirectRoomNotBlocked(client, roomId);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public async logout(
@@ -1822,6 +1837,12 @@ export class MatrixSdkGateway implements MatrixGateway {
     this.calls.detach();
     let serverError: MatrixGatewayError | undefined;
     this.eventBridge.detach();
+    if (!this.started && this.trustService?.getState().activeOperation === "inspect") {
+      // A sign-out from the cached shell can race the SDK's initial backup
+      // check. Join that request before stopClient frees the Rust machine.
+      await handle.client.getCrypto?.()?.getKeyBackupInfo().catch(() => undefined);
+    }
+    this.disposeEncryptionTrust();
     this.started = false;
     try {
       if (handle.revokeOAuth) {
@@ -1989,37 +2010,27 @@ export class MatrixSdkGateway implements MatrixGateway {
         return;
       }
       const room = client.getRoom(roomId);
-      if (room) {
-        const conversation = normalizeMatrixRoom(
-          room,
-          client,
-          session.serverUrl,
-          session.userId,
-        );
-        if (isBlockedDirectConversation(conversation)) continue;
+      if (!room?.getLiveTimeline().getEvents().some((event) =>
+        (event.isEncrypted?.() || event.getWireType?.() === "m.room.encrypted") &&
+        (event.isDecryptionFailure?.() || !event.getClearContent?.()) &&
+        !this.ignoredUserIds.has(event.getSender() ?? ""),
+      )) continue;
+      const conversation = normalizeMatrixRoom(room, client, session.serverUrl, session.userId);
+      if (isBlockedDirectConversation(conversation)) continue;
+
+      // Batch only the room being refreshed. Other rooms keep receiving live updates.
+      this.eventBridge.beginHistoryBatch(roomId);
+      let emitted = false;
+      try {
+        const messages = await retryMatrixDecryption(client, session, roomId, undefined, this.deduplicator);
+        if (this.handle?.client !== client || this._session?.id !== session.id) return;
+        this.emit({ type: "messages", roomId, messages, mode: "replace" });
+        emitted = true;
+      } catch {
+        // A room can disappear during recovery. The backup is still unlocked.
+      } finally {
+        this.eventBridge.endHistoryBatch(roomId, { flush: !emitted && this.handle?.client === client });
       }
-      if (
-        !room?.getLiveTimeline()
-          .getEvents()
-          .some(
-            (event) =>
-              event.isEncrypted?.() === true ||
-              event.getWireType?.() === "m.room.encrypted",
-          )
-      ) {
-        continue;
-      }
-      const messages = await retryMatrixDecryption(
-        client,
-        session,
-        roomId,
-        undefined,
-        this.deduplicator,
-      );
-      if (this.handle?.client !== client || this._session?.id !== session.id) {
-        return;
-      }
-      this.emit({ type: "messages", roomId, messages, mode: "replace" });
     }
   }
 
@@ -2161,8 +2172,7 @@ export class MatrixSdkGateway implements MatrixGateway {
       .finally(() => {
         if (this.summaryHydrationRequest !== request) return;
         this.summaryHydrationRequest = null;
-        // A second authoritative snapshot (notably the post-sync archived-room
-        // import) can add work while the original workers are winding down.
+        // A second authoritative snapshot can add work while the workers wind down.
         if (
           this.pendingSummaryRoomIds.size > 0 &&
           this.isCurrent(client, session, epoch)
@@ -2552,6 +2562,8 @@ export class MatrixSdkGateway implements MatrixGateway {
 
   private beginOperationRun(): number {
     this.operationEpoch += 1;
+    this.roomTypeRequest = undefined;
+    this.attemptedRoomTypeIds.clear();
     this.summaryHydrationRequest = null;
     this.pendingSummaryRoomIds.clear();
     this.attemptedSummaryRoomIds.clear();
@@ -2576,6 +2588,8 @@ export class MatrixSdkGateway implements MatrixGateway {
 
   private invalidateRunningOperations(): void {
     this.operationEpoch += 1;
+    this.roomTypeRequest = undefined;
+    this.attemptedRoomTypeIds.clear();
     this.summaryHydrationRequest = null;
     this.pendingSummaryRoomIds.clear();
     this.attemptedSummaryRoomIds.clear();
@@ -2682,6 +2696,10 @@ export class MatrixSdkGateway implements MatrixGateway {
     this.trustInspectionTimer = setTimeout(() => {
       this.trustInspectionTimer = null;
       const service = this.trustService;
+      if (service?.getState().activeOperation === "inspect") {
+        this.scheduleTrustInspection();
+        return;
+      }
       if (!service || service.getState().activeOperation) return;
       void service.inspect();
     }, 120);
@@ -2721,7 +2739,10 @@ export class MatrixSdkGateway implements MatrixGateway {
     this.ignoredUserIds.clear();
     this.locallyPinnedIgnoredUserIds.clear();
     this.ignoredUsersAuthoritative = false;
-    this.publishedDnd = false;
+    this.publishedPresence = undefined;
+    this.presenceUnsupported = false;
+    this.statusBeforeDnd = undefined;
+    this.presenceRequest = Promise.resolve();
     if (handle) setIgnoredUserIdsForClient(handle.client, null);
     this.releaseProfileAvatarObjectUrls();
     if (!handle) {
@@ -2760,7 +2781,10 @@ export class MatrixSdkGateway implements MatrixGateway {
     this.ignoredUserIds.clear();
     this.locallyPinnedIgnoredUserIds.clear();
     this.ignoredUsersAuthoritative = false;
-    this.publishedDnd = false;
+    this.publishedPresence = undefined;
+    this.presenceUnsupported = false;
+    this.statusBeforeDnd = undefined;
+    this.presenceRequest = Promise.resolve();
     if (client) setIgnoredUserIdsForClient(client, null);
     this.releaseProfileAvatarObjectUrls();
     this.deduplicator.reset();

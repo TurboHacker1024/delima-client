@@ -92,13 +92,28 @@ test("right-click moderation submits Matrix actions and hides power levels after
     await expect(page.getByRole("dialog", { name: `${action} Room member?` })).toBeHidden();
   }
 
-  await message.click({ button: "right" });
+  await expect(message.locator("xpath=ancestor::article")).toHaveAttribute("aria-keyshortcuts", "F10 Shift+F10");
+  await message.hover();
+  await page.mouse.down({ button: "right" });
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await page.mouse.up({ button: "right" });
   await expect(menu).toContainText("Power level 0");
   await expect(menu.getByRole("menuitem", { name: "Kick" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("menuitem", { name: "Ban" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
+
+  await page.getByRole("button", { name: "Conversation details" }).click();
+  {
+    const details = page.getByRole("dialog", { name: "Moderation room" });
+    const roster = details.getByRole("list", { name: "Participants in Moderation room" });
+    await roster.getByText("Room member", { exact: true }).click({ button: "right" });
+    await expect(menu.getByRole("menuitem", { name: "Kick" })).toBeVisible();
+    await details.getByRole("heading", { name: "Moderation room", exact: true }).click();
+    await expect(menu).toBeHidden();
+    await details.getByRole("button", { name: "Done" }).click();
+  }
 
   await apply("Mute");
   expect(power.users[member]).toBe(-1);

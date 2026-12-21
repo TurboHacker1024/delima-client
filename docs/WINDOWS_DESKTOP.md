@@ -14,7 +14,7 @@ Enter your Matrix ID or homeserver URL and select **Find sign-in options**. Pass
 
 A homeserver and its identity provider must allow browser requests from the desktop WebView origin `https://tauri.localhost`. OAuth also requires the server to accept native client registration and a loopback redirect. If a server blocks either, check its CORS and authentication configuration. Development uses `http://127.0.0.1:1420` as the WebView origin.
 
-In-app calls and screen sharing still depend on the browser runtime, Windows media permissions, and the homeserver’s TURN or MatrixRTC configuration. See [Calling from Delima](CALLING.md).
+Calling and screen sharing are not available in Delima.
 
 ## Build on Windows
 

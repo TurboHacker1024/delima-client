@@ -451,6 +451,25 @@ describe("Stage 2 Matrix relation operations", () => {
     });
   });
 
+  it("sends intentional room mentions once, excluding blocked people, self and quoted users", async () => {
+    const sendEvent = vi.fn(async () => ({ event_id: "$mention" }));
+    const testRoom = room();
+    testRoom.getMember = (userId) => ({
+      userId, name: "Maya <Chen>", membership: userId === "@left:example.test" ? "leave" : "join",
+    });
+    const client = clientFor(testRoom, { sendEvent, getIgnoredUsers: () => ["@blocked:example.test"] });
+    const body = "<hello> @maya:example.test, @maya:example.test\n@blocked:example.test @alice:example.test @left:example.test";
+    await sendMatrixMessage(client, {
+      roomId: ROOM_ID, body,
+      replyTo: { senderId: "@bob:example.test", eventId: "$original", body: "@other:example.test" },
+    }, "txn-mention");
+    expect(sendEvent).toHaveBeenCalledWith(ROOM_ID, "m.room.message", expect.objectContaining({
+      "m.mentions": { user_ids: ["@maya:example.test"] },
+      format: "org.matrix.custom.html",
+      formatted_body: expect.stringContaining('&lt;hello&gt; <a href="https://matrix.to/#/%40maya%3Aexample.test">@Maya &lt;Chen&gt;</a>'),
+    }), "txn-mention");
+  });
+
   it("sends spec-shaped reply fallback and reply metadata", async () => {
     const sendEvent = vi.fn(async () => ({ event_id: "$reply" }));
     const client = clientFor(room(), { sendEvent });

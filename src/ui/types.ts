@@ -1,10 +1,11 @@
 import type { AccountStatus } from "@/src/domain/account-status";
 import type { ModerationMember, RoomModerationAction, RoomModerationView } from "@/src/domain/room-moderation";
 import type { MatrixWorkspace } from "@/src/matrix/workspace";
-import type { CallCommand, CallView } from "@/src/domain/call";
 
 export type DelimaSection = "activity" | "chat" | "settings";
 export type ThemePreference = "light" | "dark" | "system" | "ocean" | "paper";
+
+import type { CallCommand, CallView } from "@/src/domain/call";
 
 export type ConnectionState =
   | "connecting"
@@ -30,10 +31,11 @@ export interface ProfileViewModel {
   presenceLabel?: string;
   accountStatus?: AccountStatus;
   displayedStatus?: AccountStatus;
+  presenceProblem?: "unsupported" | "failed";
 }
 
 export type ConversationKind = "direct" | "group";
-export type PresenceState = "available" | "away" | "offline" | "unknown";
+export type PresenceState = "available" | "away" | "dnd" | "offline" | "unknown";
 
 export interface ParticipantPresenceViewModel {
   userId: string;
@@ -201,6 +203,8 @@ export interface SecuritySettingsViewModel {
 
 export interface DelimaSettingsViewModel {
   accountManagementUrl?: string;
+  usesDelegatedAuthentication?: boolean;
+  privacy?: { sendTyping: boolean; privateReceipts: boolean };
   notifications: NotificationSettingsViewModel;
   security: SecuritySettingsViewModel;
 }
@@ -232,6 +236,8 @@ export interface DelimaSignedInViewModel {
   profile: ProfileViewModel;
   conversations: readonly ConversationListItemViewModel[];
   activeConversationId?: string;
+  /** Increments even when the user reopens the selected chat. */
+  conversationOpenCount?: number;
   activeConversation?: ConversationViewModel;
   activity: readonly ActivityItemViewModel[];
   settings: DelimaSettingsViewModel;
@@ -343,6 +349,7 @@ export interface VerificationSasViewModel {
 }
 
 export interface DelimaActions {
+  onPrivacyChange?(privacy: NonNullable<DelimaSettingsViewModel["privacy"]>): void;
   getMatrixWorkspace?(): MatrixWorkspace | undefined;
   onSendFormattedMessage?(roomId: string, body: string, html: string): void | Promise<void>;
   onLogin(request: LoginRequest): void | Promise<void>;
@@ -422,6 +429,7 @@ export interface DelimaActions {
       recoveryKey: string,
     ) => Promise<"confirmed-saved" | "cancelled">,
     requestAccountPassword?: () => Promise<string | null>,
+    decryptionPassword?: string,
   ): Promise<void>;
   onRecoverSecureHistory?(
     kind: "recovery-key" | "passphrase",

@@ -17,8 +17,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
     "resources": {
       "../LICENSE": "licenses/Delima.txt",
       "../docs/THIRD_PARTY_LICENSES.md": "licenses/third-party.md",

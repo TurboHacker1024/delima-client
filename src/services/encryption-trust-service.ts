@@ -43,6 +43,7 @@ export interface SecureRecoverySetupContext
   extends EncryptionTrustAdapterContext {
   readonly presentGeneratedRecoveryKey: PresentGeneratedRecoveryKey;
   readonly requestAccountPassword?: RequestAccountPassword;
+  readonly decryptionPassword?: string;
 }
 
 export interface SecureHistoryRecoveryContext
@@ -73,6 +74,7 @@ export interface EncryptionTrustAdapter {
 export interface SecureRecoverySetupRequest {
   readonly presentGeneratedRecoveryKey: PresentGeneratedRecoveryKey;
   readonly requestAccountPassword?: RequestAccountPassword;
+  readonly decryptionPassword?: string;
 }
 
 export interface SecureHistoryRecoveryRequest {
@@ -170,6 +172,7 @@ export class EncryptionTrustService {
         ...context,
         presentGeneratedRecoveryKey: request.presentGeneratedRecoveryKey,
         requestAccountPassword: request.requestAccountPassword,
+        decryptionPassword: request.decryptionPassword,
       }),
     );
   }
@@ -216,6 +219,7 @@ export class EncryptionTrustService {
             presentGeneratedRecoveryKey:
               input.request.presentGeneratedRecoveryKey,
             requestAccountPassword: input.request.requestAccountPassword,
+            decryptionPassword: input.request.decryptionPassword,
           }),
         );
       case "recover-history":

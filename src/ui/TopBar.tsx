@@ -12,6 +12,7 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
+import { themeOptions } from "./themes";
 import { Avatar } from "./Avatar";
 import { accountStatuses, accountStatusLabels, type AccountStatus } from "@/src/domain/account-status";
 import { GlobalSearch } from "./GlobalSearch";
@@ -23,6 +24,7 @@ import type {
   GlobalSearchResponseViewModel,
   GlobalSearchResultViewModel,
   ProfileViewModel,
+  ThemePreference,
 } from "./types";
 import styles from "./DelimaApp.module.css";
 
@@ -30,6 +32,8 @@ interface TopBarProps {
   brandName: string;
   connection: ConnectionViewModel;
   profile: ProfileViewModel;
+  theme: ThemePreference;
+  onThemeChange(theme: ThemePreference): void;
   conversations: readonly ConversationListItemViewModel[];
   activeConversation?: ConversationViewModel;
   blockedUserIds?: readonly string[];
@@ -51,6 +55,8 @@ export function TopBar({
   brandName,
   connection,
   profile,
+  theme,
+  onThemeChange,
   conversations,
   activeConversation,
   blockedUserIds,
@@ -105,16 +111,16 @@ export function TopBar({
   }, [profileOpen]);
 
   function handleProfileMenuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     const items = Array.from(
-      event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled), [role=menuitemradio]:not(:disabled)"),
+      event.currentTarget.querySelectorAll<HTMLButtonElement>(":is([role=menuitem], [role=menuitemradio]):not(:disabled)"),
     );
     if (!items.length) return;
     event.preventDefault();
     const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
     let nextIndex = currentIndex;
-    if (event.key === "ArrowDown") nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
-    if (event.key === "ArrowUp") nextIndex = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
+    if (event.key === "ArrowUp" || event.key === "ArrowLeft") nextIndex = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length;
     if (event.key === "Home") nextIndex = 0;
     if (event.key === "End") nextIndex = items.length - 1;
     items[nextIndex]?.focus();
@@ -137,12 +143,15 @@ export function TopBar({
   const status = connectionPresentation(connection);
   const currentStatus = connection.state === "offline" ? "offline"
     : profile.displayedStatus ?? (connection.state === "connected" ? "online" : "offline");
-  const presence = currentStatus === "online" ? "available" : currentStatus === "idle" ? "away" : currentStatus;
+  const unsupportedPresence = profile.presenceProblem === "unsupported";
+  const presenceRestricted = Boolean(blockedUserIds?.length);
+  const presence = profile.presenceProblem ? undefined
+    : currentStatus === "online" ? "available" : currentStatus === "idle" ? "away" : currentStatus;
 
   return (
     <header className={styles.topBar}>
       <div className={styles.topBrand} aria-label={brandName}>
-        <Image className={styles.brandMark} src="/delima-orb-256.png" alt="" width={30} height={30} priority unoptimized />
+        <Image className={styles.brandMark} src="/delima-orb-256.png" alt="" width={34} height={34} priority unoptimized />
         <strong>{brandName}</strong>
       </div>
 
@@ -192,18 +201,34 @@ export function TopBar({
             <div ref={menuRef} className={styles.profileMenu} id="delima-profile-menu" role="menu" aria-label="Account menu" onKeyDown={handleProfileMenuKeyDown}>
               <div className={styles.profileSummary}>
                 <Avatar name={profile.displayName} src={profile.avatarUrl} />
-                <span><strong>{profile.displayName}</strong><small>{profile.accountAddress}</small><small>{accountStatusLabels[currentStatus]}</small></span>
+                <span><strong>{profile.displayName}</strong><small>{profile.accountAddress}</small>
+                  <small>{profile.presenceProblem ? "Presence unavailable" : accountStatusLabels[currentStatus]}</small>
+                </span>
               </div>
               <div className={styles.menuDivider} />
-              {onSetAccountStatus ? accountStatuses.map((choice) => (
+              <div className={styles.profileThemes} role="group" aria-label="Theme">
+                <strong>Theme</strong>
+                {themeOptions.map(({ value, label, Icon, description }) => (
+                  <button type="button" key={value} role="menuitemradio" aria-checked={theme === value}
+                    title={description} onClick={() => onThemeChange(value)}>
+                    <Icon aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className={styles.menuDivider} />
+              {onSetAccountStatus && !unsupportedPresence ? accountStatuses.map((choice) => (
                 <button key={choice} type="button" role="menuitemradio"
-                  aria-checked={(profile.accountStatus ?? "online") === choice}
-                  disabled={connection.isSecondaryTab}
+                  aria-checked={(presenceRestricted ? "offline" : profile.accountStatus ?? "online") === choice}
+                  disabled={connection.isSecondaryTab || connection.state !== "connected" || presenceRestricted}
                   onClick={() => onSetAccountStatus(choice)}>
                   <span className={`${styles.statusSwatch} ${styles[`presence_${choice === "online" ? "available" : choice === "idle" ? "away" : choice}`]}`} aria-hidden="true" />
                   {accountStatusLabels[choice]}
                 </button>
               )) : null}
+              {presenceRestricted ? <p className={styles.profileMenuError}>Presence stays offline while your block list is in use.</p> : null}
+              {unsupportedPresence ? <p className={styles.profileMenuError}>Your homeserver doesn’t support setting presence here.</p> : null}
+              {profile.presenceProblem === "failed" ? <p className={styles.profileMenuError} role="alert">Couldn’t publish your status. Try again.</p> : null}
               {profileError ? <p className={styles.profileMenuError} role="alert">{profileError}</p> : null}
               <button type="button" role="menuitem" onClick={() => { setProfileOpen(false); onOpenSettings(); }}>
                 <Settings aria-hidden="true" />Settings

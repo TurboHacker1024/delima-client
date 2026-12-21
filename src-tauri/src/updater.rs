@@ -240,7 +240,10 @@ mod tests {
 
     #[test]
     fn compares_release_tags_against_current_version() {
-        assert_eq!(is_newer_version("0.1.0", "v0.2.0").map(|v| v.to_string()), Some("0.2.0".into()));
+        assert_eq!(
+            is_newer_version("0.1.0", "v0.2.0").map(|v| v.to_string()),
+            Some("0.2.0".into())
+        );
         assert_eq!(is_newer_version("0.2.0", "v0.2.0"), None);
         assert_eq!(is_newer_version("0.2.0", "v0.1.9"), None);
         assert_eq!(is_newer_version("0.1.0", "not-a-version"), None);
@@ -248,9 +251,19 @@ mod tests {
 
     #[test]
     fn only_accepts_github_releases_for_this_repository() {
-        assert!(safe_github_release_url("https://github.com/jbrgilbrech/delima-client/releases/tag/v0.2.0").is_some());
+        assert!(
+            safe_github_release_url(
+                "https://github.com/jbrgilbrech/delima-client/releases/tag/v0.2.0"
+            )
+            .is_some()
+        );
         assert!(safe_github_release_url("https://evil.example/Delima-setup.exe").is_none());
-        assert!(safe_github_release_url("http://github.com/jbrgilbrech/delima-client/releases/tag/v0.2.0").is_none());
+        assert!(
+            safe_github_release_url(
+                "http://github.com/jbrgilbrech/delima-client/releases/tag/v0.2.0"
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -267,7 +280,9 @@ mod tests {
         ];
         assert_eq!(
             select_windows_installer(&assets).as_deref(),
-            Some("https://github.com/jbrgilbrech/delima-client/releases/download/v0.2.0/Delima_0.2.0_x64-setup.exe")
+            Some(
+                "https://github.com/jbrgilbrech/delima-client/releases/download/v0.2.0/Delima_0.2.0_x64-setup.exe"
+            )
         );
     }
 }

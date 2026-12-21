@@ -287,12 +287,13 @@ export function ConversationDetailsDialog({
 }
 
 function presenceText(
-  state: "available" | "away" | "offline" | "unknown",
+  state: "available" | "away" | "dnd" | "offline" | "unknown",
   statusMessage?: string,
 ): string {
   if (statusMessage) return statusMessage;
   if (state === "available") return "Available";
   if (state === "away") return "Away";
+  if (state === "dnd") return "Do not disturb";
   if (state === "offline") return "Offline";
   return "Member";
 }

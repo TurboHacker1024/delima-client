@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import {
   AlertCircle,
@@ -34,15 +35,18 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { isNearTimelineBottom } from "@/src/domain/timeline";
 import { formatFileSize, inlineAttachmentKind } from "@/src/domain/media";
 import { EmojiPicker } from "./EmojiPicker";
-import { GiphyMessage } from "./GifPicker";
-import { giphyId } from "@/src/services/giphy";
 import { Avatar } from "./Avatar";
 import type { OpenMemberModeration } from "./MemberModerationMenu";
-import { formatDateSeparator, formatTime, isSafeLink, isSameCalendarDay } from "./format";
+import { formatDateSeparator, formatTime, isSameCalendarDay } from "./format";
+import { GiphyMessage } from "./GifPicker";
+import { giphyId } from "@/src/services/giphy";
+import { ChatLink, ChatText } from "./ChatText";
 import type { ConversationViewModel, MessageSegment, MessageViewModel } from "./types";
 import { useModalFocus } from "./useModalFocus";
+import { queueImagePreview, whenImageVisible } from "./image-preview-loading";
 import styles from "./DelimaApp.module.css";
 
 interface TimelineProps {
@@ -72,10 +76,14 @@ export interface TimelineScrollSnapshot {
   windowStartId?: string;
   scrollTop: number;
   scrollHeight: number;
+  clientHeight: number;
+  readingAnchor?: { messageId: string; offsetTop: number };
   nearLatest: boolean;
 }
 
 const LATEST_THRESHOLD = 88;
+// Allow rounding at fractional zoom without snapping a reader who scrolled up.
+const BOTTOM_TOLERANCE = 2;
 const AUTO_LOAD_THRESHOLD = 96;
 const GROUP_WINDOW = 5 * 60 * 1000;
 const MESSAGE_WINDOW_SIZE = 320;
@@ -137,6 +145,7 @@ function TimelineConversation({
   positionStore,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const goToDateButtonRef = useRef<HTMLButtonElement>(null);
   const pendingAnchorRef = useRef<PendingScrollAnchor | undefined>(undefined);
   const loadingOlderRef = useRef(false);
@@ -219,13 +228,11 @@ function TimelineConversation({
   const captureScrollAnchor = useCallback((waitForPrepend: boolean) => {
     const viewport = scrollRef.current;
     if (!viewport) return;
-    const viewportRect = viewport.getBoundingClientRect();
-    const nodes = Array.from(viewport.querySelectorAll<HTMLElement>("[data-message-id]"));
-    const anchor = nodes.find((node) => node.getBoundingClientRect().bottom > viewportRect.top) ?? nodes[0];
+    const anchor = firstVisibleMessage(viewport);
     pendingAnchorRef.current = {
       conversationId: conversation.id,
-      messageId: anchor?.dataset.messageId,
-      offsetTop: anchor ? anchor.getBoundingClientRect().top - viewportRect.top : 0,
+      messageId: anchor?.messageId,
+      offsetTop: anchor?.offsetTop ?? 0,
       loadedFirstId: firstId,
       waitForPrepend,
     };
@@ -280,10 +287,13 @@ function TimelineConversation({
         viewport.scrollTop += viewport.scrollHeight - previous.scrollHeight;
       } else if (wasAppended && previous.nearLatest) {
         viewport.scrollTop = viewport.scrollHeight;
+      } else if (!pending && !pendingJumpId) {
+        restoreAfterResize(viewport, previous);
       }
     }
 
-    const nextNearLatest = hiddenNewerCount === 0 && isNearLatest(viewport);
+    const position = readPosition(viewport, hiddenNewerCount);
+    const nextNearLatest = position.nearLatest;
     if (nextNearLatest) {
       setLatestAnchor((current) =>
         current.conversationId === conversation.id && current.messageId === lastId
@@ -298,9 +308,7 @@ function TimelineConversation({
       renderedFirstId,
       renderedLastId,
       windowStartId: selectedStartId,
-      scrollTop: viewport.scrollTop,
-      scrollHeight: viewport.scrollHeight,
-      nearLatest: nextNearLatest,
+      ...position,
     });
     renderedConversationRef.current = conversation.id;
     if (pendingReady && pending?.waitForPrepend && firstId) {
@@ -315,7 +323,7 @@ function TimelineConversation({
       });
     }
     const frame = requestAnimationFrame(() => {
-      setNearLatest(nextNearLatest);
+      setNearLatest(snapshots.get(conversation.id)?.nearLatest ?? nextNearLatest);
     });
     return () => cancelAnimationFrame(frame);
   }, [
@@ -323,6 +331,7 @@ function TimelineConversation({
     firstId,
     hiddenNewerCount,
     lastId,
+    pendingJumpId,
     renderedFirstId,
     renderedLastId,
     renderedMessages,
@@ -330,6 +339,25 @@ function TimelineConversation({
     shouldFreezeForAppend,
     snapshots,
   ]);
+
+  // Images, inline editors and the composer can resize without a new message
+  // array. Observe the two boxes once, and correct scroll before the next paint.
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current;
+    const content = contentRef.current;
+    if (!viewport || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const previous = snapshots.get(conversation.id);
+      if (!previous || !viewport.clientHeight || pendingAnchorRef.current || pendingJumpId) return;
+      if (!restoreAfterResize(viewport, previous)) return;
+      const position = readPosition(viewport, hiddenNewerCount);
+      Object.assign(previous, position);
+      setNearLatest(position.nearLatest);
+    });
+    observer.observe(content);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [conversation.id, hiddenNewerCount, pendingJumpId, snapshots]);
 
   useLayoutEffect(() => {
     if (!pendingJumpId) return;
@@ -468,7 +496,14 @@ function TimelineConversation({
   const handleScroll = useCallback(() => {
     const viewport = scrollRef.current;
     if (!viewport) return;
-    const nextNearLatest = hiddenNewerCount === 0 && isNearLatest(viewport);
+    // A queued scroll can arrive between two layout changes, before the
+    // resize observer runs. Reconcile sizes before replacing the snapshot.
+    const snapshot = snapshots.get(conversation.id);
+    if (snapshot?.clientHeight && !pendingAnchorRef.current && !pendingJumpId) {
+      restoreAfterResize(viewport, snapshot);
+    }
+    const position = readPosition(viewport, hiddenNewerCount);
+    const nextNearLatest = position.nearLatest;
     if (nextNearLatest) {
       setLatestAnchor((current) =>
         current.conversationId === conversation.id && current.messageId === lastId
@@ -477,14 +512,13 @@ function TimelineConversation({
       );
     }
     setNearLatest((current) => (current === nextNearLatest ? current : nextNearLatest));
-    const snapshot = snapshots.get(conversation.id);
-    if (snapshot) {
-      snapshot.scrollTop = viewport.scrollTop;
-      snapshot.scrollHeight = viewport.scrollHeight;
-      snapshot.nearLatest = nextNearLatest;
-    }
+    if (snapshot) Object.assign(snapshot, position);
 
-    if (viewport.scrollTop <= AUTO_LOAD_THRESHOLD) {
+    // A short chat can be within both thresholds. Following the bottom must
+    // not start a prepend that later restores an obsolete reading position.
+    const atScrollableEnd = nextNearLatest && position.scrollHeight > position.clientHeight &&
+      isNearTimelineBottom(position, BOTTOM_TOLERANCE);
+    if (viewport.scrollTop <= AUTO_LOAD_THRESHOLD && !atScrollableEnd) {
       const actionKey = `${renderedFirstId ?? "empty"}:${firstId ?? "empty"}:${conversation.historyState ?? "idle"}`;
       if (nearTopActionRef.current !== actionKey) {
         nearTopActionRef.current = actionKey;
@@ -505,6 +539,7 @@ function TimelineConversation({
     hiddenEarlierCount,
     hiddenNewerCount,
     lastId,
+    pendingJumpId,
     renderedFirstId,
     revealEarlierLoaded,
     snapshots,
@@ -794,7 +829,7 @@ function TimelineConversation({
         onScroll={handleScroll}
         onKeyDown={handleTimelineKeyDown}
       >
-        <div className={styles.timelineContent}>
+        <div ref={contentRef} className={styles.timelineContent}>
           {hiddenEarlierCount > 0 || conversation.historyState !== "complete" ? (
             <div className={styles.historyControl}>
               {hiddenEarlierCount > 0 ? (
@@ -1222,7 +1257,11 @@ function MessageRow({
             <>
               {message.body && message.body !== message.attachment?.name ? <MessageContent message={message} /> : null}
               {message.attachment && onLoadAttachment ? (
-                <AttachmentView attachment={message.attachment} onLoad={onLoadAttachment} />
+                <AttachmentView
+                  key={message.attachment.encryptedFile?.url ?? message.attachment.mxcUrl ?? message.id}
+                  attachment={message.attachment}
+                  onLoad={onLoadAttachment}
+                />
               ) : null}
             </>
           )}
@@ -1328,22 +1367,28 @@ function AttachmentView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [copyStatus, setCopyStatus] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const onLoadRef = useRef(onLoad);
   const loadedImage = useRef<Blob | undefined>(undefined);
+  const urlRef = useRef<string | undefined>(undefined);
   const abortRef = useRef<AbortController | undefined>(undefined);
   const inline = attachment.kind === inlineAttachmentKind(attachment.mimeType) ? attachment.kind : "file";
   const canPreview = inline !== "file";
 
+  useLayoutEffect(() => { onLoadRef.current = onLoad; }, [onLoad]);
+
   const load = useCallback(async () => {
-    if (objectUrl || loading) return objectUrl;
+    if (urlRef.current || abortRef.current) return urlRef.current;
     const controller = new AbortController();
-    abortRef.current?.abort();
     abortRef.current = controller;
     setLoading(true);
     setError(undefined);
     try {
-      const blob = await onLoad(controller.signal);
+      const blob = await onLoadRef.current(controller.signal);
       if (controller.signal.aborted) return undefined;
       const url = URL.createObjectURL(blob);
+      urlRef.current = url;
       loadedImage.current = blob;
       setObjectUrl(url);
       return url;
@@ -1351,17 +1396,46 @@ function AttachmentView({
       if (!controller.signal.aborted) setError("This attachment couldn’t be loaded securely.");
       return undefined;
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (abortRef.current === controller) {
+        abortRef.current = undefined;
+        setLoading(false);
+      }
     }
-  }, [loading, objectUrl, onLoad]);
-
-  useEffect(() => () => {
-    abortRef.current?.abort();
   }, []);
 
   useEffect(() => () => {
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-  }, [objectUrl]);
+    abortRef.current?.abort();
+    abortRef.current = undefined;
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = undefined;
+    loadedImage.current = undefined;
+  }, []);
+
+  useEffect(() => {
+    const preview = previewRef.current;
+    if (inline !== "image" || !preview) return;
+    let cancelQueued: (() => void) | undefined;
+    let observing = true;
+    const stop = whenImageVisible(preview, () => {
+      cancelQueued = queueImagePreview(async () => {
+        if (observing) await load();
+      });
+    });
+    return () => {
+      observing = false;
+      stop();
+      cancelQueued?.();
+    };
+  }, [inline, load]);
+
+  function imageFailed() {
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    urlRef.current = undefined;
+    loadedImage.current = undefined;
+    setObjectUrl(undefined);
+    setExpanded(false);
+    setError("This image couldn’t be displayed.");
+  }
 
   async function download() {
     const url = objectUrl ?? await load();
@@ -1405,10 +1479,21 @@ function AttachmentView({
 
   return (
     <div className={`${styles.attachmentCard} ${inline === "image" ? styles.imageAttachment : ""}`}>
-      {inline === "image" && objectUrl ? (
-        // Authenticated Matrix media is exposed only through a short-lived local object URL.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={objectUrl} alt={attachment.name} width={attachment.width} height={attachment.height} draggable={false} />
+      {inline === "image" ? (
+        <div ref={previewRef} className={styles.imageSlot} style={{
+          aspectRatio: attachment.width && attachment.height
+            ? Math.min(4, Math.max(0.5, attachment.width / attachment.height))
+            : 2.5,
+        }}>
+          {objectUrl ? (
+            <button type="button" className={styles.enlargeImage} aria-label={`Enlarge ${attachment.name}`} onClick={() => setExpanded(true)}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={objectUrl} alt={attachment.name} decoding="async" onError={imageFailed} draggable={false} />
+            </button>
+          ) : loading ? (
+            <span className={styles.imageLoading} role="status"><LoaderCircle className={styles.spin} aria-hidden="true" />Loading image…</span>
+          ) : <ImageIcon aria-hidden="true" />}
+        </div>
       ) : inline === "audio" && objectUrl ? (
         <audio controls preload="metadata" src={objectUrl} aria-label={attachment.name} />
       ) : inline === "video" && objectUrl ? (
@@ -1418,7 +1503,7 @@ function AttachmentView({
       ) : canPreview ? (
         <div className={styles.attachmentPreviewPrompt}>
           <ImageIcon aria-hidden="true" />
-          <span>{inline === "image" ? "Image" : inline === "audio" ? "Audio" : "Video"} preview is available on request.</span>
+          <span>{inline === "audio" ? "Audio" : "Video"} preview is available on request.</span>
           <button type="button" onClick={() => void load()}>Load preview</button>
         </div>
       ) : null}
@@ -1435,7 +1520,29 @@ function AttachmentView({
         <button type="button" className={styles.secondaryButton} onClick={() => void copyImage()}>Copy image</button>
       ) : null}
       {copyStatus ? <small role="status">{copyStatus}</small> : null}
+      {expanded && objectUrl ? <ExpandedImage name={attachment.name} url={objectUrl} close={() => setExpanded(false)} /> : null}
     </div>
+  );
+}
+
+function ExpandedImage({ name, url, close }: { name: string; url: string; close(): void }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(dialogRef, close);
+  return createPortal(
+    <div className={`${styles.modalBackdrop} ${styles.imageBackdrop}`} onMouseDown={(event) => {
+      if (event.target === event.currentTarget) close();
+    }}>
+      <div ref={dialogRef} className={styles.imageViewer} role="dialog" aria-modal="true" aria-label={name}>
+        <div className={styles.imageViewerHeader}>
+          <strong>{name}</strong>
+          <a href={url} download={name} className={styles.secondaryButton}>Download</a>
+          <button type="button" className={styles.secondaryButton} data-modal-initial-focus onClick={close}>Close</button>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt={name} draggable={false} />
+      </div>
+    </div>,
+    document.querySelector(`.${styles.delimaRoot}`) ?? document.body,
   );
 }
 
@@ -1455,10 +1562,10 @@ function MessageContent({ message }: { message: MessageViewModel }) {
   const link = lines.at(-1)?.trim();
   const gif = link && giphyId(link);
   if (gif && link) return <>
-    {lines.length > 1 ? lines.slice(0, -1).join("\n") : null}
+    {lines.length > 1 ? <ChatText value={lines.slice(0, -1).join("\n")} /> : null}
     <GiphyMessage key={gif} id={gif} link={link} />
   </>;
-  if (!message.segments?.length) return <>{message.body}</>;
+  if (!message.segments?.length) return <ChatText value={message.body} />;
   return (
     <>
       {message.segments.map((segment, index) => (
@@ -1471,23 +1578,19 @@ function MessageContent({ message }: { message: MessageViewModel }) {
 function MessageSegmentView({ segment }: { segment: MessageSegment }) {
   switch (segment.type) {
     case "strong":
-      return <strong>{segment.text}</strong>;
+      return <strong><ChatText value={segment.text} /></strong>;
     case "emphasis":
-      return <em>{segment.text}</em>;
+      return <em><ChatText value={segment.text} /></em>;
     case "code":
       return <code>{segment.text}</code>;
     case "strike":
-      return <s>{segment.text}</s>;
+      return <s><ChatText value={segment.text} /></s>;
     case "quote":
-      return <span className={styles.messageQuote}>{segment.text}</span>;
+      return <span className={styles.messageQuote}><ChatText value={segment.text} /></span>;
     case "link":
-      return isSafeLink(segment.href) ? (
-        <a href={segment.href} target="_blank" rel="noopener noreferrer">{segment.text}</a>
-      ) : (
-        <>{segment.text}</>
-      );
+      return <ChatLink href={segment.href}>{segment.text}</ChatLink>;
     default:
-      return <>{segment.text}</>;
+      return <ChatText value={segment.text} />;
   }
 }
 
@@ -1504,8 +1607,46 @@ function TimelineSkeleton() {
   );
 }
 
-function isNearLatest(element: HTMLElement): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight <= LATEST_THRESHOLD;
+function firstVisibleMessage(viewport: HTMLElement) {
+  const rows = viewport.getElementsByTagName("article");
+  const top = viewport.getBoundingClientRect().top;
+  // The rendered window is ordered. Avoid measuring every row on each scroll.
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (rows[mid].getBoundingClientRect().bottom <= top) low = mid + 1;
+    else high = mid;
+  }
+  const row = rows[low] ?? rows[0];
+  const messageId = row?.dataset.messageId;
+  return messageId ? { messageId, offsetTop: row.getBoundingClientRect().top - top } : undefined;
+}
+
+function readPosition(viewport: HTMLElement, hiddenNewerCount: number) {
+  const { scrollTop, scrollHeight, clientHeight } = viewport;
+  const metrics = { scrollTop, scrollHeight, clientHeight };
+  const nearLatest = hiddenNewerCount === 0 && isNearTimelineBottom(metrics, LATEST_THRESHOLD);
+  const pinned = nearLatest && isNearTimelineBottom(metrics, BOTTOM_TOLERANCE);
+  return { ...metrics, nearLatest, readingAnchor: pinned ? undefined : firstVisibleMessage(viewport) };
+}
+
+function restoreAfterResize(viewport: HTMLElement, previous: TimelineScrollSnapshot) {
+  if (viewport.scrollHeight === previous.scrollHeight && viewport.clientHeight === previous.clientHeight) return false;
+  // A scroll event can be queued behind a layout change. Respect any movement
+  // the user has already made, even if the saved snapshot hasn't caught up.
+  if (Math.abs(viewport.scrollTop - previous.scrollTop) > BOTTOM_TOLERANCE) return true;
+  if (previous.nearLatest && isNearTimelineBottom(previous, BOTTOM_TOLERANCE)) {
+    viewport.scrollTop = viewport.scrollHeight;
+  } else if (previous.readingAnchor) {
+    const { messageId, offsetTop } = previous.readingAnchor;
+    const row = viewport.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`);
+    if (row) {
+      const delta = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offsetTop;
+      if (Math.abs(delta) >= 0.5) viewport.scrollTop += delta;
+    }
+  }
+  return true;
 }
 
 function settle(action: () => void | Promise<void>) {

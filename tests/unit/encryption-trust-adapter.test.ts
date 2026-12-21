@@ -202,8 +202,12 @@ describe("MatrixEncryptionTrustAdapter", () => {
       checkKeyBackupAndEnable,
     });
     const context = inspectionContext();
+    const clientHandle = handle(crypto);
+    Object.assign(clientHandle.client, {
+      getAccountDataFromServer: vi.fn(async () => ({ algorithm: "m.secret_storage.v1.aes-hmac-sha2" })),
+    });
     const adapter = new MatrixEncryptionTrustAdapter(
-      handle(crypto),
+      clientHandle,
       session,
       vi.fn(async () => "cancel" as const),
     );
@@ -223,6 +227,27 @@ describe("MatrixEncryptionTrustAdapter", () => {
     );
     expect(isKeyBackupTrusted).toHaveBeenCalledTimes(1);
     expect(checkKeyBackupAndEnable).not.toHaveBeenCalled();
+  });
+
+  it("waits for recovery metadata before choosing a credential", async () => {
+    const crypto = cryptoApi({
+      getSecretStorageStatus: vi.fn(async () => ({ ready: false, defaultKeyId: "pending" })),
+    });
+    const clientHandle = handle(crypto);
+    const read = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        algorithm: "m.secret_storage.v1.aes-hmac-sha2",
+        passphrase: { algorithm: "m.pbkdf2" },
+      });
+    Object.assign(clientHandle.client, { getAccountDataFromServer: read });
+    const adapter = new MatrixEncryptionTrustAdapter(clientHandle, session, vi.fn(async () => "cancel" as const));
+    const early = await adapter.inspect(inspectionContext());
+    expect(early.recoveryMethods).toBeUndefined();
+    await expect(adapter.inspect(inspectionContext())).resolves.toMatchObject({
+      recoveryMethods: ["passphrase", "recovery-key"],
+    });
+    expect(read).toHaveBeenCalledWith("m.secret_storage.key.pending");
   });
 
   it("keeps a trusted backup locked when this device has no matching local key", async () => {
@@ -1149,6 +1174,7 @@ describe("MatrixEncryptionTrustAdapter", () => {
       signal: new AbortController().signal,
       reportProgress: (value) => progress.push(value.step),
       presentGeneratedRecoveryKey,
+      decryptionPassword: "new recovery passphrase",
     };
     const adapter = new MatrixEncryptionTrustAdapter(
       handle(crypto, secretStorage),
@@ -1161,6 +1187,7 @@ describe("MatrixEncryptionTrustAdapter", () => {
       keyBackup: "ready",
     });
 
+    expect(crypto.createRecoveryKeyFromPassphrase).toHaveBeenCalledWith("new recovery passphrase");
     expect(presentGeneratedRecoveryKey).toHaveBeenCalledWith("ABCD EFGH IJKL");
     expect(secretStorage.withRawKey).toHaveBeenCalledWith(
       privateKey,

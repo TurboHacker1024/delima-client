@@ -39,7 +39,7 @@ export type ConversationEncryptionState =
   | "unknown";
 
 /** A deliberately small, display-only presence projection. */
-export type PresenceState = "available" | "away" | "offline" | "unknown";
+export type PresenceState = "available" | "away" | "dnd" | "offline" | "unknown";
 
 export interface ParticipantPresence {
   readonly userId: UserId;

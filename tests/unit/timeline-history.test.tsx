@@ -100,6 +100,35 @@ describe("Timeline long-history controls", () => {
     );
   });
 
+  it("follows an expanding decrypted message with the same ID only while at the bottom", () => {
+    const messages = [message(1), { ...message(2), decryptionState: "loading" as const }];
+    const { rerender } = render(<Timeline conversation={conversation(messages)} />);
+    const log = screen.getByRole("log");
+    let height = 900;
+    let top = 600;
+    Object.defineProperties(log, {
+      clientHeight: { configurable: true, value: 300 },
+      scrollHeight: { configurable: true, get: () => height },
+      scrollTop: {
+        configurable: true,
+        get: () => top,
+        set: (value: number) => { top = Math.min(value, height - 300); },
+      },
+    });
+    fireEvent.scroll(log);
+    height += 360;
+    const decrypted = { ...message(2), body: "Decrypted text ".repeat(100) };
+    rerender(<Timeline conversation={conversation([message(1), decrypted])} />);
+    expect(log.scrollTop).toBe(960);
+
+    // Even a small intentional scroll should stop following in-place changes.
+    log.scrollTop -= 40;
+    fireEvent.scroll(log);
+    height += 200;
+    rerender(<Timeline conversation={conversation([message(1), { ...decrypted, body: decrypted.body.repeat(2) }])} />);
+    expect(log.scrollTop).toBe(920);
+  });
+
   it("labels the return control with messages received after leaving the latest message", async () => {
     function Harness() {
       const [messages, setMessages] = useState(() => [message(1)]);

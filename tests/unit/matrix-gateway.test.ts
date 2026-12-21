@@ -228,6 +228,66 @@ function emitSdk(
 }
 
 describe("MatrixSdkGateway", () => {
+  it("recognizes password recovery after initial sync and retries the active chat first", async () => {
+    let synced = false;
+    let unlocked = false;
+    const retried: string[] = [];
+    const rooms = ["other", "readable", "active"].map((name) => {
+      const roomId = `!${name}:example.test`;
+      const event: MatrixSdkEvent = {
+        ...fakeEvent(`$${name}`, roomId),
+        isEncrypted: () => true,
+        isDecryptionFailure: () => name !== "readable",
+        getClearContent: () => name === "readable" ? { body: "already readable" } : null,
+        attemptDecryption: async () => { retried.push(name); },
+      };
+      return { ...fakeRoom([event]), roomId };
+    });
+    const client = fakeClient(rooms[0]);
+    const crypto = fakeCryptoApi({
+      getSecretStorageStatus: async () => ({ ready: synced, defaultKeyId: synced ? "default" : null }),
+      getCrossSigningStatus: async () => ({
+        publicKeysOnDevice: true, privateKeysInSecretStorage: true,
+        privateKeysCachedLocally: { masterKey: true, selfSigningKey: true, userSigningKey: true },
+      }),
+      getKeyBackupInfo: async () => ({ version: "1" }),
+      getSessionBackupPrivateKey: async () => unlocked ? new Uint8Array(32) : null,
+      isKeyBackupTrusted: async () => ({ trusted: true, matchesDecryptionKey: unlocked }),
+      loadSessionBackupPrivateKeyFromSecretStorage: async () => { unlocked = true; },
+    });
+    Object.assign(client, {
+      getCrypto: () => crypto,
+      getRooms: () => rooms,
+      getRoom: (id: string) => rooms.find((room) => room.roomId === id),
+      getAccountData: (type: string) => type === "m.secret_storage.key.default" && synced
+        ? { getContent: () => ({ algorithm: "m.secret_storage.v1.aes-hmac-sha2", passphrase: { algorithm: "m.pbkdf2" } }) }
+        : undefined,
+    });
+    const { factory } = queuedFactory([{
+      client, storageNamespace: "recovery-test",
+      secretStorage: {
+        callbacks: { getSecretStorageKey: async () => null, cacheSecretStorageKey: vi.fn() },
+        withCredential: async (_kind, _secret, action) => action(),
+        withRawKey: async (_key, action) => action(),
+        clear: vi.fn(),
+      },
+    }]);
+    const gateway = new MatrixSdkGateway({ factory });
+    try {
+      await gateway.restoreSession(session());
+      await gateway.start();
+      await vi.waitFor(() => expect(gateway.encryptionTrustState.assessment.secureRecovery).toBe("not-configured"));
+      synced = true;
+      emitSdk(client, "sync", "PREPARED", null, { fromCache: false });
+      await vi.waitFor(() => expect(gateway.encryptionTrustState.assessment.recoveryMethods).toContain("passphrase"));
+      const state = await gateway.recoverSecureHistory((consumer) => consumer("passphrase", "example"), rooms[2].roomId);
+      expect(state.assessment.keyBackup).toBe("ready");
+      await vi.waitFor(() => expect(retried).toEqual(["active", "other"]));
+    } finally {
+      await gateway.dispose();
+    }
+  });
+
   it("maps password-login rejection without exposing credentials", async () => {
     const anonymous = fakeClient();
     anonymous.loginRequest.mockRejectedValueOnce({
@@ -408,28 +468,6 @@ describe("MatrixSdkGateway", () => {
         Reflect.deleteProperty(navigatorRecord, "locks");
       }
     }
-  });
-
-  it("retains departed rooms for the archived conversation list", async () => {
-    const departedRoom: MatrixSdkRoom = {
-      ...fakeRoom(),
-      getMyMembership: () => "leave",
-    };
-    const client = fakeClient(departedRoom);
-    const { factory } = queuedFactory([
-      { client, storageNamespace: "delima-account" },
-    ]);
-    const gateway = new MatrixSdkGateway({ factory });
-    const received: MatrixGatewayEvent[] = [];
-    gateway.subscribe((gatewayEvent) => received.push(gatewayEvent));
-    await gateway.restoreSession(session());
-
-    expect(gateway.getConversations()).toEqual([
-      expect.objectContaining({
-        id: departedRoom.roomId,
-        membership: "left",
-      }),
-    ]);
   });
 
   it("maps an invalid restored token to an expired session and clears its cache", async () => {
@@ -1594,6 +1632,9 @@ describe("MatrixSdkGateway", () => {
   });
 
   it("projects an archived room event before the client store exposes that room", async () => {
+  });
+
+  it("ignores timeline events from rooms already left", async () => {
     const joined = fakeRoom();
     const historical = fakeEvent("$archived-history", "!archived:example.test");
     const archived: MatrixSdkRoom = {
@@ -1617,18 +1658,7 @@ describe("MatrixSdkGateway", () => {
         liveEvent: false,
       }),
     ).not.toThrow();
-    expect(received).toContainEqual(
-      expect.objectContaining({
-        type: "messages",
-        roomId: archived.roomId,
-        messages: [
-          expect.objectContaining({
-            eventId: "$archived-history",
-            body: "hello",
-          }),
-        ],
-      }),
-    );
+    expect(received.some((entry) => entry.type === "messages" && entry.roomId === archived.roomId)).toBe(false);
   });
 
   it("single-flights history and suppresses per-event prepend emissions", async () => {
@@ -1730,95 +1760,74 @@ describe("MatrixSdkGateway", () => {
     });
   });
 
-  it("syncs archived rooms best-effort and republishes conversations", async () => {
+  it("keeps Spaces and previously left rooms out of the chat list", async () => {
     const joined = fakeRoom();
-    const archived: MatrixSdkRoom = {
-      ...fakeRoom(),
-      roomId: "!archived:example.test",
-      name: "Archived",
-      getMyMembership: () => "leave",
-    };
-    let rooms: MatrixSdkRoom[] = [joined];
+    const left = { ...fakeRoom(), roomId: "!left:example.test", getMyMembership: () => "leave" };
+    const space = { ...fakeRoom(), roomId: "!space:example.test", isSpaceRoom: () => true };
     const client = fakeClient(joined);
-    Object.assign(client, {
-      getRooms: () => rooms,
-      getRoom: (roomId: string) =>
-        rooms.find((candidate) => candidate.roomId === roomId) ?? null,
-      syncLeftRooms: vi.fn(async () => {
-        rooms = [joined, archived];
-        return [archived];
-      }),
-    });
-    const { factory } = queuedFactory([
-      { client, storageNamespace: "delima-account" },
-    ]);
-    const gateway = new MatrixSdkGateway({
-      factory,
-      syncArchivedRooms: async (sdkClient) =>
-        (await sdkClient.syncLeftRooms?.()) ?? [],
-    });
-    const received: MatrixGatewayEvent[] = [];
-    gateway.subscribe((gatewayEvent) => received.push(gatewayEvent));
+    const syncLeftRooms = vi.fn();
+    Object.assign(client, { getRooms: () => [joined, left, space], syncLeftRooms });
+    const { factory } = queuedFactory([{ client, storageNamespace: "delima-account" }]);
+    const gateway = new MatrixSdkGateway({ factory });
     await gateway.restoreSession(session());
     await gateway.start();
 
-    expect(client.syncLeftRooms).toHaveBeenCalledTimes(1);
-    expect(gateway.getConversations()).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: "!archived:example.test",
-          membership: "left",
-        }),
-      ]),
-    );
-    expect(received).toContainEqual(
-      expect.objectContaining({
-        type: "conversations",
-        source: "cache",
-        conversations: expect.arrayContaining([
-          expect.objectContaining({ id: "!archived:example.test" }),
-        ]),
-      }),
-    );
+    expect(syncLeftRooms).not.toHaveBeenCalled();
+    expect(gateway.getConversations().map(({ id }) => id)).toEqual([joined.roomId]);
   });
 
-  it("moves a conversation into the archived list when the current user leaves", async () => {
-    const room: MatrixSdkRoom = {
-      ...fakeRoom(),
-      getMyMembership: () => "leave",
-    };
+  it("removes a Space stub when its creation state arrives and keeps its child chat", async () => {
+    const parentID = "!space:example.test";
+    const staging = { ...fakeRoom(), roomId: parentID };
+    const child = fakeRoom();
+    const client = fakeClient(child);
+    Object.assign(client, {
+      getRooms: () => [staging, child],
+      getRoom: (id: string) => id === staging.roomId ? staging : id === child.roomId ? child : null,
+    });
+    const { factory } = queuedFactory([{ client, storageNamespace: "delima-account" }]);
+    const gateway = new MatrixSdkGateway({ factory });
+    const received: MatrixGatewayEvent[] = [];
+    gateway.subscribe((update) => received.push(update));
+    await gateway.restoreSession(session());
+    await gateway.start();
+
+    const stateEvent = (roomID: string, type: string, stateKey: string, content: Record<string, unknown>) => ({
+      ...fakeEvent("$state", roomID),
+      getStateKey: () => stateKey,
+      getType: () => type,
+      getContent: () => content,
+    });
+    emitSdk(client, "RoomState.events", stateEvent(child.roomId, "m.space.parent", parentID, { via: ["example.test"] }));
+    expect(gateway.getConversations().map(({ id }) => id)).toEqual([parentID, child.roomId]);
+
+    received.length = 0;
+    emitSdk(client, "RoomState.events", stateEvent(parentID, "m.room.create", "", { type: "m.space" }));
+    expect(received).toContainEqual({ type: "conversation-removed", roomId: parentID });
+    emitSdk(client, "Room", staging);
+    expect(received.filter((event) => event.type === "conversation")).toHaveLength(0);
+    expect(gateway.getConversations().map(({ id }) => id)).toEqual([child.roomId]);
+  });
+
+  it("removes a conversation when the user leaves and ignores subsequent metadata", async () => {
+    let membership = "join";
+    const room = { ...fakeRoom(), getMyMembership: () => membership };
     const client = fakeClient(room);
-    const { factory } = queuedFactory([
-      { client, storageNamespace: "delima-account" },
-    ]);
+    const { factory } = queuedFactory([{ client, storageNamespace: "delima-account" }]);
     const gateway = new MatrixSdkGateway({ factory });
     const received: MatrixGatewayEvent[] = [];
     gateway.subscribe((gatewayEvent) => received.push(gatewayEvent));
     await gateway.restoreSession(session());
     await gateway.start();
 
-    emitSdk(client, "Room.myMembership", room, "leave", "join", room);
-
-    expect(received).toContainEqual(
-      expect.objectContaining({
-        type: "conversation",
-        conversation: expect.objectContaining({
-          id: room.roomId,
-          membership: "left",
-        }),
-      }),
-    );
+    membership = "leave";
+    emitSdk(client, "Room.myMembership", room, membership, "join");
+    expect(received).toContainEqual({ type: "conversation-removed", roomId: room.roomId });
 
     received.length = 0;
     emitSdk(client, "Room.name", fakeEvent("$name"), room, room);
     emitSdk(client, "Room", room);
-
-    expect(
-      received.filter((event) => event.type === "conversation"),
-    ).toHaveLength(2);
-    expect(
-      received.some((event) => event.type === "conversation-removed"),
-    ).toBe(false);
+    expect(received.some((event) => event.type === "conversation")).toBe(false);
   });
 
   it("forwards room-scoped unread updates without requesting a list reorder", async () => {
@@ -1877,7 +1886,7 @@ describe("MatrixSdkGateway", () => {
       roomId: "!room:example.test",
       membership: "join" as const,
       typing: true,
-      user: { presence: "online" as const, currentlyActive: true },
+      user: { presence: "offline" as const },
     };
     const room: MatrixSdkRoom = {
       ...fakeRoom(),
@@ -1889,6 +1898,15 @@ describe("MatrixSdkGateway", () => {
       getMember: (userId) => userId === member.userId ? member : null,
     };
     const client = fakeClient(room);
+    const latest = {
+      ...fakeEvent("$presence"),
+      getType: () => "m.presence",
+      getSender: () => member.userId,
+      getContent: () => ({ presence: "unavailable", status_msg: "Do not disturb" }),
+    };
+    Object.assign(client, {
+      getUser: () => ({ presence: "unavailable", events: { presence: latest } }),
+    });
     const { factory } = queuedFactory([
       { client, storageNamespace: "delima-account" },
     ]);
@@ -1897,15 +1915,16 @@ describe("MatrixSdkGateway", () => {
     gateway.subscribe((gatewayEvent) => received.push(gatewayEvent));
     await gateway.restoreSession(session());
     await gateway.start();
+    emitSdk(client, "sync", "PREPARED", null, { fromCache: false });
     received.length = 0;
 
-    emitSdk(client, "User.presence", {}, member.user);
+    emitSdk(client, "event", latest);
     emitSdk(client, "RoomMember.typing", {}, member);
 
     expect(received).toContainEqual(expect.objectContaining({
       type: "conversation",
       conversation: expect.objectContaining({
-        participantPresence: [expect.objectContaining({ userId: member.userId, state: "available" })],
+        participantPresence: [expect.objectContaining({ userId: member.userId, state: "dnd" })],
         typingParticipants: [expect.objectContaining({ userId: member.userId })],
       }),
     }));

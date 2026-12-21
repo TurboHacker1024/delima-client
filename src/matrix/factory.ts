@@ -2,6 +2,7 @@ import type {
   MatrixClientFactory,
   MatrixClientFactoryOptions,
   MatrixClientHandle,
+  MatrixPresence,
   MatrixSdkClient,
 } from "./sdk-types";
 import { EphemeralSecretStorageBroker } from "./secret-storage-broker";
@@ -73,8 +74,22 @@ export class OfficialMatrixClientFactory implements MatrixClientFactory {
     let refreshToken = oauth?.refreshToken;
     let pendingRefresh: ReturnType<typeof refreshMatrixOAuth> | undefined;
     let signingOut = false;
+    let syncPresence: MatrixPresence = "offline";
+    const homeserver = new URL(options.baseUrl);
     const sdkClient = createClient({
       baseUrl: options.baseUrl,
+      // Keep the first poll private until account data is known. The SDK's
+      // disablePresence option would pin every later poll to offline as well.
+      fetchFn: (resource, init) => {
+        if (resource instanceof URL || typeof resource === "string") {
+          const url = new URL(resource, homeserver);
+          if (url.origin === homeserver.origin && /\/_matrix\/client\/(?:v3|r0)\/sync$/u.test(url.pathname)) {
+            url.searchParams.set("set_presence", syncPresence);
+            return fetch(url, init);
+          }
+        }
+        return fetch(resource, init);
+      },
       timelineSupport: true,
       useAuthorizationHeader: true,
       verificationMethods: ["m.sas.v1", "m.qr_code.show.v1", "m.qr_code.scan.v1", "m.reciprocate.v1"],
@@ -114,6 +129,7 @@ export class OfficialMatrixClientFactory implements MatrixClientFactory {
       client: sdkClient as unknown as MatrixSdkClient,
       storageNamespace,
       secretStorage,
+      setSyncPresencePolicy: (presence) => { syncPresence = presence; },
       ...(oauth ? {
         revokeOAuth: async () => {
           signingOut = true;

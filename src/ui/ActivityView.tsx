@@ -25,7 +25,11 @@ interface ActivityViewProps {
   onDeclineInvitation?(conversationId: string): Promise<void>;
 }
 
-export function ActivityView({ items, onOpenConversation, onAcceptInvitation, onDeclineInvitation }: ActivityViewProps) {
+interface InvitationListProps extends Pick<ActivityViewProps, "items" | "onAcceptInvitation" | "onDeclineInvitation"> {
+  onResponded?(action: "accept" | "decline"): void;
+}
+
+export function InvitationList({ items, onAcceptInvitation, onDeclineInvitation, onResponded }: InvitationListProps) {
   const [busyInvitation, setBusyInvitation] = useState<string>();
   const [invitationError, setInvitationError] = useState<string>();
 
@@ -36,6 +40,7 @@ export function ActivityView({ items, onOpenConversation, onAcceptInvitation, on
     setInvitationError(undefined);
     try {
       await handler(conversationId);
+      onResponded?.(action);
     } catch {
       setInvitationError(`The invitation couldn’t be ${action === "accept" ? "accepted" : "declined"}. Try again.`);
     } finally {
@@ -43,6 +48,29 @@ export function ActivityView({ items, onOpenConversation, onAcceptInvitation, on
     }
   }
 
+  return <>
+    {invitationError ? <p className={styles.activityError} role="alert"><AlertCircle aria-hidden="true" />{invitationError}</p> : null}
+    <div className={styles.activityList}>
+      {items.map((item) => {
+        const roomId = item.conversationId;
+        if (!roomId) return null;
+        return (
+          <article className={`${styles.activityItem} ${styles.invitationItem}`} key={item.id}>
+            <ActivityContent item={item} />
+            <span className={styles.invitationActions}>
+              {onDeclineInvitation ? <button type="button" disabled={Boolean(busyInvitation)} onClick={() => void respond(roomId, "decline")}>{busyInvitation === `${roomId}:decline` ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <X aria-hidden="true" />}Decline</button> : null}
+              {onAcceptInvitation ? <button type="button" className={styles.invitationAccept} disabled={Boolean(busyInvitation)} onClick={() => void respond(roomId, "accept")}>{busyInvitation === `${roomId}:accept` ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <Check aria-hidden="true" />}Accept</button> : null}
+            </span>
+          </article>
+        );
+      })}
+    </div>
+  </>;
+}
+
+export function ActivityView({ items, onOpenConversation, onAcceptInvitation, onDeclineInvitation }: ActivityViewProps) {
+  const invitations = items.filter((item) => item.kind === "invitation");
+  const recent = items.filter((item) => item.kind !== "invitation");
   return (
     <main className={styles.sectionView} aria-labelledby="activity-title">
       <header className={styles.sectionHeader}>
@@ -53,30 +81,22 @@ export function ActivityView({ items, onOpenConversation, onAcceptInvitation, on
         </div>
       </header>
       <div className={styles.sectionScroll}>
-        {invitationError ? <p className={styles.activityError} role="alert"><AlertCircle aria-hidden="true" />{invitationError}</p> : null}
+        {invitations.length ? (
+          <section className={styles.activityInvitations} aria-labelledby="activity-invites-title">
+            <h2 id="activity-invites-title">Pending invitations</h2>
+            <InvitationList items={invitations} onAcceptInvitation={onAcceptInvitation} onDeclineInvitation={onDeclineInvitation} />
+          </section>
+        ) : null}
         {items.length === 0 ? (
           <div className={styles.largeEmpty}>
             <span className={styles.emptyGlyph} aria-hidden="true"><Bell /></span>
             <h2>You’re all caught up</h2>
             <p>New mentions and important conversation updates will appear here.</p>
           </div>
-        ) : (
+        ) : recent.length ? (
           <div className={styles.activityList} aria-label="Recent activity">
-            {items.map((item) => {
+            {recent.map((item) => {
               const content = <ActivityContent item={item} />;
-              if (item.kind === "invitation" && item.conversationId && (onAcceptInvitation || onDeclineInvitation)) {
-                const acceptBusy = busyInvitation === `${item.conversationId}:accept`;
-                const declineBusy = busyInvitation === `${item.conversationId}:decline`;
-                return (
-                  <article className={`${styles.activityItem} ${styles.invitationItem} ${item.isUnread ? styles.activityUnread : ""}`} key={item.id}>
-                    {content}
-                    <span className={styles.invitationActions}>
-                      {onDeclineInvitation ? <button type="button" disabled={Boolean(busyInvitation)} onClick={() => void respond(item.conversationId!, "decline")}>{declineBusy ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <X aria-hidden="true" />}Decline</button> : null}
-                      {onAcceptInvitation ? <button type="button" className={styles.invitationAccept} disabled={Boolean(busyInvitation)} onClick={() => void respond(item.conversationId!, "accept")}>{acceptBusy ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <Check aria-hidden="true" />}Accept</button> : null}
-                    </span>
-                  </article>
-                );
-              }
               return item.conversationId ? (
                 <button
                   type="button"
@@ -94,7 +114,7 @@ export function ActivityView({ items, onOpenConversation, onAcceptInvitation, on
               );
             })}
           </div>
-        )}
+        ) : null}
       </div>
     </main>
   );

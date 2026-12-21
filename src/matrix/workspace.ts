@@ -1,13 +1,15 @@
 import type { MatrixClient, MatrixEvent } from "matrix-js-sdk";
 import { EventType, MsgType, RelationType } from "matrix-js-sdk/lib/@types/event.js";
-import { JoinRule, RestrictedAllowType, Visibility } from "matrix-js-sdk/lib/@types/partials.js";
-import { PushRuleActionName, PushRuleKind, TweakName } from "matrix-js-sdk/lib/@types/PushRules.js";
+import { GuestAccess, Visibility } from "matrix-js-sdk/lib/@types/partials.js";
+import { PushRuleActionName, PushRuleKind, TweakName, type IPushRules, type PushRuleAction } from "matrix-js-sdk/lib/@types/PushRules.js";
 import { M_POLL_END, M_POLL_KIND_DISCLOSED, M_POLL_RESPONSE, type PollEndEventContent, type PollStartEventContent } from "matrix-js-sdk/lib/@types/polls.js";
 import { PollStartEvent } from "matrix-js-sdk/lib/extensible_events_v1/PollStartEvent.js";
 import { PollResponseEvent } from "matrix-js-sdk/lib/extensible_events_v1/PollResponseEvent.js";
 import { PollEndEvent } from "matrix-js-sdk/lib/extensible_events_v1/PollEndEvent.js";
 import { Direction } from "matrix-js-sdk/lib/models/event-timeline.js";
 import { VerificationPhase } from "matrix-js-sdk/lib/crypto-api/verification.js";
+import type { Method } from "matrix-js-sdk/lib/http-api/index.js";
+import { isKnownNonChatRoom } from "./chat-rooms";
 import { WorkspaceVerification } from "./workspace-verification";
 import { powerEventLabels } from "../domain/workspace-permissions";
 import { messageMentions } from "./operations";
@@ -41,6 +43,26 @@ export interface WorkspaceMessage {
   attachment?: boolean;
 }
 
+export interface ContactVerification {
+  sid: string;
+  clientSecret: string;
+  submitUrl?: string;
+}
+
+function passwordChallenge(error: unknown) {
+  const challenge = error as {
+    httpStatus?: number;
+    data?: { session?: string; flows?: { stages: string[] }[]; completed?: string[] };
+  } | null;
+  if (challenge?.httpStatus !== 401 || !challenge.data?.session) return;
+  const completed = challenge.data.completed ?? [];
+  return challenge.data.flows?.some(({ stages }) =>
+    stages.includes("m.login.password") && stages.every((stage) =>
+      stage === "m.login.password" || completed.includes(stage),
+    ),
+  ) ? challenge.data.session : undefined;
+}
+
 export class MatrixWorkspace {
   constructor(
     private readonly client: () => MatrixClient,
@@ -69,6 +91,12 @@ export class MatrixWorkspace {
   }
 
   listRooms(): WorkspaceRoom[] {
+    return this.client().getVisibleRooms()
+      .filter((room) => room.getMyMembership() === "join" && !isKnownNonChatRoom(room))
+      .map((room) => ({ id: room.roomId, name: room.name, joined: true }));
+  }
+
+  listDirectoryRooms(): WorkspaceRoom[] {
     return this.client().getVisibleRooms().filter((room) => room.getMyMembership() === "join").map((room) => ({
       id: room.roomId, name: room.name, joined: true, space: room.isSpaceRoom(),
       favorite: Object.hasOwn(room.tags, "m.favourite"), lowPriority: Object.hasOwn(room.tags, "m.lowpriority"),
@@ -77,7 +105,7 @@ export class MatrixWorkspace {
 
   async publicRooms(query: string, since?: string) {
     const response = await this.client().publicRooms({ limit: 30, since, filter: { generic_search_term: query.trim() } });
-    const joined = new Set(this.listRooms().map(({ id }) => id));
+    const joined = new Set(this.listDirectoryRooms().map(({ id }) => id));
     return {
       rooms: response.chunk.map((room): WorkspaceRoom => ({
         id: room.room_id, name: room.name || room.canonical_alias || room.room_id, alias: room.canonical_alias,
@@ -118,15 +146,6 @@ export class MatrixWorkspace {
   canManageSpace(id: string) {
     const client = this.client();
     return Boolean(client.getRoom(id)?.currentState.maySendStateEvent(spaceChild, client.getSafeUserId()));
-  }
-
-  async setRoomTag(roomId: string, tag: "favorite" | "lowPriority" | "normal") {
-    const { client, room } = this.joined(roomId);
-    const chosen = tag === "favorite" ? "m.favourite" : tag === "lowPriority" ? "m.lowpriority" : undefined;
-    if (chosen) await client.setRoomTag(roomId, chosen);
-    for (const key of ["m.favourite", "m.lowpriority"]) {
-      if (key !== chosen && Object.hasOwn(room.tags, key)) await client.deleteRoomTag(roomId, key);
-    }
   }
 
   private async readEvent(roomId: string, id: string) {
@@ -309,7 +328,8 @@ export class MatrixWorkspace {
       canAvatar: room.currentState.maySendStateEvent(EventType.RoomAvatar, userId),
       canWidgets: room.currentState.maySendStateEvent(widgets, userId),
       canPower: room.currentState.maySendStateEvent(EventType.RoomPowerLevels, userId),
-      canJoinRules: room.currentState.maySendStateEvent(EventType.RoomJoinRules, userId),
+      canChangeGuestAccess: room.currentState.maySendStateEvent(EventType.RoomGuestAccess, userId),
+      guestAccess: room.currentState.getStateEvents(EventType.RoomGuestAccess, "")?.getContent().guest_access ?? GuestAccess.Forbidden,
       widgetList: room.currentState.getStateEvents(widgets).flatMap((event) => {
         const { name, url } = event.getContent();
         const id = event.getStateKey();
@@ -320,11 +340,10 @@ export class MatrixWorkspace {
     };
   }
 
-  async setSpaceAccess(roomId: string, spaceId: string) {
-    const { client } = this.editable(roomId, EventType.RoomJoinRules);
-    if (!this.joined(spaceId).room.isSpaceRoom() || roomId === spaceId) throw new Error("Choose a joined Space.");
-    await client.sendStateEvent(roomId, EventType.RoomJoinRules, {
-      join_rule: JoinRule.Restricted, allow: [{ type: RestrictedAllowType.RoomMembership, room_id: spaceId }],
+  async setGuestAccess(roomId: string, allowed: boolean) {
+    const { client } = this.editable(roomId, EventType.RoomGuestAccess);
+    await client.sendStateEvent(roomId, EventType.RoomGuestAccess, {
+      guest_access: allowed ? GuestAccess.CanJoin : GuestAccess.Forbidden,
     }, "");
   }
 
@@ -369,6 +388,11 @@ export class MatrixWorkspace {
     await client.sendStateEvent(roomId, EventType.RoomAvatar, { url: await this.uploadAvatar(client, file) }, "");
   }
 
+  async removeRoomAvatar(roomId: string) {
+    const { client } = this.editable(roomId, EventType.RoomAvatar);
+    await client.sendStateEvent(roomId, EventType.RoomAvatar, {}, "");
+  }
+
   async setWidget(roomId: string, input: { id?: string; name: string; url: string } | { id: string; remove: true }) {
     const { client, userId } = this.editable(roomId, widgets);
     const sendCustomState = client.sendStateEvent as (roomId: string, type: string, content: object, stateKey: string) => Promise<unknown>;
@@ -385,12 +409,116 @@ export class MatrixWorkspace {
     return { name: profile.displayname ?? "", avatar: profile.avatar_url };
   }
 
-  async setProfile(name: string, avatar?: File) {
+  async serverSettings(refresh = false) {
+    const client = this.client();
+    const [versions, capabilities] = await Promise.all([
+      client.getVersions(),
+      refresh ? client.fetchCapabilities() : client.getCapabilities(),
+    ]);
+    const supports = (name: string) => capabilities[name]?.enabled !== false;
+    return {
+      url: client.getHomeserverUrl(),
+      versions: versions.versions,
+      roomVersions: capabilities["m.room_versions"],
+      canChangePassword: supports("m.change_password"),
+      canChangeContacts: supports("m.3pid_changes"),
+      canChangeName: supports("m.set_displayname"),
+      canChangeAvatar: supports("m.set_avatar_url"),
+    };
+  }
+
+  async setProfile(name: string | undefined, avatar?: File) {
     const client = this.client();
     const url = avatar ? await this.uploadAvatar(client, avatar) : undefined;
     if (url) await client.setAvatarUrl(url);
-    await client.setDisplayName(name.trim());
-    this.profileChanged(name.trim());
+    if (name !== undefined) {
+      await client.setDisplayName(name.trim());
+      this.profileChanged(name.trim());
+    }
+  }
+
+  async removeProfileAvatar() {
+    await this.client().setAvatarUrl("");
+  }
+
+  async linkedContacts() {
+    const { threepids } = await this.client().getThreePids();
+    return threepids.map(({ medium, address }) => ({ medium, address }));
+  }
+
+  async beginContactVerification(medium: "email" | "msisdn", value: string, country = ""): Promise<ContactVerification> {
+    const client = this.client();
+    const clientSecret = crypto.randomUUID();
+    if (medium === "email") {
+      const { sid } = await client.requestAdd3pidEmailToken(value.trim(), clientSecret, 1);
+      return { sid, clientSecret };
+    }
+    const { sid, submit_url } = await client.requestAdd3pidMsisdnToken(country, value.trim(), clientSecret, 1);
+    if (!submit_url) throw new Error("This homeserver did not provide a place to confirm the phone code.");
+    const submitUrl = new URL(submit_url);
+    if (submitUrl.protocol !== "https:" || submitUrl.username || submitUrl.password) {
+      throw new Error("This homeserver did not provide a secure place to confirm the phone code.");
+    }
+    return { sid, clientSecret, submitUrl: submitUrl.href };
+  }
+
+  async confirmPhoneCode(verification: ContactVerification, code: string) {
+    const { submitUrl, sid, clientSecret } = verification;
+    if (!submitUrl) throw new Error("Request a new phone code.");
+    const result = await this.client().submitMsisdnTokenOtherUrl(submitUrl, sid, clientSecret, code.trim());
+    if (!result.success) throw new Error("The phone code was not accepted.");
+  }
+
+  async finishContactVerification({ sid, clientSecret }: ContactVerification, password: string) {
+    const client = this.client();
+    const request = { sid, client_secret: clientSecret };
+    try {
+      await client.addThreePidOnly(request);
+    } catch (error) {
+      const session = passwordChallenge(error);
+      if (!session) throw error;
+      if (!password) throw new Error("Enter your current Matrix password to finish linking this contact.");
+      const auth = { type: "m.login.password", session, identifier: { type: "m.id.user", user: client.getSafeUserId() }, password };
+      await client.addThreePidOnly({ ...request, auth });
+    }
+  }
+
+  async removeLinkedContact(medium: string, address: string) {
+    await this.client().deleteThreePid(medium, address);
+  }
+
+  async changePassword(current: string, next: string, signOutOtherDevices: boolean) {
+    const client = this.client();
+    try {
+      await client.setPassword({}, next, signOutOtherDevices);
+    } catch (error) {
+      const session = passwordChallenge(error);
+      if (!session) {
+        if ((error as { httpStatus?: number } | null)?.httpStatus === 401) {
+          throw new Error("This homeserver requires a sign-in method that Delima cannot complete here.");
+        }
+        throw error;
+      }
+      await client.setPassword({
+        type: "m.login.password", session,
+        identifier: { type: "m.id.user", user: client.getSafeUserId() },
+        password: current,
+      }, next, signOutOtherDevices);
+    }
+  }
+
+  async pushDestinations() {
+    const { pushers } = await this.client().getPushers();
+    return pushers.map((pusher) => ({
+      appId: pusher.app_id,
+      pushKey: pusher.pushkey,
+      name: pusher.app_display_name || pusher.app_id,
+      device: pusher.device_display_name,
+    }));
+  }
+
+  async removePushDestination(appId: string, pushKey: string) {
+    await this.client().removePusher(pushKey, appId);
   }
 
   async devices() {
@@ -447,7 +575,8 @@ export class MatrixWorkspace {
   }
 
   async accountNotificationRules() {
-    const rules = await this.client().getPushRules();
+    // The SDK adds fallback rules locally. Only the homeserver's rules are editable.
+    const rules = await this.client().http.authedRequest<IPushRules>("GET" as Method.Get, "/pushrules/");
     const labels: Readonly<Record<string, string>> = {
       ".m.rule.is_user_mention": "Direct mentions",
       ".m.rule.is_room_mention": "Room mentions",
@@ -456,13 +585,22 @@ export class MatrixWorkspace {
       ".m.rule.message": "Messages",
       ".m.rule.encrypted": "Encrypted messages",
     };
-    return [PushRuleKind.Override, PushRuleKind.Underride].flatMap((kind) =>
-      (rules.global[kind] ?? []).filter((rule) => Object.hasOwn(labels, rule.rule_id))
-        .map((rule) => ({ id: rule.rule_id, kind, name: labels[rule.rule_id], enabled: rule.enabled })));
+    return Object.values(PushRuleKind).flatMap((kind) =>
+      (rules.global[kind] ?? []).map((rule) => ({
+        id: rule.rule_id, kind, name: Object.hasOwn(labels, rule.rule_id) ? labels[rule.rule_id] : rule.pattern ?? rule.rule_id,
+        enabled: rule.enabled, actions: rule.actions,
+      })));
   }
 
   async setAccountNotificationRule(kind: PushRuleKind, id: string, enabled: boolean) {
     await this.client().setPushRuleEnabled("global", kind, id, enabled);
+  }
+
+  async setAccountNotificationActions(kind: PushRuleKind, id: string, actions: PushRuleAction[], notify: boolean) {
+    const tweaks = actions.filter((action) => typeof action === "object");
+    await this.client().setPushRuleActions("global", kind, id, notify
+      ? [PushRuleActionName.Notify, ...tweaks]
+      : [PushRuleActionName.DontNotify, ...tweaks]);
   }
 
   async addKeyword(pattern: string) {

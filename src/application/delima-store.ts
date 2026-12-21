@@ -263,6 +263,7 @@ export const useDelimaStore = create<DelimaStore>((set) => ({
               ...state.view,
               section: "chat",
               activeConversationId: conversationId,
+              conversationOpenCount: (state.view.conversationOpenCount ?? 0) + 1,
               activeConversation: state.conversationDetails[conversationId],
             },
           }

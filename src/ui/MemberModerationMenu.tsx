@@ -119,6 +119,18 @@ function MemberModerationMenu({ target, read, submit, watch, onClose, onApplied 
     return () => { if (menu.matches(":popover-open")) menu.hidePopover(); };
   }, []);
 
+  useEffect(() => {
+    function dismissOnOutsidePress(event: PointerEvent) {
+      // A context menu can open before the originating right button comes up.
+      // Dismiss only on a separate primary press, never on that release.
+      const menu = popup.current;
+      if (event.button !== 0 || submitting.current || !menu || event.composedPath().includes(menu)) return;
+      onClose();
+    }
+    document.addEventListener("pointerdown", dismissOnOutsidePress, true);
+    return () => document.removeEventListener("pointerdown", dismissOnOutsidePress, true);
+  }, [onClose]);
+
   useLayoutEffect(() => {
     const menu = popup.current;
     if (!menu) return;
@@ -160,9 +172,8 @@ function MemberModerationMenu({ target, read, submit, watch, onClose, onApplied 
   const label = pending ? `${memberActionLabels[pending]} ${target.name}?` : `Moderate ${target.name}`;
 
   return (
-    <div ref={popup} className={styles.memberModerationMenu} popover="auto" tabIndex={-1}
+    <div ref={popup} className={styles.memberModerationMenu} popover="manual" tabIndex={-1}
       role={pending || !canAct ? "dialog" : "menu"} aria-label={label}
-      onToggle={(event) => { if (event.newState === "closed") onClose(); }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();

@@ -1,28 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { escapeHtml } from "@/src/domain/formatted-draft";
 import type { MatrixWorkspace, WorkspaceMessage, WorkspaceRoom } from "@/src/matrix/workspace";
 import { powerEventLabels } from "@/src/domain/workspace-permissions";
 import type { WorkspaceVerification } from "@/src/matrix/workspace-verification";
 import type { MessageViewModel } from "./types";
-import { useModalFocus } from "./useModalFocus";
+import { ToolDialog } from "./ToolDialog";
+import { ChatText } from "./ChatText";
 import styles from "./DelimaApp.module.css";
-
-export function ToolDialog({ title, close, children }: { title: string; close(): void; children: ReactNode }) {
-  const id = useId();
-  const dialog = useRef<HTMLDivElement>(null);
-  useModalFocus(dialog, close);
-  return <div className={styles.modalBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-    <div className={`${styles.dialog} ${styles.workspaceDialog}`} ref={dialog} role="dialog" aria-modal="true" aria-labelledby={id}>
-      <header className={styles.dialogHeader}><span /><h2 id={id}>{title}</h2>
-        <button type="button" onClick={close} aria-label="Close"><X aria-hidden="true" /></button>
-      </header>
-      <div className={styles.dialogBody}>{children}</div>
-    </div>
-  </div>;
-}
 
 function useTask() {
   const running = useRef(false);
@@ -49,130 +35,6 @@ function useTask() {
 
 function ToolButton({ children, onClick, disabled }: { children: ReactNode; onClick(): void; disabled?: boolean }) {
   return <button className={styles.secondaryButton} type="button" onClick={onClick} disabled={disabled}>{children}</button>;
-}
-
-function WorkspaceRooms({ rooms, open, busy, remove }: {
-  rooms: readonly WorkspaceRoom[];
-  open(room: WorkspaceRoom): void;
-  busy?: boolean;
-  remove?(room: WorkspaceRoom): void;
-}) {
-  return rooms.length ? <ul className={styles.workspaceList}>
-    {rooms.map((room) => <li key={room.id}>
-      <div><strong>{room.name}</strong>{room.topic ? <p>{room.topic}</p> : null}
-        {room.alias ? <small>{room.alias}</small> : null}</div>
-      <ToolButton disabled={busy} onClick={() => open(room)}>{room.joined ? "Open" : "Join"}</ToolButton>
-      {remove ? <ToolButton disabled={busy} onClick={() => remove(room)}>Remove from Space</ToolButton> : null}
-    </li>)}
-  </ul> : <p>No rooms to show.</p>;
-}
-
-export function RoomNavigator({ workspace, openRoom, join, close }: {
-  workspace: MatrixWorkspace;
-  openRoom(roomId: string): void;
-  join(roomId: string): Promise<string>;
-  close(): void;
-}) {
-  const [tab, setTab] = useState<"spaces" | "favorites" | "directory">("spaces");
-  const [rooms, setRooms] = useState(() => workspace.listRooms());
-  const [space, setSpace] = useState<WorkspaceRoom>();
-  const [results, setResults] = useState<WorkspaceRoom[]>([]);
-  const [next, setNext] = useState<string>();
-  const [query, setQuery] = useState("");
-  const [lastQuery, setLastQuery] = useState("");
-  const [name, setName] = useState("");
-  const [isPublic, setPublic] = useState(false);
-  const [child, setChild] = useState("");
-  const task = useTask();
-
-  async function browseSpace(room: WorkspaceRoom, from?: string) {
-    const page = await workspace.spaceRooms(room.id, from);
-    setSpace(room);
-    setResults((current) => from ? [...current, ...page.rooms.filter((item) => !current.some(({ id }) => id === item.id))] : page.rooms);
-    setNext(page.next);
-  }
-
-  async function browsePublic(search: string, from?: string) {
-    const page = await workspace.publicRooms(search, from);
-    setResults((current) => from ? [...current, ...page.rooms.filter((item) => !current.some(({ id }) => id === item.id))] : page.rooms);
-    setNext(page.next);
-    setLastQuery(search);
-  }
-
-  function open(room: WorkspaceRoom) {
-    void task.run(async () => {
-      const id = room.joined ? room.id : await join(room.alias ?? room.id);
-      if (room.space) {
-        const selected = { ...room, joined: true };
-        await browseSpace(selected);
-        setTab("spaces");
-        setRooms((current) => current.some((item) => item.id === id) ? current : [...current, selected]);
-      } else {
-        openRoom(id);
-        close();
-      }
-    });
-  }
-
-  function switchTab(target: typeof tab) {
-    setTab(target);
-    setSpace(undefined);
-    setResults([]);
-    setNext(undefined);
-    setRooms(workspace.listRooms());
-    if (target === "directory") void task.run(() => browsePublic(""));
-  }
-
-  return <ToolDialog title="Room browser" close={close}>
-    <div className={styles.workspaceActions} aria-label="Room views">
-      {(["spaces", "favorites", "directory"] as const).map((item) => <button key={item} type="button" aria-pressed={tab === item}
-        className={styles.secondaryButton} disabled={task.busy} onClick={() => switchTab(item)}>
-        {{ spaces: "Spaces", favorites: "Favorites and low priority", directory: "Public directory" }[item]}
-      </button>)}
-    </div>
-    {tab === "favorites" ? <>
-      <h3>Favorites</h3><WorkspaceRooms rooms={rooms.filter(({ favorite }) => favorite)} open={open} busy={task.busy} />
-      <h3>Low priority</h3><WorkspaceRooms rooms={rooms.filter(({ lowPriority }) => lowPriority)} open={open} busy={task.busy} />
-    </> : null}
-    {tab === "directory" ? <>
-      <form className={styles.workspaceActions} onSubmit={(event) => { event.preventDefault(); void task.run(() => browsePublic(query)); }}>
-        <input aria-label="Search public rooms" type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
-        <button className={styles.secondaryButton} disabled={task.busy}>Search</button>
-      </form>
-      <WorkspaceRooms rooms={results} open={open} busy={task.busy} />
-      {next ? <ToolButton disabled={task.busy} onClick={() => void task.run(() => browsePublic(lastQuery, next))}>Load more rooms</ToolButton> : null}
-    </> : null}
-    {tab === "spaces" && space ? <>
-      <div className={styles.workspaceActions}><ToolButton onClick={() => switchTab("spaces")}>All Spaces</ToolButton><h3>{space.name}</h3></div>
-      <WorkspaceRooms rooms={results} open={open} busy={task.busy} remove={workspace.canManageSpace(space.id) ? (room) =>
-        void task.run(async () => { await workspace.setSpaceChild(space.id, room.id, false); await browseSpace(space); }) : undefined} />
-      {next ? <ToolButton disabled={task.busy} onClick={() => void task.run(() => browseSpace(space, next))}>Load more rooms</ToolButton> : null}
-      {workspace.canManageSpace(space.id) ? <form className={styles.workspaceActions} onSubmit={(event) => {
-        event.preventDefault();
-        void task.run(async () => { await workspace.setSpaceChild(space.id, child, true); await browseSpace(space); setChild(""); });
-      }}><select aria-label="Room to add" value={child} onChange={(event) => setChild(event.target.value)} required>
-        <option value="">Choose a joined room</option>
-        {rooms.filter(({ id }) => id !== space.id && !results.some((room) => room.id === id)).map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
-      </select><button className={styles.secondaryButton} disabled={task.busy || !child}>Add to Space</button></form> : null}
-    </> : null}
-    {tab === "spaces" && !space ? <>
-      <WorkspaceRooms rooms={rooms.filter((room) => room.space)} open={open} busy={task.busy} />
-      <form className={styles.dialogFields} onSubmit={(event) => {
-        event.preventDefault();
-        void task.run(async () => {
-          const id = await workspace.createSpace(name, isPublic);
-          const created = { id, name: name.trim(), joined: true, space: true };
-          setRooms((current) => [...current, created]);
-          setName("");
-        }, "Space created.");
-      }}>
-        <label>Space name<input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} /></label>
-        <label><input type="checkbox" checked={isPublic} onChange={(event) => setPublic(event.target.checked)} /> Public Space</label>
-        <button className={styles.secondaryButton} disabled={task.busy || !name.trim()}>Create Space</button>
-      </form>
-    </> : null}
-    {task.status}
-  </ToolDialog>;
 }
 
 export function MessageTools({ workspace, roomId, message, close, initialThread, forwardAttachment }: {
@@ -207,7 +69,7 @@ export function MessageTools({ workspace, roomId, message, close, initialThread,
     setInitialError(false);
   }
   return <ToolDialog title="Message tools" close={close}>
-    <blockquote className={styles.workspaceQuote}>{message.body}</blockquote>
+    <blockquote className={styles.workspaceQuote}><ChatText value={message.body} /></blockquote>
     <div className={styles.workspaceActions}>
       <ToolButton disabled={task.busy} onClick={() => { setView("thread"); setBody(""); void task.run(() => loadThread()); }}>Thread</ToolButton>
       {!message.attachment || forwardAttachment ? <ToolButton disabled={task.busy} onClick={() => setView("forward")}>Forward</ToolButton> : null}
@@ -238,7 +100,7 @@ export function MessageTools({ workspace, roomId, message, close, initialThread,
     }}>
       <label>Forward to<select required value={destination} onChange={(event) => setDestination(event.target.value)}>
         <option value="">Choose a room</option>
-        {workspace.listRooms().filter(({ space }) => !space).map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+        {workspace.listRooms().map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
       </select></label>
       <button className={styles.primaryButton} disabled={task.busy || !destination}>Forward message</button>
     </form> : null}
@@ -278,16 +140,19 @@ export function RoomTools({ workspace, room, close, jump, openThread }: {
   const [poll, setPoll] = useState<Awaited<ReturnType<MatrixWorkspace["pollDetails"]>>>();
   const [choices, setChoices] = useState<string[]>([]);
   const [widget, setWidget] = useState<{ name: string; url: string }>();
-  const [published, setPublished] = useState(false);
+  const [published, setPublished] = useState<boolean>();
+  const [guestAccess, setGuestAccess] = useState(settings.guestAccess === "can_join");
+  const [hasRoomAvatar, setHasRoomAvatar] = useState(Boolean(settings.avatar));
   const [exportType, setExportType] = useState<"text" | "json" | "html">("text");
   const task = useTask();
   const roomId = room.id;
 
   useEffect(() => {
+    if (!settings.canAlias) return;
     let active = true;
     void workspace.publishState(roomId).then((value) => { if (active) setPublished(value); }, () => undefined);
     return () => { active = false; };
-  }, [workspace, roomId]);
+  }, [workspace, roomId, settings.canAlias]);
 
   async function loadFiles(from?: string) {
     const page = await workspace.recentMessages(roomId, from);
@@ -322,39 +187,42 @@ export function RoomTools({ workspace, room, close, jump, openThread }: {
         aria-pressed={item === tab} disabled={task.busy} onClick={() => select(item)}>{roomTabs[item]}</button>)}
     </div>
     {tab === "settings" ? <>
-      <div className={styles.workspaceActions} aria-label="Room priority">
-        <ToolButton disabled={task.busy} onClick={() => void task.run(() => workspace.setRoomTag(roomId, "favorite"), "Room added to Favorites.")}>Favorite</ToolButton>
-        <ToolButton disabled={task.busy} onClick={() => void task.run(() => workspace.setRoomTag(roomId, "lowPriority"), "Room marked low priority.")}>Low priority</ToolButton>
-        <ToolButton disabled={task.busy} onClick={() => void task.run(() => workspace.setRoomTag(roomId, "normal"), "Room priority cleared.")}>Clear priority</ToolButton>
-      </div>
       {settings.canAlias ? <form className={styles.dialogFields} onSubmit={(event) => {
         event.preventDefault();
+        if (published === undefined) return;
         const values = new FormData(event.currentTarget);
         void task.run(() => workspace.setAlias(roomId, String(values.get("alias") ?? ""), published), "Room address and directory updated.");
       }}>
         <label>Room address<input name="alias" defaultValue={settings.alias} placeholder="#room:example.org" /></label>
-        <label><input type="checkbox" checked={published} onChange={(event) => setPublished(event.target.checked)} /> List in the public directory</label>
-        <button className={styles.secondaryButton} disabled={task.busy}>Save room address</button>
+        <label><input type="checkbox" checked={published ?? false} disabled={published === undefined} onChange={(event) => setPublished(event.target.checked)} /> List in the public directory</label>
+        {published === undefined ? <p>Directory visibility is unavailable while the server setting loads.</p> : null}
+        <button className={styles.secondaryButton} disabled={task.busy || published === undefined}>Save room address</button>
       </form> : null}
       {settings.canAvatar ? <form className={styles.dialogFields} onSubmit={(event) => {
         event.preventDefault();
         const file = new FormData(event.currentTarget).get("avatar");
-        if (file instanceof File && file.size) void task.run(() => workspace.setRoomAvatar(roomId, file), "Room avatar updated.");
+        if (file instanceof File && file.size) void task.run(async () => {
+          await workspace.setRoomAvatar(roomId, file);
+          setHasRoomAvatar(true);
+        }, "Room avatar updated.");
       }}>
         <label>Room avatar<input name="avatar" type="file" accept="image/png,image/jpeg,image/gif,image/webp" required /></label>
         <button className={styles.secondaryButton} disabled={task.busy}>Save room avatar</button>
       </form> : null}
-      {settings.canJoinRules && workspace.listRooms().some(({ space }) => space) ? <form className={styles.dialogFields} onSubmit={(event) => {
-        event.preventDefault();
-        const id = String(new FormData(event.currentTarget).get("space") ?? "");
-        void task.run(() => workspace.setSpaceAccess(roomId, id), "Room restricted to the selected Space.");
-      }}>
-        <label>Restrict access to a Space<select name="space" required defaultValue="">
-          <option value="">Choose a Space</option>
-          {workspace.listRooms().filter(({ space }) => space).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
-        <button className={styles.secondaryButton} disabled={task.busy}>Restrict room access</button>
-      </form> : null}
+      {settings.canAvatar && hasRoomAvatar ? <ToolButton disabled={task.busy} onClick={() => void task.run(async () => {
+        await workspace.removeRoomAvatar(roomId);
+        setHasRoomAvatar(false);
+      }, "Room avatar removed.")}>Remove room avatar</ToolButton> : null}
+      {settings.canChangeGuestAccess ? <label className={styles.toggleRow}>
+        <span><strong>Allow Matrix guest accounts</strong><small>Guests still need to meet the room’s join rules.</small></span>
+        <input type="checkbox" role="switch" checked={guestAccess} disabled={task.busy} onChange={(event) => {
+          const allowed = event.currentTarget.checked;
+          void task.run(async () => {
+            await workspace.setGuestAccess(roomId, allowed);
+            setGuestAccess(allowed);
+          }, "Guest access updated.");
+        }} />
+      </label> : null}
       {settings.canPower ? <form className={styles.dialogFields} onSubmit={(event) => {
         event.preventDefault();
         const values = new FormData(event.currentTarget);
@@ -481,7 +349,7 @@ function MessageList({ messages, jump, remove, empty, label = "Open message" }: 
 }) {
   if (!messages.length) return <p>{empty}</p>;
   return <ul className={styles.workspaceList}>{messages.map((message) => <li key={message.id}>
-    <div><strong>{message.body}</strong><p>{message.sender}</p></div>
+    <div><strong><ChatText value={message.body} /></strong><p>{message.sender}</p></div>
     <ToolButton onClick={() => jump(message.id)}>{label}</ToolButton>
     {remove ? <ToolButton onClick={() => remove(message.id)}>Unpin</ToolButton> : null}
   </li>)}</ul>;
@@ -500,33 +368,59 @@ function downloadChat(name: string, messages: WorkspaceMessage[], format: "text"
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function AccountTools({ workspace, close, verify = false }: { workspace: MatrixWorkspace; close(): void; verify?: boolean }) {
+export function AccountTools({ workspace, close }: { workspace: MatrixWorkspace; close(): void }) {
+  return <ToolDialog title="Matrix device verification" close={close}>
+    <VerificationTool workspace={workspace} />
+  </ToolDialog>;
+}
+
+export function MatrixAccountPanel({ workspace, page }: { workspace: MatrixWorkspace; page: "profile" | "sessions" | "notifications" }) {
   const [name, setName] = useState("");
+  const [profile, setProfile] = useState<Awaited<ReturnType<MatrixWorkspace["profile"]>>>();
+  const [profilePermissions, setProfilePermissions] = useState<Awaited<ReturnType<MatrixWorkspace["serverSettings"]>>>();
   const [devices, setDevices] = useState<Awaited<ReturnType<MatrixWorkspace["devices"]>>>([]);
   const [keywords, setKeywords] = useState<Awaited<ReturnType<MatrixWorkspace["keywords"]>>>([]);
   const [accountRules, setAccountRules] = useState<Awaited<ReturnType<MatrixWorkspace["accountNotificationRules"]>>>([]);
   const [session, setSession] = useState<string>();
-  const [verifying, setVerifying] = useState(verify);
   const task = useTask();
-  return <ToolDialog title="Matrix account" close={close}>
-    <section className={styles.detailsSection}>
-      <h3>Device verification</h3>
-      {verifying ? <VerificationTool workspace={workspace} /> : <ToolButton onClick={() => setVerifying(true)}>Verify this device</ToolButton>}
-    </section>
-    <section className={styles.detailsSection}>
+  return <>
+    {page === "profile" ? <section className={styles.detailsSection}>
       <h3>Profile</h3>
-      <ToolButton disabled={task.busy} onClick={() => void task.run(async () => setName((await workspace.profile()).name))}>Load profile</ToolButton>
-      <form className={styles.dialogFields} onSubmit={(event) => {
+      <ToolButton disabled={task.busy} onClick={() => void task.run(async () => {
+        const [loaded, permissions] = await Promise.all([
+          workspace.profile(),
+          workspace.serverSettings().catch(() => undefined),
+        ]);
+        setName(loaded.name);
+        setProfile(loaded);
+        setProfilePermissions(permissions);
+      })}>{profile ? "Refresh profile" : "Load profile"}</ToolButton>
+      {profile ? <form className={styles.dialogFields} onSubmit={(event) => {
         event.preventDefault();
-        const file = new FormData(event.currentTarget).get("avatar");
-        void task.run(() => workspace.setProfile(name, file instanceof File && file.size ? file : undefined), "Profile updated.");
+        const form = event.currentTarget;
+        const file = new FormData(form).get("avatar");
+        const avatar = file instanceof File && file.size > 0 ? file : undefined;
+        const changedName = profilePermissions?.canChangeName !== false && name.trim() !== profile.name ? name : undefined;
+        if (!avatar && changedName === undefined) return;
+        void task.run(async () => {
+          await workspace.setProfile(changedName, avatar);
+          const updated = await workspace.profile();
+          form.reset();
+          setProfile(updated);
+          setName(updated.name);
+        }, "Profile updated.");
       }}>
-        <label>Display name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required /></label>
-        <label>Avatar<input name="avatar" type="file" accept="image/png,image/jpeg,image/gif,image/webp" /></label>
-        <button className={styles.secondaryButton} disabled={task.busy || !name.trim()}>Save profile</button>
-      </form>
-    </section>
-    <section className={styles.detailsSection}>
+        <label>Display name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} disabled={task.busy || profilePermissions?.canChangeName === false} /></label>
+        {profilePermissions?.canChangeAvatar !== false ? <label>New avatar<input name="avatar" type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={task.busy} /></label> : null}
+        {profilePermissions?.canChangeName !== false || profilePermissions.canChangeAvatar
+          ? <button className={styles.secondaryButton} disabled={task.busy}>Save profile</button> : null}
+        {profile.avatar && profilePermissions?.canChangeAvatar !== false ? <ToolButton disabled={task.busy} onClick={() => void task.run(async () => {
+          await workspace.removeProfileAvatar();
+          setProfile({ ...profile, avatar: undefined });
+        }, "Avatar removed.")}>Remove avatar</ToolButton> : null}
+      </form> : null}
+    </section> : null}
+    {page === "sessions" ? <section className={styles.detailsSection}>
       <h3>Sessions</h3>
       <ToolButton disabled={task.busy} onClick={() => void task.run(async () => setDevices(await workspace.devices()))}>Load sessions</ToolButton>
       <ul className={styles.workspaceList}>{devices.map((device) => <li key={device.id}>
@@ -553,8 +447,8 @@ export function AccountTools({ workspace, close, verify = false }: { workspace: 
         <div className={styles.workspaceActions}><ToolButton onClick={() => setSession(undefined)}>Cancel</ToolButton>
           <button className={styles.primaryButton} disabled={task.busy}>Confirm sign out</button></div>
       </form> : null}
-    </section>
-    <section className={styles.detailsSection}>
+    </section> : null}
+    {page === "notifications" ? <section className={styles.detailsSection}>
       <h3>Account keyword notifications</h3>
       <ToolButton disabled={task.busy} onClick={() => void task.run(async () => setKeywords(await workspace.keywords()))}>Load keywords</ToolButton>
       <ul className={styles.workspaceList}>{keywords.map((keyword) => <li key={keyword.id}>
@@ -572,18 +466,48 @@ export function AccountTools({ workspace, close, verify = false }: { workspace: 
       </form>
       <h3>Account notification rules</h3>
       <ToolButton disabled={task.busy} onClick={() => void task.run(async () => setAccountRules(await workspace.accountNotificationRules()))}>Load notification rules</ToolButton>
-      {accountRules.length ? <div className={styles.dialogFields}>{accountRules.map((rule) => <label key={rule.id}>
-        <input type="checkbox" checked={rule.enabled} disabled={task.busy} onChange={(event) => {
-          const enabled = event.target.checked;
-          void task.run(async () => {
-            await workspace.setAccountNotificationRule(rule.kind, rule.id, enabled);
-            setAccountRules((current) => current.map((entry) => entry.id === rule.id ? { ...entry, enabled } : entry));
-          });
-        }} /> {rule.name}
-      </label>)}</div> : null}
-    </section>
+      {accountRules.length ? <div className={styles.dialogFields}>{[
+        { kind: "override", name: "Overrides" },
+        { kind: "content", name: "Keywords" },
+        { kind: "room", name: "Rooms" },
+        { kind: "sender", name: "Senders" },
+        { kind: "underride", name: "Default and fallback rules" },
+      ].map(({ kind, name: groupName }) => {
+        const rules = accountRules.filter((rule) => rule.kind === kind);
+        return rules.length ? <details key={kind} className={styles.matrixSettingGroup}>
+          <summary>{groupName} ({rules.length})</summary>
+          <div className={styles.dialogFields}>{rules.map((rule) => (
+            <div key={rule.id} className={styles.matrixRule}>
+              <label className={styles.matrixCheckbox}>
+                <input type="checkbox" checked={rule.enabled} disabled={task.busy} onChange={(event) => {
+                  const enabled = event.currentTarget.checked;
+                  void task.run(async () => {
+                    await workspace.setAccountNotificationRule(rule.kind, rule.id, enabled);
+                    setAccountRules((current) => current.map((entry) =>
+                      entry.kind === rule.kind && entry.id === rule.id ? { ...entry, enabled } : entry,
+                    ));
+                  });
+                }} /> {rule.name}
+              </label>
+              <select aria-label={`Action for ${rule.name}`} disabled={task.busy}
+                value={rule.actions.some((action) => action === "notify" || action === "coalesce") ? "notify" : "silent"}
+                onChange={(event) => {
+                  const notify = event.currentTarget.value === "notify";
+                  void task.run(async () => {
+                    await workspace.setAccountNotificationActions(rule.kind, rule.id, rule.actions, notify);
+                    setAccountRules(await workspace.accountNotificationRules());
+                  });
+                }}>
+                <option value="notify">Notify</option>
+                <option value="silent">Suppress notifications</option>
+              </select>
+            </div>
+          ))}</div>
+        </details> : null;
+      })}</div> : null}
+    </section> : null}
     {task.status}
-  </ToolDialog>;
+  </>;
 }
 
 function VerificationTool({ workspace, contact }: { workspace: MatrixWorkspace; contact?: { roomId: string; userId: string } }) {
@@ -678,4 +602,128 @@ function VerificationTool({ workspace, contact }: { workspace: MatrixWorkspace; 
     {state ? <ToolButton onClick={stop}>{state.complete || state.failed ? "Done" : "Stop verification"}</ToolButton> : null}
     {task.status}
   </div>;
+}
+
+function WorkspaceRooms({ rooms, open, busy, remove }: {
+  rooms: readonly WorkspaceRoom[];
+  open(room: WorkspaceRoom): void;
+  busy?: boolean;
+  remove?(room: WorkspaceRoom): void;
+}) {
+  return rooms.length ? <ul className={styles.workspaceList}>
+    {rooms.map((room) => <li key={room.id}>
+      <div><strong>{room.name}</strong>{room.topic ? <p>{room.topic}</p> : null}
+        {room.alias ? <small>{room.alias}</small> : null}</div>
+      <ToolButton disabled={busy} onClick={() => open(room)}>{room.joined ? "Open" : "Join"}</ToolButton>
+      {remove ? <ToolButton disabled={busy} onClick={() => remove(room)}>Remove from Space</ToolButton> : null}
+    </li>)}
+  </ul> : <p>No rooms to show.</p>;
+}
+
+export function RoomNavigator({ workspace, openRoom, join, close }: {
+  workspace: MatrixWorkspace;
+  openRoom(roomId: string): void;
+  join(roomId: string): Promise<string>;
+  close(): void;
+}) {
+  const [tab, setTab] = useState<"spaces" | "favorites" | "directory">("spaces");
+  const [rooms, setRooms] = useState(() => workspace.listDirectoryRooms());
+  const [space, setSpace] = useState<WorkspaceRoom>();
+  const [results, setResults] = useState<WorkspaceRoom[]>([]);
+  const [next, setNext] = useState<string>();
+  const [query, setQuery] = useState("");
+  const [lastQuery, setLastQuery] = useState("");
+  const [name, setName] = useState("");
+  const [isPublic, setPublic] = useState(false);
+  const [child, setChild] = useState("");
+  const task = useTask();
+
+  async function browseSpace(room: WorkspaceRoom, from?: string) {
+    const page = await workspace.spaceRooms(room.id, from);
+    setSpace(room);
+    setResults((current) => from ? [...current, ...page.rooms.filter((item) => !current.some(({ id }) => id === item.id))] : page.rooms);
+    setNext(page.next);
+  }
+
+  async function browsePublic(search: string, from?: string) {
+    const page = await workspace.publicRooms(search, from);
+    setResults((current) => from ? [...current, ...page.rooms.filter((item) => !current.some(({ id }) => id === item.id))] : page.rooms);
+    setNext(page.next);
+    setLastQuery(search);
+  }
+
+  function open(room: WorkspaceRoom) {
+    void task.run(async () => {
+      const id = room.joined ? room.id : await join(room.alias ?? room.id);
+      if (room.space) {
+        const selected = { ...room, joined: true };
+        await browseSpace(selected);
+        setTab("spaces");
+        setRooms((current) => current.some((item) => item.id === id) ? current : [...current, selected]);
+      } else {
+        openRoom(id);
+        close();
+      }
+    });
+  }
+
+  function switchTab(target: typeof tab) {
+    setTab(target);
+    setSpace(undefined);
+    setResults([]);
+    setNext(undefined);
+    setRooms(workspace.listDirectoryRooms());
+    if (target === "directory") void task.run(() => browsePublic(""));
+  }
+
+  return <ToolDialog title="Room browser" close={close}>
+    <div className={styles.workspaceActions} aria-label="Room views">
+      {(["spaces", "favorites", "directory"] as const).map((item) => <button key={item} type="button" aria-pressed={tab === item}
+        className={styles.secondaryButton} disabled={task.busy} onClick={() => switchTab(item)}>
+        {{ spaces: "Spaces", favorites: "Favorites and low priority", directory: "Public directory" }[item]}
+      </button>)}
+    </div>
+    {tab === "favorites" ? <>
+      <h3>Favorites</h3><WorkspaceRooms rooms={rooms.filter(({ favorite }) => favorite)} open={open} busy={task.busy} />
+      <h3>Low priority</h3><WorkspaceRooms rooms={rooms.filter(({ lowPriority }) => lowPriority)} open={open} busy={task.busy} />
+    </> : null}
+    {tab === "directory" ? <>
+      <form className={styles.workspaceActions} onSubmit={(event) => { event.preventDefault(); void task.run(() => browsePublic(query)); }}>
+        <input aria-label="Search public rooms" type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <button className={styles.secondaryButton} disabled={task.busy}>Search</button>
+      </form>
+      <WorkspaceRooms rooms={results} open={open} busy={task.busy} />
+      {next ? <ToolButton disabled={task.busy} onClick={() => void task.run(() => browsePublic(lastQuery, next))}>Load more rooms</ToolButton> : null}
+    </> : null}
+    {tab === "spaces" && space ? <>
+      <div className={styles.workspaceActions}><ToolButton onClick={() => switchTab("spaces")}>All Spaces</ToolButton><h3>{space.name}</h3></div>
+      <WorkspaceRooms rooms={results} open={open} busy={task.busy} remove={workspace.canManageSpace(space.id) ? (room) =>
+        void task.run(async () => { await workspace.setSpaceChild(space.id, room.id, false); await browseSpace(space); }) : undefined} />
+      {next ? <ToolButton disabled={task.busy} onClick={() => void task.run(() => browseSpace(space, next))}>Load more rooms</ToolButton> : null}
+      {workspace.canManageSpace(space.id) ? <form className={styles.workspaceActions} onSubmit={(event) => {
+        event.preventDefault();
+        void task.run(async () => { await workspace.setSpaceChild(space.id, child, true); await browseSpace(space); setChild(""); });
+      }}><select aria-label="Room to add" value={child} onChange={(event) => setChild(event.target.value)} required>
+        <option value="">Choose a joined room</option>
+        {rooms.filter(({ id }) => id !== space.id && !results.some((room) => room.id === id)).map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+      </select><button className={styles.secondaryButton} disabled={task.busy || !child}>Add to Space</button></form> : null}
+    </> : null}
+    {tab === "spaces" && !space ? <>
+      <WorkspaceRooms rooms={rooms.filter((room) => room.space)} open={open} busy={task.busy} />
+      <form className={styles.dialogFields} onSubmit={(event) => {
+        event.preventDefault();
+        void task.run(async () => {
+          const id = await workspace.createSpace(name, isPublic);
+          const created = { id, name: name.trim(), joined: true, space: true };
+          setRooms((current) => [...current, created]);
+          setName("");
+        }, "Space created.");
+      }}>
+        <label>Space name<input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} /></label>
+        <label><input type="checkbox" checked={isPublic} onChange={(event) => setPublic(event.target.checked)} /> Public Space</label>
+        <button className={styles.secondaryButton} disabled={task.busy || !name.trim()}>Create Space</button>
+      </form>
+    </> : null}
+    {task.status}
+  </ToolDialog>;
 }

@@ -5,7 +5,7 @@ import { ElementCall, initializeElementCall, UserIntent, type ElementCallHandle 
 import "@vector-im/compound-web/dist/style.css";
 import "@element-hq/element-call-component/style.css";
 import type { MatrixWorkspace } from "@/src/matrix/workspace";
-import { ToolDialog } from "./WorkspaceTools";
+import { ToolDialog } from "./ToolDialog";
 import styles from "./DelimaApp.module.css";
 
 let initialization: Promise<void> | undefined;
