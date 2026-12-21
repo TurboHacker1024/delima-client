@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Optional version tag (e.g. v0.2.0) to stamp into this build"
+        description: "Existing release tag to build and upload, or leave blank for a test build"
+        required: false
+        type: string
+      release_version:
+        description: "Version for a non-version release tag (for example 0.0.1)"
         required: false
         type: string
 
@@ -57,11 +61,14 @@ jobs:
         shell: pwsh
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
         run: |
           $tag = $env:RELEASE_TAG
           if (-not $tag) { exit 0 }
           if ($tag -notmatch '^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$') {
-            throw "Release tags must use a version such as v0.2.0."
+            if ($env:RELEASE_VERSION -notmatch '^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$') {
+              throw "Provide a release version such as 0.2.0."
+            }
           }
           $version = $Matches[1]
           $env:DELIMA_RELEASE_VERSION = $version
@@ -117,11 +124,11 @@ jobs:
         run: npm run desktop:build
 
       - name: Upload Windows release assets
-        if: github.event_name == 'release' && steps.signing.outputs.enabled != 'true'
+        if: (github.event_name == 'release' || inputs.release_tag != '') && steps.signing.outputs.enabled != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
           $installers = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe"
           $assets = @($installers | ForEach-Object { $_.FullName })
