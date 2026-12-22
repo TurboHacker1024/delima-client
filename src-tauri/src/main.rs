@@ -10,6 +10,7 @@ use tauri_plugin_opener::OpenerExt;
 
 fn local_app_url(url: &Url) -> bool {
     (url.scheme() == "https" && url.host_str() == Some("tauri.localhost") && url.port().is_none())
+        || (url.scheme() == "tauri" && url.host_str() == Some("localhost") && url.port().is_none())
         || (cfg!(debug_assertions)
             && url.scheme() == "http"
             && url.host_str() == Some("127.0.0.1")

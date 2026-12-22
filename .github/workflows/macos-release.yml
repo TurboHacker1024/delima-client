@@ -1,0 +1,73 @@
+name: macOS Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to attach the package to
+        required: false
+        type: string
+      release_version:
+        description: Version for a non-version tag, such as 0.0.1
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Set release version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const tag = process.env.RELEASE_TAG;
+          if (tag) {
+            const version = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(tag)?.[1] ?? process.env.RELEASE_VERSION;
+            if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version ?? '')) throw new Error('Provide a version such as 0.0.1.');
+            for (const file of ['package.json', 'src-tauri/tauri.conf.json']) {
+              const data = JSON.parse(readFileSync(file, 'utf8'));
+              data.version = version;
+              writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+            }
+            const file = 'src-tauri/Cargo.toml';
+            writeFileSync(file, readFileSync(file, 'utf8').replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`));
+          }
+          NODE
+          cargo update -p delima-desktop --offline --manifest-path src-tauri/Cargo.toml
+      - name: Build macOS disk image
+        run: npx tauri build --config src-tauri/tauri.macos.conf.json
+      - name: Attach disk image to release
+        if: github.event_name == 'release' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          shopt -s nullglob
+          packages=(src-tauri/target/release/bundle/dmg/*.dmg)
+          (( ${#packages[@]} > 0 )) || { echo "No DMG was created"; exit 1; }
+          gh release upload "$RELEASE_TAG" "${packages[@]}" --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: delima-macos-apple-silicon
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
