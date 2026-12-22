@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyboardEvent, memo, useMemo, useRef, useState } from "react";
+import { KeyboardEvent, memo, useMemo, useRef } from "react";
 import Image from "next/image";
 import {
   AlertCircle,
@@ -9,7 +9,6 @@ import {
   LockKeyhole,
   MessageSquarePlus,
   Search,
-  X,
 } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { formatConversationTime } from "./format";
@@ -35,21 +34,10 @@ export const ConversationList = memo(function ConversationList({
   onNewConversation,
   onRetry,
 }: ConversationListProps) {
-  const [filter, setFilter] = useState("");
   const buttonRefs = useRef(new Map<string, HTMLButtonElement>());
-  const normalizedFilter = filter.trim().toLocaleLowerCase();
   const active = useMemo(() => conversations.filter(({ isArchived }) => !isArchived), [conversations]);
   const hasSelection = active.some(({ id }) => id === selectedId);
-  const filtered = useMemo(() => {
-    if (!normalizedFilter) return active;
-    return active.filter((conversation) => {
-      const searchable = [
-        conversation.name,
-        ...(conversation.participantNames ?? []),
-      ].join("\n").toLocaleLowerCase();
-      return searchable.includes(normalizedFilter);
-    });
-  }, [active, normalizedFilter]);
+  const filtered = active;
 
   function moveFocus(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
     let targetIndex: number | undefined;
@@ -78,24 +66,6 @@ export const ConversationList = memo(function ConversationList({
             title="New conversation"
           >
             <MessageSquarePlus aria-hidden="true" />
-          </button>
-        ) : null}
-      </div>
-
-      <div className={styles.localFilter}>
-        <Search aria-hidden="true" />
-        <label className={styles.srOnly} htmlFor="delima-conversation-filter">Filter conversations</label>
-        <input
-          id="delima-conversation-filter"
-          type="search"
-          placeholder="Filter conversations"
-          autoComplete="off"
-          value={filter}
-          onChange={(event) => setFilter(event.currentTarget.value)}
-        />
-        {filter ? (
-          <button type="button" onClick={() => setFilter("")} aria-label="Clear conversation filter" title="Clear filter">
-            <X aria-hidden="true" />
           </button>
         ) : null}
       </div>

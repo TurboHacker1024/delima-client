@@ -83,6 +83,56 @@ function signedInView(overrides: Partial<DelimaSignedInViewModel> = {}): DelimaS
   };
 }
 
+describe("chat selection focus", () => {
+  function views() {
+    const first = signedInView();
+    first.conversations = [...first.conversations, { id: "other", name: "Other chat", preview: "Hello", updatedAt: Date.now() }];
+    const second = { ...first, activeConversationId: "other", activeConversation: { ...first.activeConversation!, id: "other", name: "Other chat" } };
+    return { first, second };
+  }
+
+  it("focuses the composer after explicitly opening another chat on desktop", () => {
+    const { first, second } = views();
+    const appActions = actions();
+    const { rerender } = render(<DelimaApp view={first} actions={appActions} />);
+    const chat = screen.getByRole("option", { name: /Other chat/ });
+    chat.focus();
+    fireEvent.click(chat);
+    rerender(<DelimaApp view={second} actions={appActions} />);
+    expect(screen.getByRole("textbox", { name: "Message Other chat" })).toHaveFocus();
+  });
+
+  it("does not focus on mobile or when the active chat changes automatically", () => {
+    const { first, second } = views();
+    const appActions = actions();
+    const matchMedia = window.matchMedia;
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({ ...matchMedia(query), matches: query.includes("pointer: coarse") }));
+    const { rerender } = render(<DelimaApp view={first} actions={appActions} />);
+    fireEvent.click(screen.getByRole("option", { name: /Other chat/ }));
+    rerender(<DelimaApp view={second} actions={appActions} />);
+    expect(screen.getByRole("textbox", { name: "Message Other chat" })).not.toHaveFocus();
+    vi.restoreAllMocks();
+    rerender(<DelimaApp view={first} actions={appActions} />);
+    expect(screen.getByRole("textbox", { name: "Message Design crew" })).not.toHaveFocus();
+  });
+});
+
+describe("reply focus", () => {
+  it("focuses the composer whenever reply is selected, including the same message again", () => {
+    const view = signedInView();
+    view.activeConversation!.messages = view.activeConversation!.messages.map((message) => ({ ...message, canReply: true }));
+    render(<DelimaApp view={view} actions={actions()} />);
+    const reply = screen.getByRole("button", { name: "Reply" });
+    const input = screen.getByRole("textbox", { name: "Message Design crew" });
+    fireEvent.click(reply);
+    expect(input).toHaveFocus();
+    expect(screen.getByText("Replying to Morgan Lee")).toBeInTheDocument();
+    reply.focus();
+    fireEvent.click(reply);
+    expect(input).toHaveFocus();
+  });
+});
+
 function trustState(
   assessment: EncryptionTrustState["assessment"],
 ): EncryptionTrustState {
@@ -343,6 +393,69 @@ describe("Delima UI", () => {
       "image-1",
       expect.any(AbortSignal),
     );
+  });
+
+  it("automatically loads visible audio and small video but leaves large video on request", async () => {
+    let visible: IntersectionObserverCallback = () => undefined;
+    const observed: Element[] = [];
+    class PreviewObserver {
+      constructor(callback: IntersectionObserverCallback) { visible = callback; }
+      observe(element: Element) { observed.push(element); }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", PreviewObserver);
+    const onLoadAttachment = vi.fn((_roomId: string, _messageId: string, signal?: AbortSignal) => new Promise<Blob>((resolve) => {
+      signal?.addEventListener("abort", () => resolve(new Blob()));
+    }));
+    const base = signedInView().activeConversation!;
+    const attachments = [
+      { id: "audio", kind: "audio" as const, mimeType: "audio/ogg", size: 2048 },
+      { id: "video", kind: "video" as const, mimeType: "video/mp4", size: 2048 },
+      { id: "large", kind: "video" as const, mimeType: "video/mp4", size: 20 * 1024 * 1024 },
+    ];
+    render(<DelimaApp view={signedInView({ activeConversation: { ...base, messages: attachments.map((item) => ({
+      id: item.id, senderId: "@morgan:example.org", senderName: "Morgan Lee", body: item.id, timestamp: Date.now(),
+      attachment: { ...item, name: item.id, mxcUrl: `mxc://example.org/${item.id}` },
+    })) } })} actions={actions({ onLoadAttachment })} />);
+    expect(observed).toHaveLength(2);
+    for (const target of observed) visible([{ target, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
+    await waitFor(() => expect(onLoadAttachment).toHaveBeenCalledTimes(2));
+    expect(onLoadAttachment).toHaveBeenCalledWith("design", "audio", expect.any(AbortSignal));
+    expect(onLoadAttachment).toHaveBeenCalledWith("design", "video", expect.any(AbortSignal));
+    expect(screen.getByRole("button", { name: "Load preview" })).toBeInTheDocument();
+  });
+
+  it("returns focus after stopping a recording so Enter sends the voice attachment", async () => {
+    class FakeRecorder extends EventTarget {
+      static isTypeSupported() { return true; }
+      state = "inactive";
+      mimeType = "audio/ogg;codecs=opus";
+      stream: MediaStream;
+      constructor(stream: MediaStream) { super(); this.stream = stream; }
+      start() { this.state = "recording"; }
+      stop() {
+        this.state = "inactive";
+        const data = new Event("dataavailable");
+        Object.defineProperty(data, "data", { value: new Blob(["voice"], { type: "audio/ogg" }) });
+        this.dispatchEvent(data);
+        this.dispatchEvent(new Event("stop"));
+      }
+    }
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] }) } });
+    const onSendAttachment = vi.fn().mockResolvedValue(undefined);
+    render(<DelimaApp view={signedInView()} actions={actions({ onSendAttachment })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Record voice message" }));
+    const stop = await screen.findByRole("button", { name: "Stop recording" });
+    stop.focus();
+    fireEvent.click(stop);
+    const input = screen.getByRole("textbox", { name: "Message Design crew" });
+    expect(input).toHaveFocus();
+    expect(screen.getByText("Voice message.ogg")).toBeInTheDocument();
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(onSendAttachment).toHaveBeenCalledTimes(1));
+    expect(onSendAttachment).toHaveBeenCalledWith("design", expect.objectContaining({ name: "Voice message.ogg" }), "", expect.objectContaining({ voiceDurationMs: expect.any(Number) }));
   });
 
   it("preserves multiline drafts and sends once on Enter", async () => {

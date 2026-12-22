@@ -1375,6 +1375,9 @@ function AttachmentView({
   const abortRef = useRef<AbortController | undefined>(undefined);
   const inline = attachment.kind === inlineAttachmentKind(attachment.mimeType) ? attachment.kind : "file";
   const canPreview = inline !== "file";
+  // Audio and video are downloaded in full before playback, including encrypted media.
+  const autoPreview = inline === "image" || (inline === "audio" && (attachment.size === undefined || attachment.size <= 10 * 1024 * 1024)) ||
+    (inline === "video" && attachment.size !== undefined && attachment.size <= 10 * 1024 * 1024);
 
   useLayoutEffect(() => { onLoadRef.current = onLoad; }, [onLoad]);
 
@@ -1413,7 +1416,7 @@ function AttachmentView({
 
   useEffect(() => {
     const preview = previewRef.current;
-    if (inline !== "image" || !preview) return;
+    if (!autoPreview || !preview) return;
     let cancelQueued: (() => void) | undefined;
     let observing = true;
     const stop = whenImageVisible(preview, () => {
@@ -1426,7 +1429,7 @@ function AttachmentView({
       stop();
       cancelQueued?.();
     };
-  }, [inline, load]);
+  }, [autoPreview, load]);
 
   function imageFailed() {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -1478,9 +1481,9 @@ function AttachmentView({
   }
 
   return (
-    <div className={`${styles.attachmentCard} ${inline === "image" ? styles.imageAttachment : ""}`}>
+    <div ref={previewRef} className={`${styles.attachmentCard} ${inline === "image" ? styles.imageAttachment : ""}`}>
       {inline === "image" ? (
-        <div ref={previewRef} className={styles.imageSlot} style={{
+        <div className={styles.imageSlot} style={{
           aspectRatio: attachment.width && attachment.height
             ? Math.min(4, Math.max(0.5, attachment.width / attachment.height))
             : 2.5,

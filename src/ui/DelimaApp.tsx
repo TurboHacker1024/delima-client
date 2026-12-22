@@ -64,6 +64,7 @@ import type {
   DelimaSignedInViewModel,
   MessageViewModel,
 } from "./types";
+import { useExperimental } from "./experimental";
 import styles from "./DelimaApp.module.css";
 
 const MIN_PANE_WIDTH = 248;
@@ -116,6 +117,8 @@ function SignedInShell({
   view: DelimaSignedInViewModel;
   actions: DelimaActions;
 }) {
+  const callsEnabled = useExperimental("calls");
+  useEffect(() => { if (!callsEnabled && view.call) void actions.onControlCall?.("hangup"); }, [callsEnabled, view.call, actions]);
   const [mobilePane, setMobilePane] = useState<"list" | "conversation">(
     view.activeConversation ? "conversation" : "list",
   );
@@ -154,6 +157,17 @@ function SignedInShell({
   const paneWidthRef = useRef(paneWidth);
   const resizeStart = useRef<{ pointerX: number; width: number } | undefined>(undefined);
   const [timelinePositionStore] = useState(() => new Map<string, TimelineScrollSnapshot>());
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
+  const pendingComposerFocus = useRef<{ conversationId: string; origin: Element | null } | null>(null);
+
+  useEffect(() => {
+    const pending = pendingComposerFocus.current;
+    if (!pending || view.section !== "chat" || view.activeConversation?.id !== pending.conversationId) return;
+    pendingComposerFocus.current = null;
+    const input = composerInputRef.current;
+    const focusUnchanged = document.activeElement === pending.origin || document.activeElement === document.body;
+    if (focusUnchanged && !window.matchMedia("(max-width: 820px), (pointer: coarse)").matches && input && !input.disabled) input.focus();
+  }, [view.activeConversation, view.section]);
   const { invitations, activityCount } = useMemo(
     () => ({
       invitations: view.activity.filter((item) => item.kind === "invitation" && item.conversationId),
@@ -188,15 +202,20 @@ function SignedInShell({
   }, [view.preferredConversationPaneWidth]);
 
   const openConversation = useCallback((conversationId: string, messageId?: string) => {
+    pendingComposerFocus.current = !messageId && conversationId !== view.activeConversationId &&
+      !window.matchMedia("(max-width: 820px), (pointer: coarse)").matches
+      ? { conversationId, origin: document.activeElement }
+      : null;
     setMobilePane("conversation");
     if (conversationId === activeEncryptedId) {
       setDismissedOpen(undefined);
     }
     if (view.section !== "chat") actions.onNavigate("chat");
     actions.onOpenConversation(conversationId, messageId);
-  }, [actions, view.section, activeEncryptedId]);
+  }, [actions, view.section, view.activeConversationId, activeEncryptedId]);
 
   const navigate = useCallback((section: DelimaSection) => {
+    pendingComposerFocus.current = null;
     if (section === "chat") setMobilePane("list");
     if (section === "settings") setSettingsStart("account");
     actions.onNavigate(section);
@@ -311,7 +330,7 @@ function SignedInShell({
         onOpenHelp={actions.onOpenHelp}
       />
 
-      {view.call && actions.onControlCall ? <CallPanel key={view.call.roomId} call={view.call} control={actions.onControlCall} /> : null}
+      {callsEnabled && view.call && actions.onControlCall ? <CallPanel key={view.call.roomId} call={view.call} control={actions.onControlCall} /> : null}
       {invitations.length ? (
         <aside className={styles.invitationBanner} aria-label="Pending chat invitations">
           <MailPlus aria-hidden="true" />
@@ -371,6 +390,7 @@ function SignedInShell({
                 <ConversationView
                   roomCallUrl={elementCallRoomUrl(process.env.NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL, view.activeConversation.id, view.profile.accountAddress)}
                   key={view.activeConversation.id}
+                  composerInputRef={composerInputRef}
                   conversation={view.activeConversation}
                   connection={view.connection}
                   onDecrypt={needsDecryption && activeEncryptedId ? () => setDismissedOpen(undefined) : undefined}
@@ -496,6 +516,7 @@ function SignedInShell({
 }
 
 function ConversationView({
+  composerInputRef,
   roomCallUrl,
   conversation,
   connection,
@@ -507,6 +528,7 @@ function ConversationView({
   onBack,
   onOpenDetails,
 }: {
+  composerInputRef: React.RefObject<HTMLTextAreaElement | null>;
   conversation: ConversationViewModel;
   connection: ConnectionViewModel;
   roomCallUrl?: string;
@@ -519,6 +541,7 @@ function ConversationView({
   onOpenDetails(): void;
 }) {
   const [replyTo, setReplyTo] = useState<ConversationViewModel["messages"][number]>();
+  const callsEnabled = useExperimental("calls");
   const [callError, setCallError] = useState("");
   const [groupCallOpen, setGroupCallOpen] = useState(false);
   const [roomToolsOpen, setRoomToolsOpen] = useState(false);
@@ -587,7 +610,7 @@ function ConversationView({
           </h1>
           <p>{conversation.statusText || conversation.participantSummary || "Conversation"}</p>
         </div>
-        {!interactionsDisabled && !connection.isSecondaryTab && connection.state === "connected" && conversation.participantCount === 2 && actions.onStartCall ? <>
+        {callsEnabled && !interactionsDisabled && !connection.isSecondaryTab && connection.state === "connected" && conversation.participantCount === 2 && actions.onStartCall ? <>
           <button type="button" className={styles.headerAction} aria-label="Start voice call" title="Start voice call" onClick={() => {
             setCallError("");
             void actions.onStartCall?.(conversation.id, false).catch(() => setCallError("Couldn’t start a direct call in this room."));
@@ -597,7 +620,7 @@ function ConversationView({
             void actions.onStartCall?.(conversation.id, true).catch(() => setCallError("Couldn’t start a direct call in this room."));
           }}><Video aria-hidden="true" /></button>
         </> : null}
-        {workspace && conversation.participantCount !== 2 ? (
+        {callsEnabled && workspace && conversation.participantCount !== 2 ? (
           <button type="button" className={styles.headerAction} onClick={() => setGroupCallOpen(true)} aria-label="Open Matrix group call" title="Open Matrix group call"><Video aria-hidden="true" /></button>
         ) : null}
         {onDecrypt ? (
@@ -636,7 +659,7 @@ function ConversationView({
         onRetryTimeline={actions.onRetryTimeline ? retryTimeline : undefined}
         onRetryMessage={interactionsDisabled ? undefined : retryMessage}
         onRetryDecryption={actions.onRetryDecryption ? retryDecryption : undefined}
-        onReply={interactionsDisabled ? undefined : setReplyTo}
+        onReply={interactionsDisabled ? undefined : (message) => { setReplyTo(message); composerInputRef.current?.focus(); }}
         onEditMessage={!interactionsDisabled && actions.onEditMessage ? (messageId, body) => actions.onEditMessage!(conversation.id, messageId, body) : undefined}
         onDeleteMessage={!interactionsDisabled && actions.onDeleteMessage ? (messageId) => actions.onDeleteMessage!(conversation.id, messageId) : undefined}
         onToggleReaction={!interactionsDisabled && actions.onToggleReaction ? (messageId, key) => actions.onToggleReaction!(conversation.id, messageId, key) : undefined}
@@ -662,7 +685,7 @@ function ConversationView({
           await actions.onSendAttachment!(destination, file, "", { signal: controller.signal, onProgress: () => undefined });
         } : undefined}
         close={() => setMessageTools(undefined)} /></Suspense> : null}
-      {groupCallOpen && workspace ? <Suspense fallback={<ToolDialog title="Matrix group call" close={() => setGroupCallOpen(false)}>
+      {callsEnabled && groupCallOpen && workspace ? <Suspense fallback={<ToolDialog title="Matrix group call" close={() => setGroupCallOpen(false)}>
         <p role="status">Loading the call…</p>
       </ToolDialog>}><MatrixGroupCall workspace={workspace} roomId={conversation.id} fallbackUrl={roomCallUrl}
         close={() => setGroupCallOpen(false)} /></Suspense> : null}
@@ -675,6 +698,7 @@ function ConversationView({
       ) : (
         <Composer
           key={conversation.id}
+          inputRef={composerInputRef}
           conversation={conversation}
           currentUserId={currentUserId}
           blockedUserIds={blockedUserIds}

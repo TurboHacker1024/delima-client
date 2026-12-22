@@ -5650,7 +5650,7 @@ export class DelimaController {
       // Presence preferences are optional on browsers with blocked storage.
     }
     this.handlePresenceActivity();
-    const displayedStatus = this.blockedUserIds.size ? "offline" : this.selectedStatus;
+    const displayedStatus = this.selectedStatus;
     this.gateway?.setAccountStatus?.(this.selectedStatus);
     return { ...profile, accountStatus: this.selectedStatus, displayedStatus };
   }
@@ -5659,7 +5659,7 @@ export class DelimaController {
     const status = this.selectedStatus === "online" && this.autoIdle ? "idle" : this.selectedStatus;
     useDelimaStore.getState().updateProfile({
       accountStatus: this.selectedStatus,
-      displayedStatus: this.blockedUserIds.size ? "offline" : status,
+      displayedStatus: status,
     });
     if (this.sessionSyncLeader) this.gateway?.setAccountStatus?.(status, publish);
   }

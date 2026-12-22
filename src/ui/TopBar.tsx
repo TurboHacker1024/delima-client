@@ -144,7 +144,6 @@ export function TopBar({
   const currentStatus = connection.state === "offline" ? "offline"
     : profile.displayedStatus ?? (connection.state === "connected" ? "online" : "offline");
   const unsupportedPresence = profile.presenceProblem === "unsupported";
-  const presenceRestricted = Boolean(blockedUserIds?.length);
   const presence = currentStatus === "online" ? "available" : currentStatus === "idle" ? "away" : currentStatus;
 
   return (
@@ -219,13 +218,12 @@ export function TopBar({
               {onSetAccountStatus ? accountStatuses.map((choice) => (
                 <button key={choice} type="button" role="menuitemradio"
                   aria-checked={currentStatus === choice}
-                  disabled={connection.isSecondaryTab || connection.state !== "connected" || presenceRestricted}
+                  disabled={connection.isSecondaryTab || connection.state !== "connected"}
                   onClick={() => onSetAccountStatus(choice)}>
                   <span className={`${styles.statusSwatch} ${styles[`presence_${choice === "online" ? "available" : choice === "idle" ? "away" : choice}`]}`} aria-hidden="true" />
                   {accountStatusLabels[choice]}
                 </button>
               )) : null}
-              {presenceRestricted ? <p className={styles.profileMenuError}>Presence stays offline while your block list is in use.</p> : null}
               {unsupportedPresence ? <p className={styles.profileMenuError}>Your homeserver doesn’t support setting presence here.</p> : null}
               {profile.presenceProblem === "failed" ? <p className={styles.profileMenuError} role="alert">Couldn’t publish your status. Try again.</p> : null}
               {profileError ? <p className={styles.profileMenuError} role="alert">{profileError}</p> : null}

@@ -36,6 +36,7 @@ import { RecoveryDialog } from "./RecoveryDialog";
 import { useModalFocus } from "./useModalFocus";
 import { DesktopUpdateContext, DesktopUpdateSettings } from "./DesktopUpdates";
 import { GiphySettings } from "./GiphySettings";
+import { useExperimental, setExperimental } from "./experimental";
 import styles from "./DelimaApp.module.css";
 
 interface SettingsViewProps {
@@ -71,6 +72,7 @@ const settingsPages = [
   { id: "security", title: "Security", icon: ShieldCheck },
   { id: "privacy", title: "Privacy", icon: ShieldAlert },
   { id: "homeserver", title: "Matrix server", icon: Server },
+  { id: "experimental", title: "Experimental", icon: AlertCircle },
   { id: "api", title: "API keys", icon: KeyRound },
   { id: "updates", title: "Updates", icon: RefreshCw },
 ] as const;
@@ -106,6 +108,8 @@ export function SettingsView({
   onSetUserBlocked,
 }: SettingsViewProps) {
   const [page, setPage] = useState(initialPage);
+  const callsEnabled = useExperimental("calls");
+  const gifsEnabled = useExperimental("gifs");
   const pageContent = useRef<HTMLDivElement>(null);
   const desktopUpdates = useContext(DesktopUpdateContext);
   const visiblePages = desktopUpdates
@@ -604,6 +608,13 @@ export function SettingsView({
               <div><h2 id="homeserver-title">Matrix server</h2><p>See which features your Matrix server supports.</p></div>
             </div>
             {workspace ? <MatrixHomeserver workspace={workspace} /> : <p>Server information is available in an active Matrix session.</p>}
+          </section>
+        ) : null}
+        {page === "experimental" ? (
+          <section className={styles.settingsSection} aria-labelledby="experimental-title">
+            <div className={styles.settingsHeading}><h2 id="experimental-title">Experimental features</h2><p>These features are still being tested and may not work reliably.</p></div>
+            <p><label><input type="checkbox" checked={callsEnabled} onChange={(event) => setExperimental("calls", event.currentTarget.checked)} /> Enable voice and video calls</label></p>
+            <p><label><input type="checkbox" checked={gifsEnabled} onChange={(event) => setExperimental("gifs", event.currentTarget.checked)} /> Enable GIF search</label></p>
           </section>
         ) : null}
         {page === "api" ? (
