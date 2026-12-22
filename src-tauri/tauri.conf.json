@@ -35,7 +35,7 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/jbrgilbrech/delima-client/releases/latest/download/latest.json"
+        "https://github.com/TurboHacker1024/delima-client/releases/latest/download/latest.json"
       ],
       "pubkey": "",
       "windows": {
