@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,7 +53,7 @@ jobs:
             writeFileSync(file, readFileSync(file, 'utf8').replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`));
           }
           NODE
-          cargo update -p delima-desktop --offline --manifest-path src-tauri/Cargo.toml
+          cargo update -p delima-desktop --manifest-path src-tauri/Cargo.toml
       - name: Build macOS disk image
         run: npx tauri build --config src-tauri/tauri.macos.conf.json
       - name: Attach disk image to release
