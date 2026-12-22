@@ -1,3 +1,4 @@
+import { experimentalEnabled } from "../ui/experimental";
 import type {
   AppSession,
   ConnectionState,
@@ -236,7 +237,7 @@ export class MatrixSdkGateway implements MatrixGateway {
   );
   private readonly calls = new MatrixDirectCalls(
     (call) => this.emit({ type: "call", call }),
-    (roomId) => this.canCallInRoom(roomId),
+    (roomId) => experimentalEnabled("calls") && this.canCallInRoom(roomId),
   );
   private static readonly SUMMARY_HYDRATION_CONCURRENCY = 4;
   private static readonly SUMMARY_PAGE_SIZE = 50;
@@ -485,6 +486,7 @@ export class MatrixSdkGateway implements MatrixGateway {
     });
 
     try {
+      this.handle?.setSyncPresencePolicy?.(this.effectiveAccountStatus() === "online" ? "online" : this.effectiveAccountStatus() === "offline" ? "offline" : "unavailable");
       await client.startClient({
         threadSupport: true,
         initialSyncLimit: Math.max(
@@ -493,10 +495,6 @@ export class MatrixSdkGateway implements MatrixGateway {
         ),
         lazyLoadMembers: options.lazyLoadMembers ?? true,
         pendingEventOrdering: "chronological",
-        // Handles without the live request policy still start fail-closed.
-        ...(this.handle?.setSyncPresencePolicy ? {} : {
-          disablePresence: !this.ignoredUsersAuthoritative || this.ignoredUserIds.size > 0,
-        }),
       });
       if (!this.isCurrent(client, session, epoch)) return;
       this.publishAccountPresence(client);
@@ -560,8 +558,7 @@ export class MatrixSdkGateway implements MatrixGateway {
   }
 
   private effectiveAccountStatus(): AccountStatus {
-    // Matrix doesn't offer presence visibility per blocked user.
-    return this.ignoredUserIds.size || !this.ignoredUsersAuthoritative ? "offline" : this.accountStatus;
+    return this.accountStatus;
   }
 
   private publishAccountPresence(client: MatrixSdkClient, write = false): void {
@@ -574,8 +571,7 @@ export class MatrixSdkGateway implements MatrixGateway {
     }
     // A sync poll can stop Delima from marking the account online, but it
     // doesn't publish an explicit Offline state or Delima's DND message.
-    if ((!this.ignoredUsersAuthoritative && !this.ignoredUserIds.size) ||
-      (!write && effective === this.publishedPresence) || !client.setPresence) return;
+    if (!client.setPresence) return;
     const epoch = this.operationEpoch;
     this.presenceRequest = this.presenceRequest.then(async () => {
       if (this.handle?.client !== client || !this.started || epoch !== this.operationEpoch ||

@@ -78,7 +78,7 @@ export class MatrixDirectCalls {
   }
 
   private readonly incoming = (call: MatrixCall): void => {
-    if (this.active || !this.allowed(call.roomId)) return;
+    if (this.active || !this.allowed(call.roomId)) { call.reject(); return; }
     this.watch(call);
   };
 

@@ -2040,8 +2040,8 @@ describe("MatrixSdkGateway", () => {
     expect(gateway.getTimeline(room.roomId).map(({ eventId }) => eventId)).toEqual([
       "$allowed",
     ]);
-    expect(setSyncPresence).toHaveBeenLastCalledWith("offline");
-    await vi.waitFor(() => expect(setPresence).toHaveBeenLastCalledWith({ presence: "offline" }));
+    expect(setSyncPresence).toHaveBeenLastCalledWith(undefined);
+    await vi.waitFor(() => expect(setPresence).toHaveBeenLastCalledWith({ presence: "online" }));
 
     received.length = 0;
     ignoredUsers = [];
@@ -2067,6 +2067,27 @@ describe("MatrixSdkGateway", () => {
     gateway.setAccountStatus("idle");
     expect(setSyncPresence).toHaveBeenLastCalledWith("unavailable");
     await vi.waitFor(() => expect(setPresence).toHaveBeenLastCalledWith({ presence: "unavailable" }));
+  });
+
+  it("publishes the latest status after rapid switches during an in-flight write", async () => {
+    const client = fakeClient(fakeRoom([]));
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const setPresence = vi.fn().mockResolvedValueOnce(undefined).mockImplementationOnce(() => pending).mockResolvedValue(undefined);
+    Object.assign(client, { setPresence });
+    const { factory } = queuedFactory([{ client, storageNamespace: "delima-account" }]);
+    const gateway = new MatrixSdkGateway({ factory });
+    await gateway.restoreSession(session());
+    await gateway.start();
+    await vi.waitFor(() => expect(setPresence).toHaveBeenCalledWith({ presence: "online" }));
+    gateway.setAccountStatus("offline");
+    await vi.waitFor(() => expect(setPresence).toHaveBeenCalledWith({ presence: "offline" }));
+    gateway.setAccountStatus("idle");
+    gateway.setAccountStatus("online");
+    release();
+    await vi.waitFor(() => expect(setPresence).toHaveBeenLastCalledWith({ presence: "online" }));
+    expect(setPresence).toHaveBeenCalledTimes(3);
+    await gateway.dispose();
   });
 
   it("hides a locally blocked account immediately even when the server write fails", async () => {
@@ -2206,7 +2227,7 @@ describe("MatrixSdkGateway", () => {
     ).toBe(false);
   });
 
-  it("disables presence and typing and sends only private receipts in shared rooms with an ignored member", async () => {
+  it("keeps presence enabled while suppressing typing and using private receipts in shared rooms with an ignored member", async () => {
     const BLOCKED = "@bob:example.test";
     const target = fakeEvent("$target");
     const room: MatrixSdkRoom = {
@@ -2233,10 +2254,7 @@ describe("MatrixSdkGateway", () => {
     await gateway.restoreSession(session());
     await gateway.start();
 
-    expect(client.startClient).toHaveBeenCalledWith(
-      expect.objectContaining({ disablePresence: true }),
-    );
-    expect(setSyncPresence).toHaveBeenCalledWith("offline");
+    expect(setSyncPresence).toHaveBeenCalledWith(undefined);
 
     await gateway.sendTyping(room.roomId, true);
     await gateway.sendTyping(room.roomId, false);

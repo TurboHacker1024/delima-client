@@ -9,10 +9,12 @@ import { Avatar } from "./Avatar";
 import { EmojiPicker } from "./EmojiPicker";
 import { GifPicker } from "./GifPicker";
 import { useMentions } from "./useMentions";
+import { useExperimental } from "./experimental";
 import styles from "./DelimaApp.module.css";
 
 interface ComposerProps {
   conversation: ConversationViewModel;
+  inputRef?: React.RefObject<HTMLTextAreaElement | null>;
   currentUserId?: string;
   blockedUserIds?: readonly string[];
   onLoadMentionCandidates?: DelimaActions["onLoadMentionCandidates"];
@@ -33,6 +35,7 @@ interface ComposerProps {
 
 export function Composer({
   conversation,
+  inputRef,
   currentUserId = "",
   blockedUserIds,
   onLoadMentionCandidates,
@@ -46,13 +49,17 @@ export function Composer({
   onSendFormatted,
   onSendAttachment,
 }: ComposerProps) {
+  const gifsEnabled = useExperimental("gifs");
   const listId = useId();
   const mentions = useMentions(conversation, currentUserId, blockedUserIds, onLoadMentionCandidates);
   const showingMentions = mentions.options.length > 0;
   const hintId = useId();
   const errorId = useId();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const internalTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = inputRef ?? internalTextareaRef;
   const sendButtonRef = useRef<HTMLButtonElement>(null);
+  const recordButtonRef = useRef<HTMLButtonElement>(null);
+  const manuallyStopped = useRef(false);
   const sendLock = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadAbortRef = useRef<AbortController | undefined>(undefined);
@@ -83,7 +90,7 @@ export function Composer({
       textarea.setSelectionRange(nextCaret.current, nextCaret.current);
       nextCaret.current = undefined;
     }
-  }, [draft]);
+  }, [draft, textareaRef]);
 
   useEffect(() => {
     typingChangeRef.current = onTypingChange;
@@ -228,10 +235,12 @@ export function Composer({
 
   async function recordVoice() {
     if (recorder.current?.state === "recording") {
+      manuallyStopped.current = true;
       recorder.current.stop();
       return;
     }
     if (recording) return;
+    manuallyStopped.current = false;
     setRecording(true);
     setError(undefined);
     let stream: MediaStream | undefined;
@@ -254,6 +263,9 @@ export function Composer({
         recorder.current = undefined;
         if (!mounted.current) return;
         setRecording(false);
+        const returnFocus = manuallyStopped.current && (document.activeElement === recordButtonRef.current || document.activeElement === document.body);
+        manuallyStopped.current = false;
+        if (returnFocus) textareaRef.current?.focus();
         if (!chunks.length) return;
         const type = source.mimeType.split(";")[0];
         const extension = type === "audio/mp4" ? "m4a" : type.split("/")[1];
@@ -428,8 +440,8 @@ export function Composer({
           onFocus={() => onTypingChange?.(draft.trim().length > 0)}
           onBlur={() => { mentions.close(); onTypingChange?.(false); }}
         />
-        <button type="button" className={`${styles.composerAction} ${styles.gifButton}`} disabled={sending || isDisabled}
-          aria-label="Find a GIF" aria-haspopup="dialog" title="Find a GIF" onClick={() => setGifOpen(true)}>GIF</button>
+        {gifsEnabled ? <button type="button" className={`${styles.composerAction} ${styles.gifButton}`} disabled={sending || isDisabled}
+          aria-label="Find a GIF" aria-haspopup="dialog" title="Find a GIF" onClick={() => setGifOpen(true)}>GIF</button> : null}
         <button type="button" className={styles.composerAction} disabled={sending || isDisabled}
           aria-label="Insert emoji" aria-haspopup="dialog" title="Insert emoji" onClick={() => setEmojiOpen(true)}>
           <Smile aria-hidden="true" />
@@ -437,7 +449,7 @@ export function Composer({
         {onSendFormatted ? <button type="button" className={styles.composerAction} disabled={sending || isDisabled || Boolean(replyTo || selectedFile)}
           aria-label="Format message" aria-pressed={formatting} title="Format message" onClick={() => setFormatting((value) => !value)}><Type aria-hidden="true" /></button> : null}
         {onSendAttachment && typeof MediaRecorder !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function" ? (
-          <button type="button" className={styles.composerAction} disabled={sending || isDisabled || Boolean(selectedFile)}
+          <button ref={recordButtonRef} type="button" className={styles.composerAction} disabled={sending || isDisabled || Boolean(selectedFile)}
             aria-label={recording ? "Stop recording" : "Record voice message"} title={recording ? "Stop recording" : "Record voice message"}
             onClick={() => void recordVoice()}>{recording ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}</button>
         ) : null}
@@ -455,7 +467,7 @@ export function Composer({
       </div>
       <span className={styles.composerHint}>@ to mention · Enter to send · Shift+Enter for a new line</span>
       {emojiOpen && !isDisabled ? <EmojiPicker title="Insert emoji" onSelect={insertEmoji} onClose={() => setEmojiOpen(false)} /> : null}
-      {gifOpen && !isDisabled ? <GifPicker onSelect={insertGif} onClose={() => setGifOpen(false)} /> : null}
+      {gifsEnabled && gifOpen && !isDisabled ? <GifPicker onSelect={insertGif} onClose={() => setGifOpen(false)} /> : null}
     </div>
   );
 }
