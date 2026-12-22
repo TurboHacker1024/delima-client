@@ -2370,3 +2370,24 @@ button.activityItem:hover { background: var(--r-surface-hover); }
 }
 .conversationHeader .decryptAction:hover { background: var(--r-selected-strong); }
 .decryptAction svg { width: 14px; height: 14px; }
+
+.delimaRoot[data-theme="teams"] {
+  --r-canvas: #f5f5f5;
+  --r-surface: #ffffff;
+  --r-surface-raised: #ffffff;
+  --r-surface-subtle: #f0f0f0;
+  --r-surface-hover: #e8e8f4;
+  --r-selected: #e6e6f6;
+  --r-selected-strong: #d3d3ef;
+  --r-text: #242424;
+  --r-text-muted: #616161;
+  --r-text-faint: #707070;
+  --r-border: #d1d1d1;
+  --r-border-strong: #a3a3a3;
+  --r-accent: #5050a5;
+  --r-accent-hover: #3d3d87;
+  --r-accent-soft: #e6e6f6;
+  --r-accent-contrast: #ffffff;
+  --r-unread: #5050a5;
+  --r-focus: #5050a5;
+}
