@@ -80,15 +80,18 @@ jobs:
           packages=(src-tauri/target/release/bundle/deb/*.deb)
           if [ "${#packages[@]}" -ne 1 ]; then echo "Expected one Debian package, found ${#packages[@]}." >&2; exit 1; fi
           dpkg-deb --info "${packages[0]}"
-          dpkg-deb --contents "${packages[0]}" | grep '/usr/bin/delima-desktop$' >/dev/null
+          dpkg-deb --contents "${packages[0]}"
           sudo apt-get install -y "./${packages[0]}"
+          mapfile -t executables < <(dpkg-query -L delima | grep '^/usr/bin/[^/]*$')
+          if [ "${#executables[@]}" -ne 1 ] || [ ! -x "${executables[0]}" ]; then echo "Expected one installed executable." >&2; exit 1; fi
+          printf 'DELIMA_INSTALLED_BINARY=%s\n' "${executables[0]}" >> "$GITHUB_ENV"
 
       - name: Smoke test desktop startup
         run: |
           dbus-run-session -- xvfb-run -a bash -c '
             set -eu
             export WEBKIT_DISABLE_COMPOSITING_MODE=1
-            /usr/bin/delima-desktop &
+            "$DELIMA_INSTALLED_BINARY" &
             app_pid=$!
             trap "kill $app_pid 2>/dev/null || true" EXIT
             for i in $(seq 1 30); do
