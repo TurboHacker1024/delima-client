@@ -86,6 +86,7 @@ export interface MessageViewModel {
   isOwn?: boolean;
   isEdited?: boolean;
   isRedacted?: boolean;
+  isMembershipActivity?: boolean;
   decryptionState?: "ready" | "loading" | "unavailable";
   decryptionExplanation?: string;
   attachment?: TimelineAttachment;
