@@ -26,7 +26,7 @@ Room admins can add HTTPS URL widgets and manage publishing, aliases, avatars, a
 
 ## Set your appearance and status
 
-Open **Settings**, then **Appearance**, to choose Light, Dark, Ocean, Paper, Teams, or System. Where the homeserver supports presence, the account menu offers **Online**, **Idle**, **Do not disturb**, and **Offline**. Online switches to Idle after five minutes without browser activity and returns to Online when activity resumes. Do not disturb pauses Delima’s browser alerts and is published as unavailable with a status message. Your homeserver can combine presence from multiple signed-in devices. Delima hides presence indicators for matrix.org accounts; other accounts show a dot only when presence is available.
+Open **Settings**, then **Appearance**, to choose a theme. Where the homeserver supports presence, the account menu offers **Online**, **Idle**, **Do not disturb**, and **Offline**. Online switches to Idle after five minutes without browser activity and returns to Online when activity resumes. Do not disturb pauses Delima’s browser alerts and is published as unavailable with a status message. Your homeserver can combine presence from multiple signed-in devices. Delima hides presence indicators for matrix.org accounts; other accounts show a dot only when presence is available.
 
 ## Manage your Matrix account
 

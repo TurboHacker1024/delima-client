@@ -1,6 +1,6 @@
 # Delima — Matrix chat for teams
 
-Delima is an open-source Matrix client for team messaging and collaboration, with a fast, Microsoft Teams-inspired interface. Use it in a browser or as a Windows or Linux desktop app to connect to a compatible Matrix homeserver. Delima supports direct messages, group chats, encrypted rooms, file sharing, and searchable chat history.
+Delima is an open-source Matrix client for team messaging and collaboration, with a fast, streamlined interface. Use it in a browser or as a Windows or Linux desktop app to connect to a compatible Matrix homeserver. Delima supports direct messages, group chats, encrypted rooms, file sharing, and searchable chat history.
 
 [Download Delima](https://github.com/TurboHacker1024/delima-client/releases/latest) · [Getting started](#getting-started) · [Features](#features) · [Self-hosting](docs/DEPLOYMENT.md) · [Documentation](#documentation)
 
@@ -17,7 +17,7 @@ You need a Matrix account on a compatible homeserver. Availability of sign-in me
 - **Team messaging:** Direct messages, group rooms, threads, mentions, replies, reactions, edits, polls, and pinned messages.
 - **Encrypted chat:** Matrix end-to-end encrypted rooms, device verification, and recovery of available message keys.
 - **Search and sharing:** Search people, rooms, messages, and file metadata; share files, images, and voice messages.
-- **A familiar workspace:** A Teams-inspired theme, keyboard shortcuts, notifications, room administration, and Spaces browsing.
+- **A familiar workspace:** Customizable themes, keyboard shortcuts, notifications, room administration, and Spaces browsing.
 - **Experimental extras:** Optional voice and video calls, screen sharing, and GIPHY search. Enable these in **Settings → Experimental features**. Calling also depends on client, browser, and homeserver support; see [calling setup](docs/CALLING.md).
 
 Delima supports one active account. Search coverage depends on available history and encryption keys, and file search does not search document contents. See [feature status](docs/PHASE_2_ROADMAP.md) and [troubleshooting](docs/KNOWN_LIMITATIONS.md) for limitations.
