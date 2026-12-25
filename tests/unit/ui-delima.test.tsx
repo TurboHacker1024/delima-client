@@ -2,6 +2,8 @@ import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DelimaApp } from "../../src/ui";
+import { buildConversationView, conversationToListItem } from "../../src/application/mappers";
+import type { Conversation, TimelineMessage } from "../../src/domain/models";
 import { DesktopUpdateContext } from "../../src/ui/DesktopUpdates";
 import { SettingsView } from "../../src/ui/SettingsView";
 import { UserPicker } from "../../src/ui/UserPicker";
@@ -184,6 +186,65 @@ describe("Delima UI", () => {
     expect(screen.getByRole("dialog", { name: "Design crew" })).toHaveTextContent(
       "Reviewing designs",
     );
+  });
+
+  it("opens chat options from the button and context menu and mutes the chosen room", async () => {
+    const change = vi.fn().mockResolvedValue(undefined);
+    render(<DelimaApp view={signedInView()} actions={actions({ onRoomNotificationModeChange: change })} />);
+    fireEvent.click(screen.getByRole("button", { name: "More options for Design crew" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mute notifications (mentions only)" }));
+    await waitFor(() => expect(change).toHaveBeenCalledWith("design", "mentions"));
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Options for Design crew" })).not.toBeInTheDocument());
+    fireEvent.contextMenu(screen.getByRole("option", { name: /Design crew/ }));
+    expect(screen.getByRole("menuitem", { name: "Mute notifications (mentions only)" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("menuitem", { name: "Mute notifications (mentions only)" }), { key: "Escape" });
+    expect(screen.queryByRole("menu", { name: "Options for Design crew" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the mute menu open and reports a rejected update", async () => {
+    const change = vi.fn().mockRejectedValue(new Error("server unavailable"));
+    render(<DelimaApp view={signedInView()} actions={actions({ onRoomNotificationModeChange: change })} />);
+    fireEvent.click(screen.getByRole("button", { name: "More options for Design crew" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mute notifications (mentions only)" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t update notifications");
+    expect(screen.getByRole("menuitem", { name: "Mute notifications (mentions only)" })).toBeInTheDocument();
+    expect(screen.queryByTitle("Notifications limited")).not.toBeInTheDocument();
+  });
+
+  it("shows known presence on message avatars and hides unknown presence", () => {
+    const base = signedInView();
+    const view = signedInView({ activeConversation: { ...base.activeConversation!, participantPresence: [{ userId: "@morgan:example.org", name: "Morgan Lee", state: "available" }] } });
+    const { rerender } = render(<DelimaApp view={view} actions={actions()} />);
+    expect(document.querySelector('[title="Morgan Lee · Available"]')).toBeInTheDocument();
+    rerender(<DelimaApp view={{ ...view, activeConversation: { ...view.activeConversation!, participantPresence: [{ userId: "@morgan:example.org", name: "Morgan Lee", state: "unknown" }] } }} actions={actions()} />);
+    expect(document.querySelector('[title="Morgan Lee · Available"]')).not.toBeInTheDocument();
+  });
+
+  it("hides cached matrix.org indicators in the chat list, header, messages and details", () => {
+    const room: Conversation = { id: "!room:test", name: "Alice", isDirect: true, participantCount: 2, membersComplete: true,
+      participantNames: ["Alice"], participantPresence: [{ userId: "@alice:matrix.org", name: "Alice", state: "offline" }],
+      membership: "joined", isEncrypted: false, isMuted: false, unreadCount: 0, mentionCount: 0, hasDraft: false, hasFailedSend: false };
+    const message: TimelineMessage = { id: "$message", eventId: "$message", roomId: room.id, senderId: "@alice:matrix.org", senderName: "Alice",
+      timestamp: Date.now(), kind: "text", body: "Hello", deliveryState: "sent", sendAttempt: 1, isEdited: false, isHighlight: false };
+    const view = signedInView({ conversations: [conversationToListItem(room)], activeConversationId: room.id,
+      activeConversation: buildConversationView(room, [message], "@alex:example.org") });
+    const { rerender } = render(<DelimaApp view={view} actions={actions({ onOpenConversationDetails: vi.fn() })} />);
+    expect(document.querySelector('[title="Alice · Offline"]')).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Alice" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Conversation details" }));
+    expect(within(screen.getByRole("dialog", { name: "Alice" })).getByText("Member")).toBeInTheDocument();
+    const otherRoom = { ...room, participantPresence: [{ userId: "@alice:example.org", name: "Alice", state: "offline" as const }] };
+    rerender(<DelimaApp view={{ ...view, conversations: [conversationToListItem(otherRoom)], activeConversation: buildConversationView(otherRoom, [message], "@alex:example.org") }} actions={actions({ onOpenConversationDetails: vi.fn() })} />);
+    expect(document.querySelector('[title="Alice · Offline"]')).toBeInTheDocument();
+  });
+
+  it("hides the account presence dot for matrix.org", () => {
+    const base = signedInView();
+    const view = { ...base, profile: { ...base.profile, accountAddress: "@alex:matrix.org" } };
+    render(<DelimaApp view={view} actions={actions()} />);
+    const account = screen.getByRole("button", { name: "Open account menu" });
+    expect(within(account).getByTitle("Alex Rivera")).toBeInTheDocument();
+    expect(within(account).queryByTitle("Alex Rivera · Available")).not.toBeInTheDocument();
   });
 
   it("announces typing while composing and clears it on blur", () => {

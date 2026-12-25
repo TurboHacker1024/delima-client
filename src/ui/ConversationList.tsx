@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyboardEvent, memo, useMemo, useRef } from "react";
+import { KeyboardEvent, memo, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
   AlertCircle,
@@ -8,6 +8,8 @@ import {
   FilePenLine,
   LockKeyhole,
   MessageSquarePlus,
+  Ellipsis,
+  BellOff,
   Search,
 } from "lucide-react";
 import { Avatar } from "./Avatar";
@@ -18,21 +20,29 @@ import styles from "./DelimaApp.module.css";
 interface ConversationListProps {
   conversations: readonly ConversationListItemViewModel[];
   selectedId?: string;
+  notificationModes?: Readonly<Record<string, "all" | "mentions" | "off">>;
+  globalNotificationMode?: "all" | "mentions" | "off";
   loading?: boolean;
   error?: string;
   onOpen(conversationId: string): void;
   onNewConversation?(): void;
   onRetry?(): void;
+  onMuteChange?(id: string, muted: boolean): Promise<void>;
+  onOpenDetails?(id: string): void;
 }
 
 export const ConversationList = memo(function ConversationList({
   conversations,
   selectedId,
+  notificationModes,
+  globalNotificationMode,
   loading,
   error,
   onOpen,
   onNewConversation,
   onRetry,
+  onMuteChange,
+  onOpenDetails,
 }: ConversationListProps) {
   const buttonRefs = useRef(new Map<string, HTMLButtonElement>());
   const active = useMemo(() => conversations.filter(({ isArchived }) => !isArchived), [conversations]);
@@ -104,11 +114,14 @@ export const ConversationList = memo(function ConversationList({
             {filtered.map((conversation, index) => (
               <ConversationRow
                 key={conversation.id}
+                onMuteChange={onMuteChange}
+                onOpenDetails={onOpenDetails}
                 ref={(element) => {
                   if (element) buttonRefs.current.set(conversation.id, element);
                   else buttonRefs.current.delete(conversation.id);
                 }}
                 conversation={conversation}
+                muted={(notificationModes?.[conversation.id] ?? (conversation.isMuted ? "off" : globalNotificationMode ?? "all")) !== "all"}
                 selected={conversation.id === selectedId}
                 tabIndex={conversation.id === selectedId || (!hasSelection && index === 0) ? 0 : -1}
                 onOpen={onOpen}
@@ -125,20 +138,37 @@ export const ConversationList = memo(function ConversationList({
 interface ConversationRowProps {
   conversation: ConversationListItemViewModel;
   selected: boolean;
+  muted: boolean;
   tabIndex: number;
   onOpen(conversationId: string): void;
   onKeyDown(event: KeyboardEvent<HTMLButtonElement>): void;
+  onMuteChange?(id: string, muted: boolean): Promise<void>;
+  onOpenDetails?(id: string): void;
   ref?: (element: HTMLButtonElement | null) => void;
 }
 
 const ConversationRow = memo(function ConversationRow({
   conversation,
   selected,
+  muted,
   tabIndex,
   onOpen,
   onKeyDown,
+  onMuteChange,
+  onOpenDetails,
   ref,
 }: ConversationRowProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: PointerEvent) => { if (!rowRef.current?.contains(event.target as Node)) setMenuOpen(false); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menuOpen]);
   const hasUnread = Boolean(conversation.unreadCount && conversation.unreadCount > 0);
   const hasMention = Boolean(conversation.mentionCount && conversation.mentionCount > 0);
   const updatedAt = conversation.updatedAt;
@@ -157,22 +187,26 @@ const ConversationRow = memo(function ConversationRow({
         : conversation.presence === "dnd" ? "Do not disturb" : undefined;
 
   return (
+    <div ref={rowRef} className={styles.conversationRowWrap} role="none" onContextMenu={onMuteChange ? (event) => { event.preventDefault(); setMenuOpen(true); } : undefined} onKeyDown={(event) => { if (event.key === "Escape") { setMenuOpen(false); rowRef.current?.querySelector<HTMLButtonElement>('[role="option"]')?.focus(); } }}>
     <button
       ref={ref}
       type="button"
       role="option"
       aria-selected={selected}
-      aria-label={`${conversation.name}${presenceLabel ? `, ${presenceLabel}` : ""}${hasMention ? `, ${conversation.mentionCount} mentions` : hasUnread ? `, ${conversation.unreadCount} unread` : ""}`}
+      aria-label={`${conversation.name}${presenceLabel ? `, ${presenceLabel}` : ""}${muted ? ", notifications limited" : ""}${hasMention ? `, ${conversation.mentionCount} mentions` : hasUnread ? `, ${conversation.unreadCount} unread` : ""}`}
       className={`${styles.conversationRow} ${selected ? styles.conversationSelected : ""} ${hasUnread ? styles.conversationUnread : ""}`}
       tabIndex={tabIndex}
       onClick={() => onOpen(conversation.id)}
       onKeyDown={onKeyDown}
     >
-      <Avatar
-        name={conversation.name}
-        src={conversation.avatarUrl}
-        presence={conversation.presence === "unknown" ? undefined : conversation.presence}
-      />
+      <span className={styles.chatAvatarWrap}>
+        <Avatar
+          name={conversation.name}
+          src={conversation.avatarUrl}
+          presence={conversation.presence === "unknown" ? undefined : conversation.presence}
+        />
+        {muted ? <span className={styles.mutedIndicator} title="Notifications limited"><BellOff aria-hidden="true" /></span> : null}
+      </span>
       <span className={styles.conversationCopy}>
         <span className={styles.conversationTopline}>
           <span className={styles.conversationName} title={conversation.name}>
@@ -205,6 +239,13 @@ const ConversationRow = memo(function ConversationRow({
         </span>
       </span>
     </button>
+    {onMuteChange ? <button ref={menuButtonRef} type="button" className={styles.conversationMenuButton} aria-label={`More options for ${conversation.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}><Ellipsis aria-hidden="true" /></button> : null}
+    {menuOpen && onMuteChange ? <div className={styles.conversationQuickMenu} role="menu" aria-label={`Options for ${conversation.name}`}>
+      <button type="button" role="menuitem" disabled={busy} onClick={() => { setBusy(true); setError(false); void onMuteChange(conversation.id, !muted).then(() => { setMenuOpen(false); menuButtonRef.current?.focus(); }).catch(() => setError(true)).finally(() => setBusy(false)); }}>{busy ? "Saving…" : muted ? "Unmute notifications" : "Mute notifications (mentions only)"}</button>
+      {onOpenDetails ? <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onOpenDetails(conversation.id); }}>Chat details</button> : null}
+      {error ? <span role="alert">Couldn’t update notifications. Try again.</span> : null}
+    </div> : null}
+    </div>
   );
 });
 

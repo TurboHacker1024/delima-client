@@ -94,3 +94,8 @@ export async function sendDesktopNotification(title: string, body: string): Prom
   if (!isTauri()) return;
   sendNotification({ title, body });
 }
+
+export async function setDesktopUnreadCount(count: number): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("set_tray_unread", { count }).catch(() => undefined);
+}

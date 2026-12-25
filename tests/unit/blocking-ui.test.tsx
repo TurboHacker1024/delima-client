@@ -112,7 +112,7 @@ describe("blocking privacy UI", () => {
     await waitFor(() =>
       expect(onSetUserBlocked).toHaveBeenCalledWith(BLOCKED_USER_ID, false),
     );
-    expect(screen.getByText(/When you block someone, Delima shows you as offline/u)).toBeInTheDocument();
+    expect(screen.getByText(/Blocking someone does not hide your status/u)).toHaveTextContent("They may still see your presence and profile");
   });
 
   it("makes a blocked direct chat non-interactive and offers a precise unblock", async () => {

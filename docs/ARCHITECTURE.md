@@ -45,7 +45,7 @@ The controller owns the gateway, subscriptions, and persistence. Pass normalized
 
 The gateway reconciles the cached block list with Matrix `m.ignored_user_list`. Filtering applies to timelines, replies, reactions, receipts, search, Activity, invitations, and alerts. Blocking removes the sender’s local search documents and cached messages. It does not erase server events or revoke access to shared rooms.
 
-Blocked direct chats become read-only. Shared rooms remain writable, but Delima suppresses typing and requests only private receipts where supported. Presence stays offline until the block list is known and empty.
+Blocked direct chats become read-only. Shared rooms remain writable, but Delima suppresses typing and requests only private receipts where supported. Presence follows the selected account status even while the block list is unknown or nonempty; blocked users may still see it depending on the homeserver.
 
 ## Messages and media
 

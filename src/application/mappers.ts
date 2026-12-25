@@ -9,6 +9,7 @@ import type {
   TimelineMessage,
 } from "@/src/domain/models";
 import { isUnreadEligibleMessage } from "@/src/domain/unread";
+import { supportsPresenceIndicator } from "@/src/domain/presence";
 import {
   canEditMessage,
   canReactToMessage,
@@ -74,7 +75,8 @@ function directConversationPresence(
   participantCount: number | undefined,
 ) {
   if (participantCount !== 2) return undefined;
-  return conversation.participantPresence?.[0];
+  const participant = conversation.participantPresence?.[0];
+  return participant && supportsPresenceIndicator(participant.userId) ? participant : undefined;
 }
 
 function presenceLabel(state: NonNullable<Conversation["participantPresence"]>[number]["state"]): string {
@@ -235,6 +237,12 @@ export function buildConversationView(
           .slice(receiptIndex + 1)
           .find((message) => isUnreadEligibleMessage(message, currentUserId))
       : undefined;
+  // A receipt outside the loaded window does not prove every loaded message is unread.
+  // Bound GIF autoplay by the server's unread count when there is no known position.
+  const fallbackUnreadCount = Number.isFinite(conversation.unreadCount) ? Math.max(0, Math.floor(conversation.unreadCount)) : 0;
+  const gifFirstUnread = receiptIndex >= 0 ? firstUnread : fallbackUnreadCount > 0
+    ? messages.filter((message) => isUnreadEligibleMessage(message, currentUserId)).slice(-fallbackUnreadCount)[0]
+    : undefined;
   return {
     id: conversation.id,
     name: conversation.name,
@@ -258,7 +266,12 @@ export function buildConversationView(
               ? conversation.participantNames.join(", ") || "Just you"
               : participantSummary(participantCount),
     ...(directPresence ? { presence: directPresence.state } : {}),
-    participantPresence: conversation.participantPresence,
+    participantPresence: conversation.participantPresence?.map((participant) => {
+      if (supportsPresenceIndicator(participant.userId)) return participant;
+      const { statusMessage: _statusMessage, ...rest } = participant;
+      void _statusMessage;
+      return { ...rest, state: "unknown" as const };
+    }),
     typingParticipants: conversation.typingParticipants,
     blockedParticipantIds: conversation.blockedParticipantIds,
     blockedMembershipUnknown: conversation.blockedMembershipUnknown,
@@ -270,6 +283,7 @@ export function buildConversationView(
       Boolean(message.eventId && canModerate?.(message.eventId)),
     )),
     firstUnreadMessageId: firstUnread?.id,
+    gifFirstUnreadMessageId: gifFirstUnread?.id,
     draft,
     historyState: "idle",
     timelineState: "ready",

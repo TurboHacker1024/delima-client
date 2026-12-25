@@ -516,9 +516,9 @@ export function SettingsView({
               }} />
             </label>
             <label className={styles.toggleRow}>
-              <span><strong>Use private read receipts</strong><small>Sync your read position with Matrix without showing others what you’ve read.</small></span>
-              <input type="checkbox" role="switch" checked={settings.privacy.privateReceipts} onChange={(event) => {
-                if (settings.privacy) onPrivacyChange({ ...settings.privacy, privateReceipts: event.currentTarget.checked });
+              <span><strong>Send read receipts</strong><small>Let others see when you’ve read messages. When off, your read position is synced privately.</small></span>
+              <input type="checkbox" role="switch" checked={!settings.privacy.privateReceipts} onChange={(event) => {
+                if (settings.privacy) onPrivacyChange({ ...settings.privacy, privateReceipts: !event.currentTarget.checked });
               }} />
             </label>
           </div> : null}
@@ -596,7 +596,7 @@ export function SettingsView({
             {blockedUserError ? <p className={styles.blockedPeopleError} role="alert"><AlertCircle aria-hidden="true" />{blockedUserError}</p> : null}
             <div className={styles.blockingNotice}>
               <ShieldAlert aria-hidden="true" />
-              <p>When you block someone, Delima shows you as offline and sends private read receipts in shared rooms. People in those rooms can still see your profile and the messages you send there.</p>
+              <p>Blocking someone does not hide your status. They may still see your presence and profile, and messages you send in shared rooms. Delima uses private read receipts in shared rooms with blocked people, where supported.</p>
             </div>
           </div>
         </section>

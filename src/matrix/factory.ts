@@ -78,8 +78,8 @@ export class OfficialMatrixClientFactory implements MatrixClientFactory {
     const homeserver = new URL(options.baseUrl);
     const sdkClient = createClient({
       baseUrl: options.baseUrl,
-      // Keep the first poll private until account data is known. The SDK's
-      // disablePresence option would pin every later poll to offline as well.
+      // The gateway sets the selected status before sync starts and can update
+      // this policy without pinning later polls to a single presence value.
       fetchFn: (resource, init) => {
         if (resource instanceof URL || typeof resource === "string") {
           const url = new URL(resource, homeserver);

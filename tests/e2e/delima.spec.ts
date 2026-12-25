@@ -487,6 +487,7 @@ test("Unicode emoji, image attachments, and theme preferences work together", as
 });
 
 test("GIPHY search shares a normal Matrix link and opens its preview on demand", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("delima:experimental:gifs", "true"));
   const gif = {
     id: "bright123",
     title: "Bright celebration",
@@ -575,7 +576,7 @@ test("Stage 2 attachments, people search, invitations, and room controls work to
 
   await page.getByRole("button", { name: "Conversation details" }).click();
   let details = page.getByRole("dialog", { name: "Maya Chen" });
-  await details.getByRole("radio", { name: /Muted/u }).check();
+  await details.getByRole("radio", { name: /Notifications off/u }).check();
   await details.getByRole("searchbox", { name: "Find a person" }).fill("Marcus");
   await details.getByRole("button", { name: /Marcus Webb/u }).click();
   await expect(details).toContainText("Invitation sent to Marcus Webb.");
@@ -583,7 +584,7 @@ test("Stage 2 attachments, people search, invitations, and room controls work to
 
   await page.getByRole("button", { name: "Conversation details" }).click();
   details = page.getByRole("dialog", { name: "Maya Chen" });
-  await expect(details.getByRole("radio", { name: /Muted/u })).toBeChecked();
+  await expect(details.getByRole("radio", { name: /Notifications off/u })).toBeChecked();
   await details.getByRole("button", { name: "Done" }).click();
 
   const invitationBanner = page.getByRole("complementary", { name: "Pending chat invitations" });
@@ -722,7 +723,7 @@ test("blocking hides a person across chats and locks their direct conversation",
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Privacy" }).click();
   await page.getByRole("switch", { name: /Send typing indicators/ }).uncheck();
-  await page.getByRole("switch", { name: /Use private read receipts/ }).check();
+  await page.getByRole("switch", { name: /Send read receipts/ }).uncheck();
   await page
     .getByRole("textbox", { name: "Matrix account address" })
     .fill("@jordan:delima.local");
@@ -747,7 +748,7 @@ test("blocking hides a person across chats and locks their direct conversation",
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Privacy" }).click();
   await expect(page.getByRole("switch", { name: /Send typing indicators/ })).not.toBeChecked();
-  await expect(page.getByRole("switch", { name: /Use private read receipts/ })).toBeChecked();
+  await expect(page.getByRole("switch", { name: /Send read receipts/ })).not.toBeChecked();
   await page
     .getByRole("button", { name: "Unblock @jordan:delima.local" })
     .click();
@@ -848,4 +849,158 @@ test("chat stays pinned through previews, edits and composer resizing but respec
   await latest.evaluate((row) => { row.style.paddingBottom = "145px"; });
   await expect.poll(bottomGap).toBeGreaterThan(300);
   await expect(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+});
+
+test("inline editing remains usable in a narrow conversation", async ({ page }) => {
+  await signIn(page);
+  await conversationOption(page, "Product design").click();
+  await page.setViewportSize({ width: 700, height: 1000 });
+  const own = page.locator('[data-message-id="$design-3"]');
+  await own.focus();
+  await own.press("F10");
+  await own.getByRole("button", { name: "Edit message" }).focus();
+  await own.getByRole("button", { name: "Edit message" }).press("Enter");
+  const editor = own.getByRole("textbox", { name: "Edit message" });
+  const box = await editor.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.width).toBeGreaterThan(350);
+  expect(box!.height).toBeGreaterThanOrEqual(120);
+  await editor.fill("A message edited in a narrow window");
+  await own.getByRole("button", { name: "Save" }).click();
+  await expect(own).toContainText("A message edited in a narrow window");
+});
+
+test("GIF attachments can be paused and stop playing when switching chats", async ({ page }) => {
+  await signIn(page);
+  const log = page.getByRole("log", { name: "Messages in Product design" });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "animation.gif",
+    mimeType: "image/gif",
+    buffer: await (await import("node:fs/promises")).readFile("tests/fixtures/animated.gif"),
+  });
+  await page.getByRole("button", { name: "Send attachment" }).click();
+  const play = log.getByRole("button", { name: "Play animation.gif", exact: true });
+  await expect(play).toBeVisible();
+  const image = log.getByRole("img", { name: "animation.gif" });
+  await expect(image).toBeVisible();
+  const stillSource = await image.getAttribute("src");
+  expect(stillSource).toMatch(/^blob:/u);
+  await play.click();
+  await expect(log.getByRole("button", { name: "Pause animation.gif" })).toBeVisible();
+  expect(await image.getAttribute("src")).not.toBe(stillSource);
+  await log.getByRole("button", { name: "Pause animation.gif" }).click();
+  await expect(log.getByRole("button", { name: "Play animation.gif", exact: true })).toBeVisible();
+  expect(await image.getAttribute("src")).toBe(stillSource);
+  await log.getByRole("button", { name: "Play animation.gif", exact: true }).click();
+  await conversationOption(page, "Operations").click();
+  await conversationOption(page, "Product design").click();
+  await expect(page.getByRole("button", { name: "Play animation.gif", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Enlarge animation.gif" }).click();
+  const enlarged = page.getByRole("dialog", { name: "animation.gif" });
+  await expect(enlarged).toBeVisible();
+  const enlargedImage = enlarged.getByRole("img", { name: "animation.gif" });
+  const playingSource = await enlargedImage.getAttribute("src");
+  await enlarged.getByRole("button", { name: "Pause GIF" }).click();
+  expect(await enlargedImage.getAttribute("src")).not.toBe(playingSource);
+  await enlarged.getByRole("button", { name: "Play GIF" }).click();
+  expect(await enlargedImage.getAttribute("src")).toBe(playingSource);
+  await enlarged.getByRole("button", { name: "Pause GIF" }).click();
+  await enlarged.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("button", { name: "Play animation.gif", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Play animation.gif", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Pause animation.gif" })).toBeVisible();
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Play animation.gif", exact: true })).toBeVisible();
+});
+
+test("unread GIF playback stops on a still frame and a click plays continuously", async ({ page }) => {
+  // Shorten only the GIF's 30-second timer so this exercises the real browser path quickly.
+  await page.addInitScript(() => {
+    const realSetTimeout = window.setTimeout.bind(window);
+    window.setTimeout = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
+      realSetTimeout(handler, timeout === 30_000 ? 2_000 : timeout, ...args)) as typeof window.setTimeout;
+  });
+  await signIn(page);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "received.gif", mimeType: "image/gif",
+    buffer: await (await import("node:fs/promises")).readFile("tests/fixtures/animated.gif"),
+  });
+  await page.getByRole("button", { name: "Send attachment" }).click();
+  const article = page.getByRole("article").filter({ hasText: "received.gif" });
+  await expect(article.getByRole("button", { name: "Play received.gif", exact: true })).toBeVisible();
+  const messageId = await article.getAttribute("data-message-id");
+  expect(messageId).toBeTruthy();
+  await conversationOption(page, "Operations").click();
+  // Simulate an unread event recorded before Matrix advances its receipt.
+  await page.evaluate((id) => {
+    const key = `delima:gif-playback:v1:${encodeURIComponent("@alex:delima.local")}`;
+    localStorage.setItem(key, JSON.stringify([[JSON.stringify(["!design:delima.local", id]), "pending"]]));
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+  }, messageId);
+  await conversationOption(page, "Product design").click();
+  const active = page.getByRole("article").filter({ hasText: "received.gif" });
+  const image = active.getByRole("img", { name: "received.gif" });
+  await expect(active.getByRole("button", { name: "Pause received.gif" })).toBeVisible();
+  const animatedSource = await image.getAttribute("src");
+  const firstFrame = await image.screenshot();
+  await expect.poll(async () => (await image.screenshot()).equals(firstFrame), { timeout: 1_500, intervals: [100] }).toBe(false);
+  await expect(active.getByRole("button", { name: "Play received.gif", exact: true })).toBeVisible({ timeout: 5_000 });
+  expect(await image.getAttribute("src")).not.toBe(animatedSource);
+  const stillFrame = await image.screenshot();
+  await page.waitForTimeout(650);
+  expect((await image.screenshot()).equals(stillFrame)).toBe(true);
+  await active.getByRole("button", { name: "Play received.gif", exact: true }).click();
+  await expect(active.getByRole("button", { name: "Pause received.gif" })).toBeVisible();
+  await page.waitForTimeout(2_300);
+  await expect(active.getByRole("button", { name: "Pause received.gif" })).toBeVisible();
+  await active.getByRole("button", { name: "Pause received.gif" }).click();
+  await expect(active.getByRole("button", { name: "Play received.gif", exact: true })).toBeVisible();
+});
+
+test("chat mute switches between mentions only and all notifications", async ({ page }) => {
+  await signIn(page);
+  const chat = conversationOption(page, "Product design");
+  const options = page.getByRole("button", { name: "More options for Product design" });
+  await page.locator("body").click({ position: { x: 2, y: 2 } });
+  await page.mouse.move(0, 0);
+  await expect(options).toHaveCSS("opacity", "0");
+  await chat.hover();
+  await expect(options).toHaveCSS("opacity", "1");
+  await options.click();
+  await page.getByRole("menuitem", { name: "Mute notifications (mentions only)" }).click();
+  await expect(conversationOption(page, "Product design")).toHaveAttribute("aria-label", /notifications limited/);
+  await expect(page.locator('[title="Notifications limited"]')).toBeVisible();
+  await options.click();
+  await expect(page.getByRole("menuitem", { name: "Unmute notifications" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Unmute notifications" }).click();
+  await expect(conversationOption(page, "Product design")).not.toHaveAttribute("aria-label", /notifications limited/);
+  await expect(page.locator('[title="Notifications limited"]')).toHaveCount(0);
+  await options.click();
+  await expect(page.getByRole("menuitem", { name: "Mute notifications (mentions only)" })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Mute notifications (mentions only)" }).click();
+  await expect(page.locator('[title="Notifications limited"]')).toBeVisible();
+  await page.reload();
+  await expect(conversationOption(page, "Product design")).toHaveAttribute("aria-label", /notifications limited/);
+  await conversationOption(page, "Product design").hover();
+  await options.click();
+  await page.getByRole("menuitem", { name: "Unmute notifications" }).click();
+  await expect(page.locator('[title="Notifications limited"]')).toHaveCount(0);
+});
+
+test("returning to the chat list pauses a GIF in a narrow layout", async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 700, height: 900 });
+  const chat = conversationOption(page, "Product design");
+  if (await chat.isVisible()) await chat.click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "narrow.gif", mimeType: "image/gif",
+    buffer: await (await import("node:fs/promises")).readFile("tests/fixtures/animated.gif"),
+  });
+  await page.getByRole("button", { name: "Send attachment" }).click();
+  await page.getByRole("button", { name: "Play narrow.gif", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Pause narrow.gif" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to conversations" }).click();
+  await conversationOption(page, "Product design").click();
+  await expect(page.getByRole("button", { name: "Play narrow.gif", exact: true })).toBeVisible();
 });

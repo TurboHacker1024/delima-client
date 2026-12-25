@@ -15,6 +15,7 @@ import {
 import { themeOptions } from "./themes";
 import { Avatar } from "./Avatar";
 import { accountStatuses, accountStatusLabels, type AccountStatus } from "@/src/domain/account-status";
+import { supportsPresenceIndicator } from "@/src/domain/presence";
 import { GlobalSearch } from "./GlobalSearch";
 import type {
   ConnectionViewModel,
@@ -191,7 +192,7 @@ export function TopBar({
               }
             }}
           >
-            <Avatar name={profile.displayName} src={profile.avatarUrl} size="small" presence={presence} />
+            <Avatar name={profile.displayName} src={profile.avatarUrl} size="small" presence={unsupportedPresence || !supportsPresenceIndicator(profile.accountAddress) ? undefined : presence} />
             <ChevronDown aria-hidden="true" />
             <span className={styles.srOnly}>Open account menu</span>
           </button>

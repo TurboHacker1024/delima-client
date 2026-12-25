@@ -5,6 +5,8 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
   const room = "!workspace:example.test";
   const space = "!space:example.test";
   const group = "!group:example.test";
+  const matrixRoom = "!matrix:example.test";
+  const matrixUser = "@person:matrix.org";
   const invited = "!invited:example.test";
   const user = "@alex:example.test";
   const sender = "@jamie:example.test";
@@ -39,6 +41,7 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
     events: [{ type: "m.presence", sender, content: { presence, status_msg: status } }],
   });
   let keyword = "";
+  let roomActions: unknown[] | undefined;
   let invitationState: "waiting" | "invited" | "declined" = "waiting";
 
   await page.route(`${server}/**`, async (route) => {
@@ -69,7 +72,7 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
       if (since) {
         if (presenceRevision !== sentPresenceRevision) {
           sentPresenceRevision = presenceRevision;
-          return respond({ next_batch: `presence-${presenceRevision}`, presence: remotePresence("unavailable", presenceRevision === 1 ? "Do not disturb" : undefined) });
+          return respond({ next_batch: `presence-${presenceRevision}`, presence: remotePresence(presenceRevision === 3 ? "offline" : "unavailable", presenceRevision === 1 ? "Do not disturb" : undefined) });
         }
         if (invitationState === "invited" && since !== "invited") return respond({
           next_batch: "invited",
@@ -87,8 +90,17 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
         });
         return respond({ next_batch: since, rooms: {} });
       }
-      return respond({ next_batch: "fixture", presence: remotePresence("online"), rooms: { join: {
+      return respond({ next_batch: "fixture", presence: { events: [
+        ...remotePresence("online").events,
+        { type: "m.presence", sender: matrixUser, content: { presence: "offline" } },
+      ] }, rooms: { join: {
         [room]: { state: { events: state }, timeline: { events: [root], limited: false }, summary: { "m.joined_member_count": 2 } },
+        [matrixRoom]: { state: { events: [
+          event("matrix-create", "m.room.create", { room_version: "11" }, user, "", matrixRoom),
+          event("matrix-name", "m.room.name", { name: "Matrix.org person" }, user, "", matrixRoom),
+          event("matrix-self", "m.room.member", { membership: "join", displayname: "Alex" }, user, user, matrixRoom),
+          event("matrix-person", "m.room.member", { membership: "join", displayname: "Matrix person" }, matrixUser, matrixUser, matrixRoom),
+        ] }, timeline: { events: [], limited: false }, summary: { "m.joined_member_count": 2 } },
         [space]: { state: { events: [
           event("space-name", "m.room.name", { name: "Project Space" }, user, "", space),
           event("space-alex", "m.room.member", { membership: "join" }, user, user, space),
@@ -116,7 +128,17 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
     if (path.endsWith("/members")) return respond({ chunk: state.filter(({ type }) => type === "m.room.member") });
     if (path.endsWith("/m.room.pinned_events") && method === "GET") return respond({ pinned: [] });
     if (path.endsWith("/keys/upload")) return respond({ one_time_key_counts: {} });
+    if (path.endsWith(`/pushrules/global/room/${room}/actions`) && method === "PUT") {
+      roomActions = request.postDataJSON().actions;
+      return respond({});
+    }
+    if (path.endsWith(`/pushrules/global/room/${room}`)) {
+      if (method === "PUT") roomActions = request.postDataJSON().actions;
+      if (method === "DELETE") roomActions = undefined;
+      return respond({});
+    }
     if (path.endsWith("/pushrules/")) return respond({ global: {
+      room: roomActions ? [{ rule_id: room, enabled: true, default: false, actions: roomActions }] : [],
       content: keyword ? [{ rule_id: "keyword", pattern: keyword, enabled: true, actions: ["notify"] }] : [],
       override: [{ rule_id: ".m.rule.invite_for_me", default: true, enabled: true, actions: ["notify", { set_tweak: "sound", value: "default" }] }],
     } });
@@ -136,6 +158,19 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const chats = page.getByRole("listbox", { name: "Conversations" });
   await expect(chats.getByRole("option", { name: /^Workspace room, Available/u })).toBeVisible({ timeout: 12_000 });
+  const matrixChat = chats.getByRole("option", { name: /^Matrix\.org person/u });
+  await expect(matrixChat).toBeVisible();
+  await expect(matrixChat).not.toHaveAttribute("aria-label", /Offline/u);
+  await expect(matrixChat.locator('span[class*="presence_offline"]')).toHaveCount(0);
+  const chatAvatar = chats.locator('span[title="Workspace room · Available"]');
+  const chatPresence = chatAvatar.locator('span[class*="presence_available"]');
+  await expect(chatAvatar).toHaveCSS("width", "38px");
+  await expect(chatAvatar).toHaveCSS("height", "38px");
+  await expect(chatPresence).toHaveCSS("width", "16px");
+  await expect(chatPresence).toHaveCSS("height", "16px");
+  const ownAvatar = page.getByRole("button", { name: "Open account menu" }).locator('span[title="Alex · Available"]');
+  await expect(ownAvatar).toHaveCSS("width", "28px");
+  await expect(ownAvatar.locator('span[class*="presence_available"]')).toHaveCSS("width", "16px");
   await expect.poll(() => spaceTypeRequests).toBe(1);
   await expect(chats.getByRole("option", { name: /Project Space/u })).toHaveCount(0);
   await page.getByRole("button", { name: "Spaces and room directory" }).click();
@@ -149,10 +184,31 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
   await directory.getByRole("listitem").filter({ hasText: "Project Space" }).getByRole("button", { name: "Open" }).click();
   await expect(directory.getByRole("listitem").filter({ hasText: "Workspace room" })).toBeVisible();
   await directory.getByRole("button", { name: "Close" }).click();
-  expect(syncStates[0]).toBe("offline");
+  expect(syncStates[0]).toBe("online");
   await expect.poll(() => syncStates.at(-1)).toBe("online");
   await page.getByRole("button", { name: "Open account menu" }).click();
   const menu = page.getByRole("menu", { name: "Account menu" });
+  await expect(menu.getByRole("menuitemradio", { name: "Online" }).locator('span[class*="statusSwatch"]')).toHaveCSS("width", "16px");
+  await expect(menu.getByRole("menuitemradio", { name: "Online" }).locator('span[class*="statusSwatch"]')).toHaveCSS("height", "16px");
+  const glyph = async (name: string) => menu.getByRole("menuitemradio", { name, exact: true }).locator('span[class*="statusSwatch"]').evaluate((el) => {
+    const before = getComputedStyle(el, "::before");
+    const after = getComputedStyle(el, "::after");
+    return { before: before.content, beforeWidth: before.width, beforeHeight: before.height, beforeTransform: before.transform,
+      after: after.content, afterWidth: after.width, afterTransform: after.transform };
+  });
+  expect((await glyph("Online")).before).toBe("none");
+  expect(await glyph("Idle")).toMatchObject({ before: '""', beforeWidth: "2px", beforeHeight: "5px", after: '""', afterWidth: "4px" });
+  expect(await glyph("Do not disturb")).toMatchObject({ before: '""', beforeWidth: "8px", beforeHeight: "3px", after: "none" });
+  const offlineGlyph = await glyph("Offline");
+  expect(offlineGlyph).toMatchObject({ before: '""', beforeWidth: "8px", beforeHeight: "2px", after: '""' });
+  expect(offlineGlyph.beforeTransform).not.toBe(offlineGlyph.afterTransform);
+  await page.emulateMedia({ forcedColors: "active" });
+  const forcedColors = await menu.getByRole("menuitemradio", { name: "Offline", exact: true }).locator('span[class*="statusSwatch"]').evaluate((el) => ({
+    dot: getComputedStyle(el).backgroundColor,
+    mark: getComputedStyle(el, "::before").backgroundColor,
+  }));
+  expect(forcedColors.dot).not.toBe(forcedColors.mark);
+  await page.emulateMedia({ forcedColors: "none" });
   await menu.getByRole("menuitemradio", { name: "Do not disturb" }).click();
   await expect.poll(() => syncStates.at(-1)).toBe("unavailable");
   await expect.poll(() => requests.find(({ path, body }) =>
@@ -161,6 +217,13 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
   await expect(chats.getByRole("option", { name: /^Workspace room, Do not disturb/u })).toBeVisible();
   presenceRevision = 2;
   await expect(chats.getByRole("option", { name: /^Workspace room, Idle/u })).toBeVisible();
+  const awayDot = chats.locator('span[title="Workspace room · Idle"] span[class*="presence_away"]');
+  await expect(awayDot).toHaveCSS("width", "16px");
+  expect(await awayDot.evaluate((el) => getComputedStyle(el, "::before").height)).toBe("5px");
+  presenceRevision = 3;
+  await expect(chats.getByRole("option", { name: /^Workspace room, Offline/u })).toBeVisible();
+  const offlineDot = chats.locator('span[title="Workspace room · Offline"] span[class*="presence_offline"]');
+  expect(await offlineDot.evaluate((el) => getComputedStyle(el, "::before").width)).toBe("8px");
   await menu.getByRole("menuitemradio", { name: "Idle" }).click();
   await expect.poll(() => requests.filter(({ path }) => path.includes("/presence/")).at(-1)?.body)
     .toEqual({ presence: "unavailable", status_msg: "At my desk" });
@@ -172,6 +235,16 @@ test("uses a flat chat list, publishes presence, and manages Matrix room and acc
   await expect(menu.getByText("Your homeserver doesn’t support setting presence here.")).toBeVisible();
   await expect(menu.getByRole("menuitemradio", { name: "Do not disturb" })).toBeChecked();
   await page.keyboard.press("Escape");
+  await chats.getByRole("option", { name: /^Workspace room/u }).hover();
+  const quickMenu = page.getByRole("button", { name: "More options for Workspace room" });
+  await quickMenu.click();
+  await page.getByRole("menuitem", { name: "Mute notifications (mentions only)" }).click();
+  await expect.poll(() => roomActions).toEqual(["dont_notify"]);
+  await expect(chats.locator('[title="Notifications limited"]')).toBeVisible();
+  await quickMenu.click();
+  await page.getByRole("menuitem", { name: "Unmute notifications" }).click();
+  await expect.poll(() => roomActions).toEqual(["notify", { set_tweak: "sound", value: "default" }]);
+  await expect(chats.locator('[title="Notifications limited"]')).toHaveCount(0);
   await chats.getByRole("option", { name: /^Workspace room/u }).click();
   const message = page.getByRole("article").filter({ hasText: "A topic worth discussing" });
   await message.hover();

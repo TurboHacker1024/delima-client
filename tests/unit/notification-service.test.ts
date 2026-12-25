@@ -53,6 +53,17 @@ describe("BrowserNotificationService", () => {
     expect(requestPermission).not.toHaveBeenCalled();
   });
 
+  it("does not crash or mark an event delivered when the browser rejects a notification", () => {
+    class FailingNotification {
+      static permission = "granted";
+      constructor() { throw new Error("notifications unavailable"); }
+    }
+    vi.stubGlobal("Notification", FailingNotification);
+    const service = new BrowserNotificationService({ onOpen: vi.fn() });
+    expect(service.show(baseCandidate)).toEqual({ shouldNotify: false, reason: "delivery-failed" });
+    expect(service.decide(baseCandidate).reason).toBe("allowed");
+  });
+
   it("closes visible notifications from a newly blocked sender", () => {
     const closed: string[] = [];
     class TestNotification {

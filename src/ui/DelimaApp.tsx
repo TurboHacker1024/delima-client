@@ -39,6 +39,7 @@ import {
   checkDesktopUpdate,
   desktopAppVersion,
   installDesktopUpdate,
+  setDesktopUnreadCount,
   isDesktop,
   type DesktopUpdateInfo,
 } from "@/src/platform/desktop";
@@ -54,6 +55,7 @@ import { NewConversationDialog } from "./NewConversationDialog";
 import type { SettingsPage } from "./SettingsView";
 import { RecoveryDialog } from "./RecoveryDialog";
 import { Timeline, type TimelineScrollSnapshot } from "./Timeline";
+import { GifPlaybackStore } from "./gif-playback";
 import { TopBar } from "./TopBar";
 import { ToolDialog } from "./ToolDialog";
 import type {
@@ -87,6 +89,10 @@ const RoomTools = lazy(() => import("./WorkspaceTools").then(({ RoomTools }) => 
 const MessageTools = lazy(() => import("./WorkspaceTools").then(({ MessageTools }) => ({ default: MessageTools })));
 
 export function DelimaApp({ view, actions, brandName = "Delima" }: DelimaAppProps) {
+  const unreadCount = view.mode === "app"
+    ? view.conversations.reduce((total, conversation) => total + Math.max(0, conversation.unreadCount ?? 0), 0)
+    : 0;
+  useEffect(() => { void setDesktopUnreadCount(unreadCount); }, [unreadCount]);
   return (
     <DelimaErrorBoundary>
       <div className={styles.delimaRoot} data-theme={view.theme}>
@@ -158,6 +164,21 @@ function SignedInShell({
   const paneWidthRef = useRef(paneWidth);
   const resizeStart = useRef<{ pointerX: number; width: number } | undefined>(undefined);
   const [timelinePositionStore] = useState(() => new Map<string, TimelineScrollSnapshot>());
+  const [gifPlaybackStore] = useState(() => new GifPlaybackStore(view.profile.accountAddress));
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => { if (event.key === null || event.key === gifPlaybackStore.storageKey) gifPlaybackStore.synchronize(); };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [gifPlaybackStore]);
+  useEffect(() => {
+    if (view.section !== "chat" || mobilePane !== "list" || !view.activeConversationId) return;
+    const roomId = view.activeConversationId;
+    const narrow = window.matchMedia("(max-width: 820px)");
+    const pauseHiddenChat = () => { if (narrow.matches) gifPlaybackStore.pauseRoom(roomId); };
+    pauseHiddenChat();
+    narrow.addEventListener("change", pauseHiddenChat);
+    return () => narrow.removeEventListener("change", pauseHiddenChat);
+  }, [gifPlaybackStore, mobilePane, view.activeConversationId, view.section]);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const pendingComposerFocus = useRef<{ conversationId: string; origin: Element | null } | null>(null);
 
@@ -359,11 +380,15 @@ function SignedInShell({
               <ConversationList
                 conversations={view.conversations}
                 selectedId={view.activeConversationId}
+                notificationModes={view.settings.notifications.roomModes}
+                globalNotificationMode={view.settings.notifications.mode}
                 loading={view.isConversationListLoading}
                 error={view.conversationListError}
                 onOpen={openConversation}
                 onNewConversation={actions.onCreateConversation ? () => setNewConversationOpen(true) : undefined}
                 onRetry={actions.onRetryConnection}
+                onOpenDetails={(id) => { openConversation(id); setDetailsConversationId(id); actions.onOpenConversationDetails?.(id); }}
+                onMuteChange={actions.onRoomNotificationModeChange ? async (id, muted) => { await actions.onRoomNotificationModeChange!(id, muted ? "mentions" : "all"); } : undefined}
               />
             </div>
             <div
@@ -399,6 +424,7 @@ function SignedInShell({
                   blockedUserIds={security.blockedUserIds}
                   actions={actions}
                   timelinePositionStore={timelinePositionStore}
+                  gifPlaybackStore={gifPlaybackStore}
                   onBack={() => setMobilePane("list")}
                   onOpenDetails={() => {
                     setDetailsConversationId(view.activeConversation?.id);
@@ -526,6 +552,7 @@ function ConversationView({
   blockedUserIds,
   actions,
   timelinePositionStore,
+  gifPlaybackStore,
   onBack,
   onOpenDetails,
 }: {
@@ -538,10 +565,12 @@ function ConversationView({
   blockedUserIds?: readonly string[];
   actions: DelimaActions;
   timelinePositionStore: Map<string, TimelineScrollSnapshot>;
+  gifPlaybackStore: GifPlaybackStore;
   onBack(): void;
   onOpenDetails(): void;
 }) {
   const [replyTo, setReplyTo] = useState<ConversationViewModel["messages"][number]>();
+  useEffect(() => () => gifPlaybackStore.clearManualRoom(conversation.id), [gifPlaybackStore, conversation.id]);
   const callsEnabled = useExperimental("calls");
   const [callError, setCallError] = useState("");
   const [groupCallOpen, setGroupCallOpen] = useState(false);
@@ -653,6 +682,7 @@ function ConversationView({
       <Timeline
         conversation={conversation}
         positionStore={timelinePositionStore}
+        gifPlaybackStore={gifPlaybackStore}
         onLoadOlder={
           actions.onLoadOlderMessages && !conversation.isBlockedDirect
             ? loadOlder

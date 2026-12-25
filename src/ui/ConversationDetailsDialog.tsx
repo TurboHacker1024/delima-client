@@ -34,7 +34,7 @@ const roomModes: readonly { value: NotificationMode | "default"; label: string; 
   { value: "default", label: "Use global setting", detail: "Follow your main notification preference" },
   { value: "all", label: "All messages", detail: "Alert for every new message" },
   { value: "mentions", label: "Mentions only", detail: "Alert only when someone mentions you" },
-  { value: "off", label: "Muted", detail: "Do not show alerts for this conversation" },
+  { value: "off", label: "Notifications off", detail: "Do not show alerts for this conversation" },
 ];
 
 export function ConversationDetailsDialog({

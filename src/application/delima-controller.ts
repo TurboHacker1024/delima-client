@@ -842,6 +842,7 @@ export class DelimaController {
     applyThemePreference(theme);
     this.installWindowListeners();
     this.pendingNotificationTarget = this.notificationService.takeLaunchTarget();
+    await this.notificationService.refreshPermission();
     this.backgroundDelivery = await this.notificationService.prepareBackgroundDelivery();
 
     const finishCachedShell = diagnostics.mark("cached-shell");
@@ -1389,6 +1390,9 @@ export class DelimaController {
       this.storageUnavailable = true;
     }
     const settings = this.withStorageNotice(fixture.settings);
+    const notificationPermission = this.notificationService.permission();
+    settings.notifications.permission = notificationPermission === "unsupported" ? "denied" : notificationPermission;
+    settings.notifications.supported = notificationPermission !== "unsupported";
     settings.notifications.enabled =
       settings.notifications.permission === "granted" && this.notificationEnabled;
     settings.notifications.mode = this.notificationPreferences.mode;
@@ -5104,6 +5108,11 @@ export class DelimaController {
     if (!this.sessionSyncLeader || !this.notificationEnabled || !this.session || this.selectedStatus === "dnd") return;
     const conversation = this.conversations.find(({ id }) => id === roomId);
     if (!conversation) return;
+    const roomMode = this.notificationPreferences.roomModes[roomId] ??
+      (conversation.isMuted && this.notificationPreferences.mode !== "off" ? "mentions" : undefined);
+    const preferences = roomMode && !this.notificationPreferences.roomModes[roomId]
+      ? withRoomNotificationMode(this.notificationPreferences, roomId, roomMode)
+      : this.notificationPreferences;
     const state = useDelimaStore.getState();
     const activelyReading =
       state.view.mode === "app" &&
@@ -5113,16 +5122,17 @@ export class DelimaController {
     for (const message of messages) {
       if (
         !message.eventId ||
-        message.isNotifiable !== true ||
+        (message.isNotifiable !== true && roomMode !== "all" &&
+          !(roomMode === "mentions" && message.isHighlight)) ||
         !["text", "notice", "file", "image"].includes(message.kind)
       ) {
         continue;
       }
       const decision = decideAdvancedNotification({
-        preferences: this.notificationPreferences,
+        preferences,
         roomId,
         isHighlight: message.isHighlight,
-        isRoomMuted: conversation.isMuted,
+        isRoomMuted: false,
         activelyReading,
       });
       if (!decision.notify) continue;
@@ -5204,7 +5214,7 @@ export class DelimaController {
         state.setConversations(
           state.view.conversations.map((conversation) =>
             conversation.id === roomId
-              ? { ...conversation, isMuted: mode === "off" }
+              ? { ...conversation, isMuted: mode === "mentions" || mode === "off" }
               : conversation,
           ),
         );
@@ -5212,7 +5222,12 @@ export class DelimaController {
       return;
     }
     try {
-      await this.gateway?.setRoomMuted(roomId, mode === "off");
+      if (!this.gateway) throw new Error("An active Matrix session is required.");
+      if (this.gateway?.setRoomNotificationMode) {
+        await this.gateway.setRoomNotificationMode(roomId, mode);
+      } else {
+        await this.gateway?.setRoomMuted(roomId, mode === "mentions" || mode === "off");
+      }
     } catch (error) {
       this.notificationPreferences = previous;
       saveNotificationRules(previous);
@@ -5228,6 +5243,9 @@ export class DelimaController {
     settings.accountManagementUrl = this.session?.oauth?.accountManagementUrl;
     settings.usesDelegatedAuthentication = Boolean(this.session?.oauth);
     settings.privacy = this.privacy;
+    const notificationPermission = this.notificationService.permission();
+    settings.notifications.permission = notificationPermission === "unsupported" ? "denied" : notificationPermission;
+    settings.notifications.supported = notificationPermission !== "unsupported";
     settings.notifications.enabled =
       settings.notifications.permission === "granted" && this.notificationEnabled;
     settings.notifications.mode = this.notificationPreferences.mode;

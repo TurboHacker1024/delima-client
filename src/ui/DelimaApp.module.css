@@ -1014,12 +1014,25 @@
 .avatar_small { width: 28px; height: 28px; font-size: 8px; }
 .avatar_medium { width: 38px; height: 38px; }
 .avatar_large { width: 46px; height: 46px; font-size: 12px; }
-.presence { position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border: 2px solid var(--r-surface); border-radius: 50%; background: var(--r-text-faint); }
+.presence { position: absolute; right: -1px; bottom: -1px; width: 16px; height: 16px; border: 2px solid var(--r-surface); border-radius: 50%; background: var(--r-text-faint); }
 .presence_available { background: var(--r-success); }
 .presence_away { background: var(--r-warning); }
 .presence_dnd { background: var(--r-error); }
-.statusSwatch { width: 10px; height: 10px; border-radius: 50%; margin-inline: 3px; }
+.statusSwatch { position: relative; width: 16px; height: 16px; flex: 0 0 auto; border-radius: 50%; margin-inline: 3px; }
 .presence_offline { background: var(--r-text-faint); }
+/* The status glyphs keep the states distinct without relying on color. */
+.presence_away::before,
+.presence_away::after,
+.presence_dnd::before,
+.presence_offline::before,
+.presence_offline::after { content: ""; position: absolute; left: 50%; top: 50%; border-radius: 1px; background: var(--r-surface); }
+.presence_away::before { width: 2px; height: 5px; transform: translate(-50%, -100%); }
+.presence_away::after { width: 4px; height: 2px; transform: translateY(-50%); }
+.presence_dnd::before { width: 8px; height: 3px; transform: translate(-50%, -50%); }
+.presence_offline::before,
+.presence_offline::after { width: 8px; height: 2px; }
+.presence_offline::before { transform: translate(-50%, -50%) rotate(45deg); }
+.presence_offline::after { transform: translate(-50%, -50%) rotate(-45deg); }
 
 .inlineState,
 .emptyList { margin: 10px 12px; padding: 24px 14px; border-radius: var(--r-radius-sm); color: var(--r-text-muted); text-align: center; background: var(--r-surface-subtle); }
@@ -1107,6 +1120,7 @@
 .messageMain { position: relative; min-width: 0; width: fit-content; max-width: min(100%, 640px); }
 .messageOwn { grid-template-columns: minmax(0, 1fr); }
 .messageOwn .messageMain { justify-self: end; }
+.messageMain.messageEditing { width: min(100%, 640px); }
 .messageOwn .messageMeta { justify-content: flex-end; }
 .messageMeta { display: flex; align-items: baseline; gap: 8px; margin-bottom: 1px; }
 .messageMeta strong { font-size: 12px; font-weight: 720; }
@@ -1229,7 +1243,8 @@
 .inlineEditor { display: grid; gap: 5px; }
 .inlineEditor textarea {
   width: 100%;
-  min-height: 58px;
+  min-height: 120px;
+  max-width: 100%;
   padding: 7px 8px;
   resize: vertical;
   border: 1px solid var(--r-focus);
@@ -2253,6 +2268,13 @@ button.activityItem:hover { background: var(--r-surface-hover); }
 }
 
 @media (forced-colors: active) {
+  .presence,
+  .statusSwatch { forced-color-adjust: none; background: Canvas; border: 2px solid CanvasText; }
+  .presence_away::before,
+  .presence_away::after,
+  .presence_dnd::before,
+  .presence_offline::before,
+  .presence_offline::after { background: CanvasText; }
   .conversationRow.conversationSelected,
   .navigationRail button.railSelected,
   .themeChoice:has(input:checked) { outline: 2px solid Highlight; }
@@ -2451,3 +2473,34 @@ button.activityItem:hover { background: var(--r-surface-hover); }
 .membershipActivity { display: flex; justify-content: center; align-items: baseline; flex-wrap: wrap; gap: 8px; padding: 10px 18px; color: var(--r-text-muted); font-size: 12px; text-align: center; overflow-wrap: anywhere; }
 .membershipActivity time { font-size: 11px; white-space: nowrap; }
 .emojiSuggestionIcon { width: 32px; flex: 0 0 auto; text-align: center; font-size: 23px; line-height: 1.3; }
+
+/* Keep the input usable when the conversation pane is narrow, even in a wide window. */
+.composerWrap { container-type: inline-size; }
+@container (max-width: 450px) {
+  .composerBox { flex-wrap: wrap; }
+  .composerBox textarea { order: -1; flex: 0 0 100%; min-height: 44px; }
+  .composerBox .sendButton { margin-left: auto; }
+}
+
+.conversationRowWrap { position: relative; }
+.conversationMenuButton { opacity: 0; pointer-events: none; position: absolute; top: 7px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--r-radius-xs); color: var(--r-text-muted); background: var(--r-surface); cursor: pointer; }
+.conversationRowWrap:hover .conversationMenuButton, .conversationRowWrap:focus-within .conversationMenuButton, .conversationMenuButton[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .conversationMenuButton { opacity: 1; pointer-events: auto; } }
+.conversationMenuButton:hover, .conversationMenuButton[aria-expanded="true"] { background: var(--r-surface-hover); }
+.conversationMenuButton svg { width: 17px; height: 17px; }
+.conversationQuickMenu { position: absolute; right: 4px; top: 36px; z-index: 10; min-width: 180px; padding: 4px; border: 1px solid var(--r-border); border-radius: var(--r-radius-sm); background: var(--r-surface-raised); box-shadow: 0 3px 10px var(--r-overlay); }
+.conversationQuickMenu button { width: 100%; padding: 8px; border: 0; color: var(--r-text); text-align: left; background: transparent; cursor: pointer; }
+.conversationQuickMenu button:hover { background: var(--r-surface-hover); }
+.conversationQuickMenu span { display: block; color: var(--r-error); padding: 5px; }
+
+.gifPlayback { position: relative; cursor: pointer; }
+.gifPlayIcon { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: white; background: rgba(0, 0, 0, 0.72); }
+.gifPlayIcon svg { width: 20px; height: 20px; fill: currentColor; }
+.gifPauseIcon { opacity: 0; transition: opacity 120ms ease; }
+.gifPlayback:hover .gifPauseIcon, .gifPlayback:focus-visible .gifPauseIcon { opacity: 1; }
+@media (hover: none) { .gifPauseIcon { opacity: 1; } }
+.gifPlaceholder { display: grid; place-items: center; width: 100%; height: 100%; min-height: 96px; padding: 12px; color: var(--r-text-muted); overflow-wrap: anywhere; }
+
+.chatAvatarWrap { position: relative; width: 38px; height: 38px; }
+.mutedIndicator { position: absolute; top: -3px; right: -3px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--r-text-muted); background: var(--r-surface); }
+.mutedIndicator svg { width: 13px; height: 13px; }

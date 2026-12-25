@@ -47,6 +47,8 @@ import { ChatLink, ChatText } from "./ChatText";
 import type { ConversationViewModel, MessageSegment, MessageViewModel } from "./types";
 import { useModalFocus } from "./useModalFocus";
 import { queueImagePreview, whenImageVisible } from "./image-preview-loading";
+import { GifPlaybackStore, GifUnreadTracker } from "./gif-playback";
+import { GifImage, makeGifStill } from "./GifImage";
 import styles from "./DelimaApp.module.css";
 
 interface TimelineProps {
@@ -64,6 +66,7 @@ interface TimelineProps {
   onOpenMemberModeration?: OpenMemberModeration;
   onMessageTools?(message: MessageViewModel & { eventId: string }): void;
   positionStore?: Map<string, TimelineScrollSnapshot>;
+  gifPlaybackStore?: GifPlaybackStore;
 }
 
 export interface TimelineScrollSnapshot {
@@ -143,6 +146,7 @@ function TimelineConversation({
   onOpenMemberModeration,
   onMessageTools,
   positionStore,
+  gifPlaybackStore,
 }: TimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -175,6 +179,18 @@ function TimelineConversation({
     startId: snapshots.get(conversation.id)?.windowStartId,
   }));
   const messages = conversation.messages;
+  const [gifStore] = useState(() => gifPlaybackStore ?? new GifPlaybackStore("timeline"));
+  const [gifTracker] = useState(() => new GifUnreadTracker(gifStore, conversation.id));
+  const [, setGifRevision] = useState(0);
+  const gifUnreadBoundary = "gifFirstUnreadMessageId" in conversation ? conversation.gifFirstUnreadMessageId : conversation.firstUnreadMessageId;
+  useLayoutEffect(() => {
+    // Capture unread IDs before the visibility observer advances Matrix receipts.
+    const changed = gifTracker.observe(messages, gifUnreadBoundary, conversation.timelineState === "ready", conversation.historyState === "loading");
+    gifStore.flush();
+    // Re-render before paint so the image sees the snapshot before receipts advance.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (changed) setGifRevision((revision) => revision + 1);
+  }, [gifStore, gifTracker, messages, gifUnreadBoundary, conversation.timelineState, conversation.historyState]);
   const firstId = messages[0]?.id;
   const lastId = messages[messages.length - 1]?.id;
   const selectedStartId = windowSelection.conversationId === conversation.id
@@ -912,6 +928,9 @@ function TimelineConversation({
               </div> : <MessageRow
                 message={message}
                 grouped={grouped}
+                gifStore={gifStore}
+                roomId={conversation.id}
+                senderPresence={conversation.participantPresence?.find((participant) => participant.userId === message.senderId)?.state}
                 onRetry={onRetryMessage ? () => onRetryMessage(message.id) : undefined}
                 onRetryDecryption={onRetryDecryption ? () => onRetryDecryption(message.id) : undefined}
                 onReply={onReply ? () => onReply(message) : undefined}
@@ -1101,6 +1120,9 @@ function parseLocalDateRange(value: string): { start: number; end: number } | un
 function MessageRow({
   message,
   grouped,
+  senderPresence,
+  gifStore,
+  roomId,
   onRetry,
   onRetryDecryption,
   onReply,
@@ -1114,6 +1136,9 @@ function MessageRow({
 }: {
   message: MessageViewModel;
   grouped: boolean;
+  senderPresence?: import("@/src/domain/models").PresenceState;
+  gifStore: GifPlaybackStore;
+  roomId: string;
   onRetry?(): void | Promise<void>;
   onRetryDecryption?(): void | Promise<void>;
   onReply?(): void;
@@ -1217,10 +1242,10 @@ function MessageRow({
     >
       {!message.isOwn ? (
         <div className={styles.messageAvatar}>
-          {!grouped ? <Avatar name={message.senderName} src={message.senderAvatarUrl} /> : null}
+          {!grouped ? <Avatar name={message.senderName} src={message.senderAvatarUrl} presence={senderPresence === "unknown" ? undefined : senderPresence} /> : null}
         </div>
       ) : null}
-      <div className={styles.messageMain}>
+      <div className={`${styles.messageMain} ${editing ? styles.messageEditing : ""}`}>
         {!grouped ? (
           <div className={styles.messageMeta}>
             {!message.isOwn ? <strong>{message.senderName}</strong> : null}
@@ -1252,7 +1277,7 @@ function MessageRow({
           ) : editing ? (
             <div className={styles.inlineEditor}>
               <label className={styles.srOnly} htmlFor={`edit-${message.id}`}>Edit message</label>
-              <textarea id={`edit-${message.id}`} value={editValue} rows={2} autoFocus onChange={(event) => setEditValue(event.currentTarget.value)} onKeyDown={(event) => {
+              <textarea id={`edit-${message.id}`} value={editValue} rows={5} autoFocus onChange={(event) => setEditValue(event.currentTarget.value)} onKeyDown={(event) => {
                 if (event.key === "Escape") { event.preventDefault(); setEditing(false); }
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void saveEdit(); }
               }} />
@@ -1265,6 +1290,9 @@ function MessageRow({
                 <AttachmentView
                   key={message.attachment.encryptedFile?.url ?? message.attachment.mxcUrl ?? message.id}
                   attachment={message.attachment}
+                  gifStore={gifStore}
+                  roomId={roomId}
+                  messageId={message.id}
                   onLoad={onLoadAttachment}
                 />
               ) : null}
@@ -1363,23 +1391,34 @@ function ReadReceipt({
 
 function AttachmentView({
   attachment,
+  gifStore,
+  roomId,
+  messageId,
   onLoad,
 }: {
   attachment: NonNullable<MessageViewModel["attachment"]>;
+  gifStore: GifPlaybackStore;
+  roomId: string;
+  messageId: string;
   onLoad(signal?: AbortSignal): Promise<Blob>;
 }) {
   const [objectUrl, setObjectUrl] = useState<string>();
+  const [stillUrl, setStillUrl] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [copyStatus, setCopyStatus] = useState<string>();
   const [expanded, setExpanded] = useState(false);
+  const [expandedGifPlaying, setExpandedGifPlaying] = useState(true);
   const previewRef = useRef<HTMLDivElement>(null);
   const onLoadRef = useRef(onLoad);
   const loadedImage = useRef<Blob | undefined>(undefined);
   const urlRef = useRef<string | undefined>(undefined);
+  const stillUrlRef = useRef<string | undefined>(undefined);
   const abortRef = useRef<AbortController | undefined>(undefined);
   const inline = attachment.kind === inlineAttachmentKind(attachment.mimeType) ? attachment.kind : "file";
   const canPreview = inline !== "file";
+  const isGif = inline === "image" && attachment.mimeType.split(";")[0].trim().toLowerCase() === "image/gif";
+  const mediaId = attachment.encryptedFile?.url ?? attachment.mxcUrl ?? messageId;
   // Audio and video are downloaded in full before playback, including encrypted media.
   const autoPreview = inline === "image" || (inline === "audio" && (attachment.size === undefined || attachment.size <= 10 * 1024 * 1024)) ||
     (inline === "video" && attachment.size !== undefined && attachment.size <= 10 * 1024 * 1024);
@@ -1398,6 +1437,16 @@ function AttachmentView({
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       loadedImage.current = blob;
+      if (isGif) {
+        const still = gifStore.getStill(roomId, messageId, mediaId) ?? await makeGifStill(url, controller.signal);
+        if (controller.signal.aborted) return undefined;
+        if (still) {
+          gifStore.rememberStill(roomId, messageId, mediaId, still);
+          const stillObjectUrl = URL.createObjectURL(still);
+          stillUrlRef.current = stillObjectUrl;
+          setStillUrl(stillObjectUrl);
+        }
+      }
       setObjectUrl(url);
       return url;
     } catch {
@@ -1409,13 +1458,15 @@ function AttachmentView({
         setLoading(false);
       }
     }
-  }, []);
+  }, [gifStore, isGif, mediaId, messageId, roomId]);
 
   useEffect(() => () => {
     abortRef.current?.abort();
     abortRef.current = undefined;
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    if (stillUrlRef.current) URL.revokeObjectURL(stillUrlRef.current);
     urlRef.current = undefined;
+    stillUrlRef.current = undefined;
     loadedImage.current = undefined;
   }, []);
 
@@ -1493,7 +1544,9 @@ function AttachmentView({
             ? Math.min(4, Math.max(0.5, attachment.width / attachment.height))
             : 2.5,
         }}>
-          {objectUrl ? (
+          {objectUrl && isGif ? (
+            <GifImage key={`${expanded}-${expandedGifPlaying}`} url={objectUrl} stillUrl={stillUrl} name={attachment.name} roomId={roomId} messageId={messageId} store={gifStore} autoPlay={gifStore.isPending(roomId, messageId)} />
+          ) : objectUrl ? (
             <button type="button" className={styles.enlargeImage} aria-label={`Enlarge ${attachment.name}`} onClick={() => setExpanded(true)}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={objectUrl} alt={attachment.name} decoding="async" onError={imageFailed} draggable={false} />
@@ -1519,6 +1572,7 @@ function AttachmentView({
         <span className={styles.attachmentIcon}>{inline === "image" ? <ImageIcon aria-hidden="true" /> : <File aria-hidden="true" />}</span>
         <span><strong>{attachment.name}</strong><small>{attachment.size ? formatFileSize(attachment.size) : "Attachment"} · {attachment.mimeType}{attachment.encryptedFile ? " · Encrypted" : ""}</small></span>
         {attachment.encryptedFile ? <LockKeyhole aria-label="Encrypted attachment" /> : null}
+        {isGif && objectUrl ? <button type="button" onClick={() => { gifStore.markPlayed(roomId, messageId, true); setExpandedGifPlaying(true); setExpanded(true); }} aria-label={`Enlarge ${attachment.name}`} title="Enlarge GIF"><ImageIcon aria-hidden="true" /></button> : null}
         <button type="button" onClick={() => void download()} disabled={loading} aria-label={`Download ${attachment.name}`} title="Download">
           {loading && !canPreview ? <LoaderCircle className={styles.spin} aria-hidden="true" /> : <Download aria-hidden="true" />}
         </button>
@@ -1528,12 +1582,24 @@ function AttachmentView({
         <button type="button" className={styles.secondaryButton} onClick={() => void copyImage()}>Copy image</button>
       ) : null}
       {copyStatus ? <small role="status">{copyStatus}</small> : null}
-      {expanded && objectUrl ? <ExpandedImage name={attachment.name} url={objectUrl} close={() => setExpanded(false)} /> : null}
+      {expanded && objectUrl ? <ExpandedImage name={attachment.name} url={objectUrl} close={() => setExpanded(false)}
+        stillUrl={isGif ? stillUrl : undefined} gifPlaying={isGif ? expandedGifPlaying : undefined}
+        onToggleGif={isGif ? () => {
+          if (expandedGifPlaying) {
+            gifStore.pauseManual(roomId, messageId);
+            gifStore.markPlayed(roomId, messageId);
+          } else {
+            gifStore.markPlayed(roomId, messageId, true);
+          }
+          setExpandedGifPlaying(!expandedGifPlaying);
+        } : undefined} /> : null}
     </div>
   );
 }
 
-function ExpandedImage({ name, url, close }: { name: string; url: string; close(): void }) {
+function ExpandedImage({ name, url, close, stillUrl, gifPlaying, onToggleGif }: {
+  name: string; url: string; close(): void; stillUrl?: string; gifPlaying?: boolean; onToggleGif?(): void;
+}) {
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(dialogRef, close);
   return createPortal(
@@ -1544,10 +1610,13 @@ function ExpandedImage({ name, url, close }: { name: string; url: string; close(
         <div className={styles.imageViewerHeader}>
           <strong>{name}</strong>
           <a href={url} download={name} className={styles.secondaryButton}>Download</a>
+          {onToggleGif ? <button type="button" className={styles.secondaryButton} onClick={onToggleGif}>{gifPlaying ? "Pause GIF" : "Play GIF"}</button> : null}
           <button type="button" className={styles.secondaryButton} data-modal-initial-focus onClick={close}>Close</button>
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt={name} draggable={false} />
+        {gifPlaying === false && !stillUrl ? <span className={styles.gifPlaceholder}>{name}</span> : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={gifPlaying === false ? stillUrl : url} alt={name} draggable={false} />
+        )}
       </div>
     </div>,
     document.querySelector(`.${styles.delimaRoot}`) ?? document.body,

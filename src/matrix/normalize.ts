@@ -15,6 +15,7 @@ import {
 } from "../domain/media";
 import { stripMatrixFormattedReplyFallback } from "../domain/relations";
 import { matrixDndStatusMessage } from "../domain/account-status";
+import { supportsPresenceIndicator } from "../domain/presence";
 import { isInvisibleRelationEvent } from "./relations";
 import { ignoredUserIdsForClient } from "./ignored-users";
 import type {
@@ -144,19 +145,21 @@ function attachmentFromContent(
   messageType: string,
 ): TimelineAttachment | undefined {
   const info = objectValue(content.info);
-  const mimeType = normalizeMimeType(stringValue(info?.mimetype));
+  const rawFilename = stringValue(content.filename) ?? stringValue(content.body);
+  const filename = sanitizeAttachmentName(rawFilename ?? "attachment");
+  const declaredMimeType = normalizeMimeType(stringValue(info?.mimetype));
+  // Some clients send GIFs as generic files without a useful MIME type.
+  const mimeType = declaredMimeType === "application/octet-stream" && /\.gif$/iu.test(filename) &&
+    (messageType === "m.file" || messageType === "m.image") ? "image/gif" : declaredMimeType;
   const encryptedFile = encryptedFileValue(content.file);
   const mxcUrl = stringValue(content.url);
   if (!encryptedFile && !isMatrixContentUri(mxcUrl)) return undefined;
   const inlineKind = inlineAttachmentKind(mimeType);
-  const kind = messageType === `m.${inlineKind}` ? inlineKind : "file";
+  const kind = messageType === `m.${inlineKind}` || (messageType === "m.file" && mimeType === "image/gif")
+    ? inlineKind : "file";
   return {
     kind,
-    name: sanitizeAttachmentName(
-      stringValue(content.filename) ??
-        stringValue(content.body) ??
-        (kind === "image" ? "image" : "attachment"),
-    ),
+    name: rawFilename ? filename : kind === "image" ? "image" : "attachment",
     mimeType,
     ...(finiteNumber(info?.size) !== undefined
       ? { size: finiteNumber(info?.size) }
@@ -252,14 +255,16 @@ function toParticipantPresence(
 ): ParticipantPresence {
   const avatarUrl = memberAvatar(member, baseUrl, room);
   const latest = user?.events?.presence?.getContent();
-  const statusMessage = latest ? stringValue(latest.status_msg)?.trim() : user?.presenceStatusMsg?.trim();
+  const statusMessage = supportsPresenceIndicator(member.userId)
+    ? latest ? stringValue(latest.status_msg)?.trim() : user?.presenceStatusMsg?.trim()
+    : undefined;
   // A User can exist in the SDK cache before the server sends any presence.
-  const presence = user?.events?.presence === null ? undefined : stringValue(latest?.presence) ?? user?.presence;
+  const presence = user?.events ? stringValue(latest?.presence) : user?.presence;
   return {
     userId: member.userId,
     name: member.name ?? member.rawDisplayName ?? member.userId,
     ...(avatarUrl ? { avatarUrl } : {}),
-    state: presenceState(presence, statusMessage),
+    state: supportsPresenceIndicator(member.userId) ? presenceState(presence, statusMessage) : "unknown",
     ...(statusMessage ? { statusMessage } : {}),
   };
 }

@@ -405,6 +405,11 @@ export interface MatrixSdkClient {
     roomId: string,
     mute: boolean,
   ): Promise<void> | undefined;
+  addPushRule?(scope: string, kind: "room", roomId: string, body: { actions: readonly unknown[] }): Promise<unknown>;
+  deletePushRule?(scope: string, kind: "room", roomId: string): Promise<unknown>;
+  setPushRuleActions?(scope: string, kind: "room", roomId: string, actions: readonly unknown[]): Promise<unknown>;
+  setPushRuleEnabled?(scope: string, kind: "room", roomId: string, enabled: boolean): Promise<unknown>;
+  getPushRules?(): Promise<unknown>;
   getCrypto?(): MatrixSdkCryptoApi | undefined;
   decryptEventIfNeeded?(
     event: MatrixSdkEvent,

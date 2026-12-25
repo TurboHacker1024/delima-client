@@ -2391,6 +2391,54 @@ export async function setMatrixRoomMuted(
   }
 }
 
+export async function setMatrixRoomNotificationMode(
+  client: MatrixSdkClient,
+  roomId: string,
+  mode: "all" | "mentions" | "off" | "default",
+): Promise<void> {
+  requireRoom(client, roomId);
+  if (mode === "mentions" || mode === "off") {
+    // Matrix room rules rank below mention override rules, so mentions still notify.
+    await setMatrixRoomMuted(client, roomId, true);
+    const rule = client.getRoomPushRule?.("global", roomId);
+    if (rule?.enabled === false) {
+      try {
+        if (!client.setPushRuleEnabled) throw new Error("Room notification settings unavailable");
+        await client.setPushRuleEnabled("global", "room", roomId, true);
+        await client.getPushRules?.();
+      } catch (error) {
+        throw mapOperationError(error, "membership-failed");
+      }
+    }
+    return;
+  }
+  try {
+    const existing = client.getRoomPushRule?.("global", roomId);
+    if (mode === "default") {
+      if (existing) {
+        if (!client.deletePushRule) throw new Error("Room notification settings unavailable");
+        await client.deletePushRule("global", "room", roomId);
+      }
+    } else {
+      const actions = ["notify", { set_tweak: "sound", value: "default" }];
+      if (existing) {
+        if (!client.setPushRuleActions) throw new Error("Room notification settings unavailable");
+        await client.setPushRuleActions("global", "room", roomId, actions);
+        if (existing.enabled === false) {
+          if (!client.setPushRuleEnabled) throw new Error("Room notification settings unavailable");
+          await client.setPushRuleEnabled("global", "room", roomId, true);
+        }
+      } else {
+        if (!client.addPushRule) throw new Error("Room notification settings unavailable");
+        await client.addPushRule("global", "room", roomId, { actions });
+      }
+    }
+    await client.getPushRules?.();
+  } catch (error) {
+    throw mapOperationError(error, "membership-failed");
+  }
+}
+
 export async function sendMatrixReadReceipt(
   client: MatrixSdkClient,
   roomId: string,

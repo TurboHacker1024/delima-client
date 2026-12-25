@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Conversation } from "../../src/domain/models";
+import type { Conversation, TimelineMessage } from "../../src/domain/models";
 import {
   buildConversationView,
   conversationToListItem,
@@ -24,6 +24,29 @@ function conversation(
 }
 
 describe("participant presentation", () => {
+  it("bounds GIF autoplay when the Matrix receipt is not in loaded history", () => {
+    const messages: TimelineMessage[] = [1, 2, 3, 4].map((id) => ({ id: `$${id}`, eventId: `$${id}`, roomId: "!team:example.org", senderId: "@other:example.org", senderName: "Other", timestamp: id, kind: "image", deliveryState: "sent", sendAttempt: 0, isEdited: false, isHighlight: false }));
+    const unknown = buildConversationView(conversation({ unreadCount: 2, readMarkerEventId: "$outside" }), messages, "@me:example.org");
+    expect(unknown.gifFirstUnreadMessageId).toBe("$3");
+    const known = buildConversationView(conversation({ unreadCount: 2, readMarkerEventId: "$1" }), messages, "@me:example.org");
+    expect(known.gifFirstUnreadMessageId).toBe("$2");
+    expect(buildConversationView(conversation({ unreadCount: 0 }), messages, "@me:example.org").gifFirstUnreadMessageId).toBeUndefined();
+  });
+
+  it("removes cached matrix.org presence without changing other servers", () => {
+    const base = conversation({ participantCount: 2, membersComplete: true, participantNames: ["Alice"],
+      participantPresence: [{ userId: "@alice:matrix.org", name: "Alice", state: "offline", statusMessage: "Offline" }] });
+    expect(conversationToListItem(base).presence).toBeUndefined();
+    const view = buildConversationView(base, [], "@me:example.org");
+    expect(view.presence).toBeUndefined();
+    expect(view.statusText).not.toBe("Offline");
+    expect(view.participantPresence?.[0]).toMatchObject({ userId: "@alice:matrix.org", state: "unknown" });
+    expect(view.participantPresence?.[0]).not.toHaveProperty("statusMessage");
+    const other = { ...base, participantPresence: [{ userId: "@alice:example.org", name: "Alice", state: "offline" as const }] };
+    expect(conversationToListItem(other).presence).toBe("offline");
+    expect(buildConversationView(other, [], "@me:example.org").participantPresence?.[0].state).toBe("offline");
+  });
+
   it("uses the authoritative count while a lazy member list is incomplete", () => {
     const partial = conversation({
       participantCount: 6,

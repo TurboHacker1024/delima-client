@@ -147,6 +147,8 @@ export interface ConversationViewModel {
   messages: readonly MessageViewModel[];
   /** The first unread event. The UI renders the new-message divider before it. */
   firstUnreadMessageId?: string;
+  /** Conservative unread boundary for GIF playback when the receipt is outside loaded history. */
+  gifFirstUnreadMessageId?: string;
   draft?: string;
   historyState?: "idle" | "loading" | "error" | "complete";
   historyError?: string;

@@ -20,7 +20,7 @@
 
 - Check **Conversation details** before sharing sensitive information. Only rooms marked **End-to-end encrypted** encrypt messages and attachments for room members.
 - Delima stores session credentials, drafts, recent unencrypted chats, and a plaintext search index in your browser profile. The index includes decrypted messages. Delima searches encrypted history locally, but directory and unencrypted-room searches can send the words you type to the homeserver.
-- To block someone, go to **Settings → Privacy → Blocked people**. Blocking hides their messages, but they can still see what you post in shared rooms. Delima also shows you as offline to everyone while your block list is nonempty.
+- To block someone, go to **Settings → Privacy → Blocked people**. Blocking hides their messages, but they may still see your presence and profile, and messages you post in shared rooms. Delima uses private read receipts in shared rooms with blocked people, where supported.
 - On a shared device, save your recovery information, sign out, then clear Delima’s site data. Browser notifications can show message previews on the lock screen.
 
 Exported conversations can contain decrypted plaintext; protect exported files.

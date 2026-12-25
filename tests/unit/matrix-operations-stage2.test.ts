@@ -17,6 +17,7 @@ import {
   sendMatrixReaction,
   sendMatrixTyping,
   setMatrixRoomMuted,
+  setMatrixRoomNotificationMode,
   timelineForRoom,
   updateMatrixInvitation,
 } from "@/src/matrix/operations";
@@ -1675,6 +1676,34 @@ describe("Stage 2 Matrix onboarding operations", () => {
     expect(joinRoom).toHaveBeenCalledWith(ROOM_ID);
     expect(leave).toHaveBeenCalledWith(ROOM_ID);
     expect(setRoomMutePushRule).toHaveBeenCalledWith("global", ROOM_ID, true);
+  });
+
+  it("writes mentions-only and all-message Matrix room rules with sound", async () => {
+    const setRoomMutePushRule = vi.fn(async () => undefined);
+    const setPushRuleActions = vi.fn(async () => ({}));
+    const setPushRuleEnabled = vi.fn(async () => ({}));
+    const getPushRules = vi.fn(async () => ({}));
+    const client = clientFor(room(), { setRoomMutePushRule, setPushRuleActions, setPushRuleEnabled, getPushRules,
+      getRoomPushRule: () => ({ enabled: false, actions: ["dont_notify"] }) });
+    await setMatrixRoomNotificationMode(client, ROOM_ID, "mentions");
+    expect(setRoomMutePushRule).toHaveBeenCalledWith("global", ROOM_ID, true);
+    await setMatrixRoomNotificationMode(client, ROOM_ID, "all");
+    expect(setPushRuleActions).toHaveBeenCalledWith("global", "room", ROOM_ID, ["notify", { set_tweak: "sound", value: "default" }]);
+    expect(setPushRuleEnabled).toHaveBeenCalledWith("global", "room", ROOM_ID, true);
+    expect(getPushRules).toHaveBeenCalledTimes(2);
+  });
+
+  it("creates an all-message rule and removes it when restoring room defaults", async () => {
+    const addPushRule = vi.fn(async () => ({}));
+    const deletePushRule = vi.fn(async () => ({}));
+    let hasRule = false;
+    const client = clientFor(room(), { addPushRule, deletePushRule,
+      getRoomPushRule: () => hasRule ? { enabled: true, actions: ["notify"] } : undefined });
+    await setMatrixRoomNotificationMode(client, ROOM_ID, "all");
+    expect(addPushRule).toHaveBeenCalledWith("global", "room", ROOM_ID, { actions: ["notify", { set_tweak: "sound", value: "default" }] });
+    hasRule = true;
+    await setMatrixRoomNotificationMode(client, ROOM_ID, "default");
+    expect(deletePushRule).toHaveBeenCalledWith("global", "room", ROOM_ID);
   });
 
   it("joins a public room that is not already in the local room list", async () => {

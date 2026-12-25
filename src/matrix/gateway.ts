@@ -73,6 +73,7 @@ import {
   sendMatrixReadReceipt,
   sendMatrixTyping,
   setMatrixRoomMuted,
+  setMatrixRoomNotificationMode,
   timelineForRoom,
   updateMatrixInvitation,
 } from "./operations";
@@ -1736,6 +1737,10 @@ export class MatrixSdkGateway implements MatrixGateway {
 
   public async setRoomMuted(roomId: string, muted: boolean): Promise<void> {
     await setMatrixRoomMuted(this.requireClient(), roomId, muted);
+  }
+
+  public async setRoomNotificationMode(roomId: string, mode: "all" | "mentions" | "off" | "default"): Promise<void> {
+    await setMatrixRoomNotificationMode(this.requireClient(), roomId, mode);
   }
 
   public async inspectEncryptionTrust() {

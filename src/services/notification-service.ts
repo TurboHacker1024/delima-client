@@ -31,7 +31,8 @@ export interface NotificationDecision {
     | "own-message"
     | "muted"
     | "actively-reading"
-    | "duplicate";
+    | "duplicate"
+    | "delivery-failed";
 }
 
 export interface NotificationServiceOptions {
@@ -62,11 +63,6 @@ export class BrowserNotificationService {
   public constructor(options: NotificationServiceOptions) {
     this.onOpen = options.onOpen;
     this.isDevelopment = options.isDevelopment ?? false;
-    if (isDesktop()) {
-      void isDesktopNotificationGranted().then((granted) => {
-        this.desktopPermission = granted ? "granted" : "default";
-      });
-    }
   }
 
   public permission(): NotificationPermissionState {
@@ -75,6 +71,12 @@ export class BrowserNotificationService {
     }
     if (typeof Notification === "undefined") return "unsupported";
     return Notification.permission;
+  }
+
+  public async refreshPermission(): Promise<void> {
+    if (isDesktop()) {
+      this.desktopPermission = await isDesktopNotificationGranted() ? "granted" : "default";
+    }
   }
 
   public async requestPermission(): Promise<NotificationPermissionState> {
@@ -104,7 +106,7 @@ export class BrowserNotificationService {
    * deployment before it can deliver a payload after this page is closed.
    */
   public async prepareBackgroundDelivery(): Promise<BackgroundDeliveryState> {
-    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+    if (isDesktop() || typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
       this.backgroundDelivery = "unsupported";
       return this.backgroundDelivery;
     }
@@ -166,7 +168,9 @@ export class BrowserNotificationService {
 
     if (isDesktop()) {
       this.delivered.add(candidate.eventId);
-      void sendDesktopNotification(candidate.conversationName, candidate.preview);
+      void sendDesktopNotification(candidate.conversationName, candidate.preview).catch(() => {
+        this.delivered.delete(candidate.eventId);
+      });
       return decision;
     }
 
@@ -174,10 +178,15 @@ export class BrowserNotificationService {
       return decision;
     }
 
-    const notification = new Notification(candidate.conversationName, {
-      body: candidate.preview,
-      tag: `delima:${candidate.eventId}`,
-    });
+    let notification: Notification;
+    try {
+      notification = new Notification(candidate.conversationName, {
+        body: candidate.preview,
+        tag: `delima:${candidate.eventId}`,
+      });
+    } catch {
+      return { shouldNotify: false, reason: "delivery-failed" };
+    }
     this.delivered.add(candidate.eventId);
     const senderNotifications =
       this.visibleBySender.get(candidate.senderId) ?? new Set<Notification>();

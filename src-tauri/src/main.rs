@@ -42,6 +42,35 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+#[tauri::command]
+fn set_tray_unread(app: AppHandle, count: u32) -> Result<(), String> {
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let tooltip = if count == 0 { "Delima".to_string() } else { format!("Delima — {count} unread") };
+        tray.set_tooltip(Some(tooltip)).map_err(|e| e.to_string())?;
+        if let Some(icon) = app.default_window_icon() {
+            let mut pixels = icon.rgba().to_vec();
+            let (width, height) = (icon.width(), icon.height());
+            if count > 0 {
+                let radius = (width.min(height) as f32 * 0.18).max(2.0);
+                let (cx, cy) = (width as f32 - radius - 1.0, radius + 1.0);
+                for y in 0..height {
+                    for x in 0..width {
+                        if (x as f32 - cx).powi(2) + (y as f32 - cy).powi(2) <= radius.powi(2) {
+                            let offset = ((y * width + x) * 4) as usize;
+                            pixels[offset..offset + 4].copy_from_slice(&[220, 38, 38, 255]);
+                        }
+                    }
+                }
+            }
+            tray.set_icon(Some(tauri::image::Image::new_owned(pixels, width, height))).map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    let _ = (app, count);
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -57,14 +86,14 @@ fn main() {
         .plugin(updater::plugin())
         .manage(sign_in::DesktopSignIn::default())
         .on_window_event(|window, event| {
-            #[cfg(target_os = "windows")]
-            if window.label() == "main" {
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            if window.label() == "main" && window.app_handle().tray_by_id("main-tray").is_some() {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
                 }
             }
-            #[cfg(not(target_os = "windows"))]
+            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
             let _ = (window, event);
         })
         .setup(|app| {
@@ -82,7 +111,7 @@ fn main() {
                 let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
                 #[cfg(target_os = "windows")]
                 let menu = Menu::with_items(app, &[&show, &quit])?;
-                let mut tray = TrayIconBuilder::new()
+                let mut tray = TrayIconBuilder::with_id("main-tray")
                     .menu(&menu)
                     .tooltip("Delima")
                     .on_menu_event(|app, event| match event.id.as_ref() {
@@ -142,6 +171,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            set_tray_unread,
             sign_in::prepare_desktop_sign_in,
             sign_in::receive_desktop_sign_in,
             sign_in::cancel_desktop_sign_in,

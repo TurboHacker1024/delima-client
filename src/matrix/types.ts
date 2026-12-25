@@ -451,6 +451,7 @@ export interface MatrixGateway {
   acceptInvitation(roomId: string): Promise<void>;
   declineInvitation(roomId: string): Promise<void>;
   setRoomMuted(roomId: string, muted: boolean): Promise<void>;
+  setRoomNotificationMode?(roomId: string, mode: "all" | "mentions" | "off" | "default"): Promise<void>;
   inspectEncryptionTrust(): Promise<EncryptionTrustState>;
   verifyCurrentDevice(
     presentSas: PresentVerificationSas,

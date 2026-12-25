@@ -70,6 +70,17 @@ function room(events: MatrixSdkEvent[]): MatrixSdkRoom {
 }
 
 describe("Matrix normalization", () => {
+  it("previews GIFs sent as Matrix files as well as images", () => {
+    for (const msgtype of ["m.file", "m.image"]) {
+      const gif = event({ msgtype, body: "fun.gif", url: "mxc://example.test/gif", info: { mimetype: "image/gif" } });
+      expect(normalizeMatrixEvent(gif, room([gif]), "https://example.test", false)?.attachment).toMatchObject({ kind: "image", mimeType: "image/gif" });
+      const genericGif = event({ msgtype, body: "FUN.GIF", url: "mxc://example.test/gif" });
+      expect(normalizeMatrixEvent(genericGif, room([genericGif]), "https://example.test", false)?.attachment).toMatchObject({ kind: "image", mimeType: "image/gif" });
+    }
+    const other = event({ msgtype: "m.file", body: "photo.png", url: "mxc://example.test/photo", info: { mimetype: "image/png" } });
+    expect(normalizeMatrixEvent(other, room([other]), "https://example.test", false)?.attachment?.kind).toBe("file");
+  });
+
   it("does not normalize a visible event from an ignored sender", () => {
     const blocked = event(
       { msgtype: "m.text", body: "Blocked private text" },
@@ -355,6 +366,37 @@ describe("Matrix normalization", () => {
     });
     expect(normalized).not.toHaveProperty("avatarUrl");
     expect(JSON.stringify(normalized)).not.toContain(avatar);
+  });
+
+  it("does not treat the SDK's default offline value as a presence event", () => {
+    const testRoom: MatrixSdkRoom = { ...room([]), getJoinedMembers: () => [
+      { userId: "@me:example.test", name: "Me", membership: "join" },
+      { userId: "@alice:example.test", name: "Alice", membership: "join" },
+    ] };
+    let user = { presence: "offline", events: {} as { presence?: MatrixSdkEvent } };
+    const client: MatrixSdkClient = { on: () => undefined, off: () => undefined, startClient: () => undefined, stopClient: () => undefined,
+      getUserId: () => "@me:example.test", getRooms: () => [testRoom], getRoom: () => testRoom, getUser: () => user };
+    expect(normalizeMatrixRoom(testRoom, client, "https://example.test", "@me:example.test").participantPresence?.[0].state).toBe("unknown");
+    user = { presence: "offline", events: { presence: event({ presence: "offline" }) } };
+    expect(normalizeMatrixRoom(testRoom, client, "https://example.test", "@me:example.test").participantPresence?.[0].state).toBe("offline");
+  });
+
+  it("hides even explicit matrix.org presence while retaining other servers' status", () => {
+    const members = [
+      { userId: "@me:example.test", name: "Me", membership: "join" },
+      { userId: "@alice:matrix.org", name: "Alice", membership: "join" },
+      { userId: "@bob:example.test", name: "Bob", membership: "join" },
+    ];
+    const testRoom: MatrixSdkRoom = { ...room([]), getJoinedMemberCount: () => 3, getJoinedMembers: () => members, getMembers: () => members };
+    const client: MatrixSdkClient = { on: () => undefined, off: () => undefined, startClient: () => undefined, stopClient: () => undefined,
+      getUserId: () => "@me:example.test", getRooms: () => [testRoom], getRoom: () => testRoom,
+      getUser: () => ({ presence: "offline", events: { presence: event({ presence: "offline", status_msg: "Offline" }) } }) };
+    const result = normalizeMatrixRoom(testRoom, client, "https://example.test", "@me:example.test");
+    expect(result.participantPresence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ userId: "@alice:matrix.org", state: "unknown" }),
+      expect.objectContaining({ userId: "@bob:example.test", state: "offline" }),
+    ]));
+    expect(result.participantPresence?.find(({ userId }) => userId === "@alice:matrix.org")).not.toHaveProperty("statusMessage");
   });
 
   it("projects presence and typing only for a compact room roster", () => {

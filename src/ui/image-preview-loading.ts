@@ -23,32 +23,40 @@ export function queueImagePreview(load: LoadImage) {
   return () => { pending.delete(load); };
 }
 
-const visibleCallbacks = new Map<Element, () => void>();
+const visibilityCallbacks = new Map<Element, (visible: boolean) => void>();
 let observer: IntersectionObserver | undefined;
 
-export function whenImageVisible(element: Element, load: () => void) {
+/** Share one observer for image loading and GIF playback. */
+export function observeImageVisibility(element: Element, onChange: (visible: boolean) => void) {
   if (typeof IntersectionObserver === "undefined") {
     let watching = true;
-    queueMicrotask(() => { if (watching) load(); });
+    queueMicrotask(() => { if (watching) onChange(true); });
     return () => { watching = false; };
   }
   observer ??= new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) visibleCallbacks.get(entry.target)?.();
-    }
+    for (const entry of entries) visibilityCallbacks.get(entry.target)?.(entry.isIntersecting);
   });
-  function stop() {
+  visibilityCallbacks.set(element, onChange);
+  observer.observe(element);
+  let watching = true;
+  return () => {
+    if (!watching) return;
+    watching = false;
     observer?.unobserve(element);
-    visibleCallbacks.delete(element);
-    if (!visibleCallbacks.size) {
+    visibilityCallbacks.delete(element);
+    if (!visibilityCallbacks.size) {
       observer?.disconnect();
       observer = undefined;
     }
-  }
-  visibleCallbacks.set(element, () => {
+  };
+}
+
+export function whenImageVisible(element: Element, load: () => void) {
+  let stop = () => {};
+  stop = observeImageVisibility(element, (visible) => {
+    if (!visible) return;
     stop();
     load();
   });
-  observer.observe(element);
-  return stop;
+  return () => stop();
 }
