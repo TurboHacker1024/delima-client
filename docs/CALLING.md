@@ -1,4 +1,6 @@
-# Calling from Delima
+# Voice, video, and screen sharing in Delima
+
+Calls are experimental and disabled by default. Enable **Settings → Experimental features → Enable voice and video calls** first. Availability and reliability depend on the device, browser, Matrix client, and homeserver.
 
 ## Two-person voice and video calls
 

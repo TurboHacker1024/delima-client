@@ -17,7 +17,7 @@ These dependencies can contribute code or assets to the browser/worker applicati
 | `@element-hq/element-call-component` | `^0.30.2` → `0.30.2` | `AGPL-3.0-only OR LicenseRef-Element-Commercial` | In-app MatrixRTC group calling. | [Element Call source](https://github.com/element-hq/element-call/tree/v0.30.2) |
 | `@vector-im/compound-design-tokens` | `^11.3.1` → `11.3.1` | AGPL v3 or later or Element commercial terms | Element Call design tokens. | [Compound design tokens](https://github.com/element-hq/compound-design-tokens) |
 | `@vector-im/compound-web` | `^10.10.1` → `10.10.1` | AGPL v3 or later or Element commercial terms | Element Call web UI dependency. | [Compound Web](https://github.com/element-hq/compound-web) |
-| `@tauri-apps/api` | `^2.13.0` → `2.13.0` | `Apache-2.0 OR MIT` | Windows desktop integration. | [Tauri](https://github.com/tauri-apps/tauri) |
+| `@tauri-apps/api` | `^2.13.0` → `2.13.0` | `Apache-2.0 OR MIT` | Desktop integration. | [Tauri](https://github.com/tauri-apps/tauri) |
 | `jsqr` | `^1.4.0` → `1.4.0` | `Apache-2.0` | QR verification scanning. | [jsQR](https://github.com/cozmo/jsQR) |
 | `qrcode` | `^1.5.4` → `1.5.4` | `MIT` | QR verification codes. | [node-qrcode](https://github.com/soldair/node-qrcode) |
 | `dompurify` | `^3.5.1` → `3.5.1` | `(MPL-2.0 OR Apache-2.0)` | Sanitizes untrusted Matrix formatted bodies before they become inert UI segments. | [DOMPurify](https://github.com/cure53/DOMPurify) |

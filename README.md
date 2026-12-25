@@ -1,80 +1,84 @@
-# Delima
+# Delima — Matrix chat for teams
 
-Delima is a browser-based Matrix client for direct messages and group chats. It supports end-to-end encryption, file sharing, threads, polls, and search across chat history. A Windows desktop build is available, and Linux desktop packaging is configured for Ubuntu.
+Delima is an open-source Matrix client for team messaging and collaboration, with a fast, Microsoft Teams-inspired interface. Use it in a browser or as a Windows or Linux desktop app to connect to a compatible Matrix homeserver. Delima supports direct messages, group chats, encrypted rooms, file sharing, and searchable chat history.
 
-## Sign in
+[Download Delima](https://github.com/TurboHacker1024/delima-client/releases/latest) · [Getting started](#getting-started) · [Features](#features) · [Self-hosting](docs/DEPLOYMENT.md) · [Documentation](#documentation)
 
-1. Open an existing Delima site or [run it locally](#run-locally).
-2. Enter your full Matrix ID, such as `@alex:example.org`, or your homeserver address.
-3. Select **Find sign-in options** and choose browser sign-in, single sign-on, or password if offered.
-4. If **Decrypt your chats** appears, enter your **decryption password**. It may differ from your sign-in password. If you set up recovery with a key, use that key instead.
+## Download Delima
 
-Open **Settings → Security → Set up a decryption password** to protect a new encrypted backup. If your account already has a backup, use its existing decryption password or recovery key to open your chats.
+- **Windows:** Download the x64 installer from the [latest release](https://github.com/TurboHacker1024/delima-client/releases/latest). See the [Windows installation guide](docs/WINDOWS_DESKTOP.md).
+- **Linux:** Download the x86-64 `.deb` from the [latest release](https://github.com/TurboHacker1024/delima-client/releases/latest) for Ubuntu 24.04 or compatible newer Debian-based systems. See the [Linux installation guide](docs/LINUX_DESKTOP.md).
+- **Web:** Use an existing Delima deployment or [run it locally](#run-locally). There is currently no hosted Delima site provided by this repository.
 
-## Everyday tasks
+You need a Matrix account on a compatible homeserver. Availability of sign-in methods and features depends on the server, device, and browser.
 
-| To | Do this |
-| --- | --- |
-| Start or join a chat | Select **New conversation**. Choose people or enter a room alias or ID under **Join a room**. |
-| Tag someone | Type `@` and part of their name. Select a suggestion with Enter or Tab. |
-| Find a message or file | Press Ctrl+K or ⌘K. Try `budget has:attachment` or use the search filters. |
-| Browse older messages | Select **Go to date** above the chat. |
-| Change the theme | Open your profile menu in the top right and choose a theme. |
-| Adjust alerts | Open **Settings → Notifications** to choose mentions only or set quiet hours. |
-| Search for GIFs | Add your GIPHY key in **Settings → API keys**, then choose **GIF** in a chat. |
-| Start a call | Use the call buttons at the top of a chat. See [calling setup](docs/CALLING.md). |
+## Features
 
-**Use a trusted device.** Delima stores session credentials, drafts, and searchable text from decrypted messages in your browser without additional encryption. Global search can send your query to your homeserver.
+- **Team messaging:** Direct messages, group rooms, threads, mentions, replies, reactions, edits, polls, and pinned messages.
+- **Encrypted chat:** Matrix end-to-end encrypted rooms, device verification, and recovery of available message keys.
+- **Search and sharing:** Search people, rooms, messages, and file metadata; share files, images, and voice messages.
+- **A familiar workspace:** A Teams-inspired theme, keyboard shortcuts, notifications, room administration, and Spaces browsing.
+- **Experimental extras:** Optional voice and video calls, screen sharing, and GIPHY search. Enable these in **Settings → Experimental features**. Calling also depends on client, browser, and homeserver support; see [calling setup](docs/CALLING.md).
 
-[Keyboard shortcuts](docs/DESIGN_SYSTEM.md#keyboard-shortcuts) · [Troubleshooting and privacy](docs/KNOWN_LIMITATIONS.md) · [Feature guide](docs/USAGE.md) · [Windows desktop](docs/WINDOWS_DESKTOP.md) · [Linux desktop](docs/LINUX_DESKTOP.md)
+Delima supports one active account. Search coverage depends on available history and encryption keys, and file search does not search document contents. See [feature status](docs/PHASE_2_ROADMAP.md) and [troubleshooting](docs/KNOWN_LIMITATIONS.md) for limitations.
+
+## Getting started
+
+1. Install a desktop app or open a Delima deployment.
+2. Enter your full Matrix ID, such as `@alex:example.org`, or your homeserver address. Select **Find sign-in options** and choose an available method.
+3. If prompted to decrypt your chats, enter your existing decryption password or recovery key. Your decryption password may differ from your sign-in password.
+4. Select **New conversation** to start a chat or join a room. Press Ctrl+K or ⌘K to search.
+
+For a new encrypted backup, open **Settings → Security → Set up a decryption password**. See the [user guide](docs/USAGE.md) for everyday tasks and the [keyboard shortcuts](docs/DESIGN_SYSTEM.md#keyboard-shortcuts).
+
+**Use a trusted device:** Delima stores session credentials, drafts, and a plaintext search index that can include decrypted messages in the browser or desktop webview profile. Some searches send queries to your homeserver. See [privacy and troubleshooting](docs/KNOWN_LIMITATIONS.md#privacy-on-this-device).
 
 ## Run locally
 
-Clone the repository, then choose Docker or Node.js.
+Clone this repository:
 
 ```sh
-git clone https://github.com/jbrgilbrech/delima-client.git
+git clone https://github.com/TurboHacker1024/delima-client.git
 cd delima-client
 ```
 
-**Docker**
+With Node.js 22.13.0 or newer:
+
+```sh
+npm ci
+npm run dev
+```
+
+Or use Docker:
 
 ```sh
 docker build -t delima-client .
 docker run --rm -p 127.0.0.1:3000:3000 delima-client
 ```
 
-Open [http://localhost:3000](http://localhost:3000). See the [deployment guide](docs/DEPLOYMENT.md) for a self-hosted homeserver, HTTPS, and container upgrades.
+Open [http://localhost:3000](http://localhost:3000). For shared deployments, use HTTPS and configure your homeserver to allow browser requests from the Delima origin. See the [deployment guide](docs/DEPLOYMENT.md).
 
-## Commands
+## Development
 
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start the development server. |
-| `npm run build` | Create a production build. |
-| `npm run build:container` | Build the standalone Next.js server used by the Docker image. |
-| `npm run start` | Serve the production build. |
+| `npm run build` / `npm run start` | Build and serve the production app. |
+| `npm run build:container` | Build the standalone Next.js server used by Docker. |
 | `npm test` | Run unit and integration tests. |
 | `npm run test:e2e` | Run Playwright browser tests. |
-| `npm run check` | Run typecheck, lint, tests, and the build. |
+| `npm run check` | Run type checking, lint, tests, and the build. |
+| `npm run desktop:dev` / `npm run desktop:build` | Develop or build the Tauri desktop app. |
 
-Install the browser test dependency once with `npx playwright install chromium`. The tests use controlled fixtures and require no public Matrix account.
+Install Chromium for browser tests with `npx playwright install chromium`. See the [developer guide](docs/ARCHITECTURE.md) for demo fixtures, architecture, and testing.
 
-## Configuration
+`NEXT_PUBLIC_DELIMA_ENABLE_DEMO=true` enables local demo fixtures; leave it disabled in production. `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` optionally configures a standalone Element Call fallback. GIF search requires a personal GIPHY web API key in **Settings → API keys** and sends searches to GIPHY.
 
-| Variable | Description |
-| --- | --- |
-| `NEXT_PUBLIC_DELIMA_ENABLE_DEMO` | Enables controlled demo fixtures for local QA. Keep it disabled in production. |
-| `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` | Optional HTTPS origin for a standalone Element Call deployment. |
+## Documentation
 
-GIF search is optional. Each person adds a GIPHY web API key under **Settings → API keys** for their current session. Delima sends searches directly to GIPHY. [GIPHY API documentation](https://developers.giphy.com/docs/api/)
+- [Using Delima](docs/USAGE.md) · [Keyboard shortcuts and interface](docs/DESIGN_SYSTEM.md) · [Privacy and troubleshooting](docs/KNOWN_LIMITATIONS.md)
+- [Windows desktop](docs/WINDOWS_DESKTOP.md) · [Linux desktop](docs/LINUX_DESKTOP.md) · [Voice and video calling](docs/CALLING.md)
+- [Deployment](docs/DEPLOYMENT.md) · [Developer guide](docs/ARCHITECTURE.md) · [UI integration](src/ui/INTEGRATION.md) · [Feature status](docs/PHASE_2_ROADMAP.md)
+- [License](LICENSE) · [Third-party licenses](docs/THIRD_PARTY_LICENSES.md)
 
-See [Calling from Delima](docs/CALLING.md) for TURN and MatrixRTC setup.
-
-To run the demo fixtures locally:
-
-```bash
-NEXT_PUBLIC_DELIMA_ENABLE_DEMO=true npm run dev
-```
-
-Open [localhost:3000](http://localhost:3000). Use HTTPS for shared deployments. See [setup and testing](docs/ARCHITECTURE.md#setup-and-testing) for configuration and demo sign-in.
+Delima is licensed under the GNU General Public License v3.0. See the [license](LICENSE) and [third-party notices](docs/THIRD_PARTY_LICENSES.md) for details.

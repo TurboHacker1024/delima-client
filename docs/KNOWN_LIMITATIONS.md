@@ -1,4 +1,4 @@
-# Using Delima
+# Delima troubleshooting and privacy
 
 ## Sign-in and recovery
 
@@ -14,7 +14,7 @@
 - **Missing a search result?** Older history is indexed in the background on this browser. Give it time after signing in or recovering keys. Try **Go to date** to browse a chat directly. File search covers names, captions, links, and metadata, not the contents of documents.
 - **Can’t send a file?** Select one file at a time, up to 50 MiB. Your server may allow less. Downloads are limited to 100 MiB. Keep the tab open until the upload finishes. Images load as they enter view. Audio and video playback depend on browser support.
 - **Missing alerts?** Allow notifications in the browser and operating system. Check **Settings → Notifications**, quiet hours, and the conversation’s notification setting. Keep Delima open for alerts.
-- **Looking for a feature?** Delima supports one active account. Calls, screen sharing, and scheduled messages are unavailable.
+- **Looking for a feature?** Delima supports one active account. Scheduled messages are unavailable. Voice and video calls, screen sharing, and GIF search are experimental and must be enabled in **Settings → Experimental features**. See [calling setup](CALLING.md).
 
 ## Privacy on this device
 

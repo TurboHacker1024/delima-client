@@ -6,7 +6,7 @@
 - **New conversation** starts a direct or group chat or joins a room by alias or ID.
 - **Conversation details** shows participants, encryption, notification settings, and available actions such as inviting people or leaving. Rooms with more than ten members show a summary.
 - **Activity** lists mentions, replies, invitations, and other updates. Select an item to open its chat or accept or decline an invitation.
-- **Settings** contains appearance, notifications, device verification, recovery, and blocked accounts. The profile menu also offers Light, Dark, Paper, Ocean, and System themes.
+- **Settings** contains appearance, notifications, device verification, recovery, and blocked accounts. The profile menu also offers Light, Dark, Paper, Ocean, Teams, and System themes.
 - **Search** looks across people, conversations, messages, and files. Combine terms with `from:`, `in:`, `after:`, `before:`, or `has:attachment`. For example, `budget in:"Product design" after:2026-01-01` limits results by chat and date.
 
 ## Keyboard shortcuts

@@ -1,10 +1,10 @@
 # Delima for Windows
 
-The `windows-desktop` branch adds a Rust application host and a per-user Windows installer. Tauri bundles Delima’s existing React interface in Microsoft Edge WebView2. The installed app connects directly to the Matrix homeserver and starts without a Node.js server, browser tab, or Docker container.
+Delima includes a Rust application host and a per-user Windows installer. Tauri bundles Delima’s existing React interface in Microsoft Edge WebView2. The installed app connects directly to the Matrix homeserver and starts without a Node.js server, browser tab, or Docker container.
 
 ## Install
 
-Run `Delima_0.1.0_x64-setup.exe` and open **Delima** from the Start menu. The installer can provision the Microsoft Edge WebView2 Runtime if Windows does not already have it. Local builds are unsigned. [Tauri Windows installer documentation](https://v2.tauri.app/distribute/windows-installer/)
+Download the x64 installer from the [latest release](https://github.com/TurboHacker1024/delima-client/releases/latest), run it, and open **Delima** from the Start menu. The installer can provision the Microsoft Edge WebView2 Runtime if Windows does not already have it. Local builds are unsigned. [Tauri Windows installer documentation](https://v2.tauri.app/distribute/windows-installer/)
 
 The desktop app has its own WebView2 profile. Sign in once to create a desktop session and then use Matrix device verification or encrypted backup recovery to retrieve older encrypted messages.
 
@@ -14,7 +14,7 @@ Enter your Matrix ID or homeserver URL and select **Find sign-in options**. Pass
 
 A homeserver and its identity provider must allow browser requests from the desktop WebView origin `https://tauri.localhost`. OAuth also requires the server to accept native client registration and a loopback redirect. If a server blocks either, check its CORS and authentication configuration. Development uses `http://127.0.0.1:1420` as the WebView origin.
 
-Calling and screen sharing are not available in Delima.
+Calling and screen sharing are experimental. Enable calls in **Settings → Experimental features** and see [calling setup](CALLING.md); support depends on the device and homeserver.
 
 ## Build on Windows
 
@@ -29,7 +29,7 @@ The build produces these files.
 
 | Artifact | Default path |
 | --- | --- |
-| Per-user NSIS installer | `src-tauri/target/release/bundle/nsis/Delima_0.1.0_x64-setup.exe` |
+| Per-user NSIS installer | `src-tauri/target/release/bundle/nsis/Delima_<version>_x64-setup.exe` |
 | Standalone application executable | `src-tauri/target/release/delima-desktop.exe` |
 
 Use `npm run desktop:dev` for the Tauri window with live frontend changes. The separate frontend build is `npm run desktop:web:build`. Run Rust tests with `cargo test --locked --manifest-path src-tauri/Cargo.toml`.
@@ -38,7 +38,7 @@ Use `npm run desktop:dev` for the Tauri window with live frontend changes. The s
 
 Set `NEXT_PUBLIC_DELIMA_ELEMENT_CALL_URL` to include the optional external call fallback.
 
-To enable GIF search, add your own key in **Settings → API keys**. Delima keeps it in memory until you sign out or close the app. Older installations may still have a local GIPHY environment file. Remove it once the old key has been rotated and the new app is installed.
+To enable GIF search, turn it on in **Settings → Experimental features** and add your own key in **Settings → API keys**. Delima keeps it in memory until you sign out or close the app. Older installations may still have a local GIPHY environment file. Remove it once the old key has been rotated and the new app is installed.
 
 ## GitHub releases and automatic updates
 

@@ -17,7 +17,7 @@ Check startup with `docker ps --filter name=delima` and inspect errors with `doc
 
 ## GIF search
 
-Each person enters their own GIPHY web API key under **Settings → API keys**. Delima keeps it in memory for the current session and sends it directly to GIPHY. If an older deployment used a shared key, recreate the container without the old GIPHY environment variable or env file and rotate that key in the GIPHY dashboard.
+Enable GIF search under **Settings → Experimental features**. Each person enters their own GIPHY web API key under **Settings → API keys**. Delima keeps it in memory for the current session and sends it directly to GIPHY. If an older deployment used a shared key, recreate the container without the old GIPHY environment variable or env file and rotate that key in the GIPHY dashboard.
 
 ## HTTPS and self-hosted Matrix
 

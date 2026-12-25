@@ -1,4 +1,4 @@
-# Using Delima
+# Using Delima for Matrix messaging
 
 ## Sign in and open a chat
 
@@ -11,7 +11,7 @@ Direct and group chats share one list. Use **New conversation → Join a room** 
 ## Send images and emoji
 
 - Paste an image into the composer with **Ctrl+V** or **Command+V**. Review the attachment, add a caption if needed, then select **Send attachment**. Use the paperclip to attach an existing GIF or another supported file.
-- Open **GIF** to see popular GIFs. Type in the search box to update results or clear it to return to popular GIFs. Choosing a GIF sends its GIPHY link as a Matrix message. Select **Load GIF preview** on a received link to load it in Delima. To enable search and previews, enter your GIPHY key in **Settings → API keys**. It clears when you sign out, reload, or close the app.
+- Enable **GIF search** under **Settings → Experimental features**, then open **GIF** to see popular GIFs. Type in the search box to update results or clear it to return to popular GIFs. Choosing a GIF sends its GIPHY link as a Matrix message. Select **Load GIF preview** on a received link to load it in Delima. To enable search and previews, enter your GIPHY key in **Settings → API keys**. It clears when you sign out, reload, or close the app.
 - Matrix image attachments load as you scroll them into view. Select an image to enlarge it, then press **Escape** or select **Close** to return. Select **Copy image** on a loaded image attachment to put it on the clipboard. This button requires browser clipboard support and permission. The attachment’s download control is also available.
 - Use the emoji button in the composer to find Unicode emoji, or use a message’s reaction button to react.
 - Use **Format message** for bold, italic, strikeout, code, and quotes. Use **Record voice message**, then **Stop recording**, to attach a recording for review before sending. Recording requires microphone access and browser support.
@@ -26,7 +26,7 @@ Room admins can add HTTPS URL widgets and manage publishing, aliases, avatars, a
 
 ## Set your appearance and status
 
-Open **Settings**, then **Appearance**, to choose Light, Dark, Ocean, Paper, or System. Where the homeserver supports presence, the account menu offers **Online**, **Idle**, **Do not disturb**, and **Offline**. Online switches to Idle after five minutes without browser activity and returns to Online when activity resumes. Do not disturb pauses Delima’s browser alerts and is published as unavailable with a status message. Your homeserver can combine presence from multiple signed-in devices. Delima hides presence indicators for matrix.org accounts; other accounts show a dot only when presence is available.
+Open **Settings**, then **Appearance**, to choose Light, Dark, Ocean, Paper, Teams, or System. Where the homeserver supports presence, the account menu offers **Online**, **Idle**, **Do not disturb**, and **Offline**. Online switches to Idle after five minutes without browser activity and returns to Online when activity resumes. Do not disturb pauses Delima’s browser alerts and is published as unavailable with a status message. Your homeserver can combine presence from multiple signed-in devices. Delima hides presence indicators for matrix.org accounts; other accounts show a dot only when presence is available.
 
 ## Manage your Matrix account
 

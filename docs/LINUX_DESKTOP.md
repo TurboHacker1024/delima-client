@@ -4,7 +4,7 @@ Delima's Linux desktop app packages the existing interface with Tauri and WebKit
 
 ## Install and run
 
-Download the `.deb` file from the GitHub release and install it with the system package manager, for example:
+Download the `.deb` file from the [latest GitHub release](https://github.com/TurboHacker1024/delima-client/releases/latest) and install it with the system package manager, for example:
 
 ```sh
 sudo apt install ./Delima_<version>_amd64.deb

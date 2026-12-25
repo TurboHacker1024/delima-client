@@ -28,6 +28,6 @@
 
 - Pass a stable conversation ID and increment `conversationOpenCount` on each explicit open. This lets a dismissed recovery dialog reappear when a locked chat is selected again. The SDK’s supported methods determine whether the dialog can offer a decryption password, recovery key, or both.
 - Keep message IDs stable through edits and decryption. The timeline uses them to preserve the reader’s position across layout changes.
-- Set `view.theme` to `light`, `dark`, `paper`, `ocean`, or `system`. The profile menu and Settings share the same options and change handler.
+- Set `view.theme` to `light`, `dark`, `paper`, `ocean`, `teams`, or `system`. The profile menu and Settings share the same options and change handler.
 
 See [navigation and shortcuts](../../docs/DESIGN_SYSTEM.md).
