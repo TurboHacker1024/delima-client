@@ -1,6 +1,6 @@
 # Delima — Matrix chat for teams
 
-Delima is an open-source Matrix client for team messaging and collaboration, with a fast, streamlined interface. Use it in a browser or as a Windows or Linux desktop app to connect to a compatible Matrix homeserver. Delima supports direct messages, group chats, encrypted rooms, file sharing, and searchable chat history.
+Delima is an open-source Matrix client for team messaging and collaboration, with a fast, streamlined interface. Use it in a browser or as a Windows, Linux, or Apple silicon macOS desktop app to connect to a compatible Matrix homeserver. Delima supports direct messages, group chats, encrypted rooms, file sharing, and searchable chat history.
 
 [Download Delima](https://github.com/TurboHacker1024/delima-client/releases/latest) · [Getting started](#getting-started) · [Features](#features) · [Self-hosting](docs/DEPLOYMENT.md) · [Documentation](#documentation)
 
@@ -8,6 +8,7 @@ Delima is an open-source Matrix client for team messaging and collaboration, wit
 
 - **Windows:** Download the x64 installer from the [latest release](https://github.com/TurboHacker1024/delima-client/releases/latest). See the [Windows installation guide](docs/WINDOWS_DESKTOP.md).
 - **Linux:** Download the x86-64 `.deb` from the [latest release](https://github.com/TurboHacker1024/delima-client/releases/latest) for Ubuntu 24.04 or compatible newer Debian-based systems. See the [Linux installation guide](docs/LINUX_DESKTOP.md).
+- **macOS:** Download the Apple silicon DMG from the [latest release](https://github.com/TurboHacker1024/delima-client/releases/latest). See the [macOS installation guide](docs/MACOS_DESKTOP.md) for first-launch instructions.
 - **Web:** Use an existing Delima deployment or [run it locally](#run-locally). There is currently no hosted Delima site provided by this repository.
 
 You need a Matrix account on a compatible homeserver. Availability of sign-in methods and features depends on the server, device, and browser.
@@ -78,7 +79,7 @@ Install Chromium for browser tests with `npx playwright install chromium`. See t
 
 - [Using Delima](docs/USAGE.md) · [Keyboard shortcuts and interface](docs/DESIGN_SYSTEM.md) · [Privacy and troubleshooting](docs/KNOWN_LIMITATIONS.md)
 - [Windows desktop](docs/WINDOWS_DESKTOP.md) · [Linux desktop](docs/LINUX_DESKTOP.md) · [Voice and video calling](docs/CALLING.md)
-- [macOS development](docs/MACOS_DESKTOP.md) (Apple silicon; not yet released)
+- [macOS desktop](docs/MACOS_DESKTOP.md) (Apple silicon)
 - [Deployment](docs/DEPLOYMENT.md) · [Developer guide](docs/ARCHITECTURE.md) · [UI integration](src/ui/INTEGRATION.md) · [Feature status](docs/PHASE_2_ROADMAP.md)
 - [License](LICENSE) · [Third-party licenses](docs/THIRD_PARTY_LICENSES.md)
 

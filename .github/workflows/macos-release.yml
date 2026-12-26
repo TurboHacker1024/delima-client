@@ -1,0 +1,97 @@
+name: macOS Build and Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to build and upload, or leave blank for a test build"
+        required: false
+        type: string
+      release_version:
+        description: "Version for a non-version release tag (for example 0.2.4)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || (inputs.release_tag != '' && format('refs/tags/{0}', inputs.release_tag)) || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run JavaScript and Rust checks
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Sync version from release tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          if [ -z "$RELEASE_TAG" ]; then exit 0; fi
+          node scripts/sync-desktop-release-version.mjs
+          cargo update -p delima-desktop --offline --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Apple silicon DMG
+        run: |
+          test "$(uname -m)" = arm64
+          npm run desktop:build -- --bundles app,dmg
+
+      - name: Verify application and disk image
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apps=(src-tauri/target/release/bundle/macos/*.app)
+          dmgs=(src-tauri/target/release/bundle/dmg/*_aarch64.dmg)
+          if [ "${#apps[@]}" -ne 1 ] || [ "${#dmgs[@]}" -ne 1 ]; then echo "Expected one app and one Apple silicon DMG." >&2; exit 1; fi
+          test "$(lipo -archs "${apps[0]}/Contents/MacOS/delima-desktop")" = arm64
+          codesign --verify --deep --strict "${apps[0]}"
+          hdiutil imageinfo "${dmgs[0]}" >/dev/null
+
+      - name: Upload DMG to release
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          dmgs=(src-tauri/target/release/bundle/dmg/*_aarch64.dmg)
+          if [ "${#dmgs[@]}" -ne 1 ]; then echo "Expected one Apple silicon DMG." >&2; exit 1; fi
+          gh release upload "$RELEASE_TAG" "${dmgs[0]}" --clobber
+
+      - name: Upload workflow build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: delima-macos-arm64
+          path: src-tauri/target/release/bundle/dmg/*_aarch64.dmg
+          if-no-files-found: error
