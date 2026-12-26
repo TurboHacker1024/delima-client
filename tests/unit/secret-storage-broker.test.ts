@@ -458,6 +458,21 @@ describe("EphemeralSecretStorageBroker", () => {
     expect(derived).toEqual(new Uint8Array(33));
   });
 
+  it("does not report cryptographic failures as an incorrect passphrase", async () => {
+    const derived = new Uint8Array(32).fill(7);
+    const failure = new Error("key check unavailable");
+    const broker = new EphemeralSecretStorageBroker(
+      vi.fn(() => new Uint8Array(32)),
+      vi.fn().mockRejectedValueOnce(new Error("derivation unavailable")).mockResolvedValue(derived),
+      vi.fn().mockRejectedValue(failure),
+    );
+    const check = () => broker.withCredential("passphrase", "correct", () =>
+      broker.callbacks.getSecretStorageKey({ keys: { key: passphraseKeyInfo } }, "secret"));
+    await expect(check()).rejects.toThrow("derivation unavailable");
+    await expect(check()).rejects.toBe(failure);
+    expect(derived).toEqual(new Uint8Array(32));
+  });
+
   it("rejects invalid passphrase metadata and releases the active credential", async () => {
     const broker = new EphemeralSecretStorageBroker(
       vi.fn(() => new Uint8Array([1])),
@@ -631,7 +646,7 @@ describe("EphemeralSecretStorageBroker", () => {
     expect(decoded).toEqual(new Uint8Array(32));
   });
 
-  it("normalizes decoder, derivation, and key-check failures", async () => {
+  it("distinguishes malformed recovery keys from cryptographic failures", async () => {
     const throwingDecoder = new EphemeralSecretStorageBroker(
       vi.fn(() => {
         throw new Error("decoder internals");
@@ -662,7 +677,7 @@ describe("EphemeralSecretStorageBroker", () => {
           "secret",
         ),
       ),
-    ).rejects.toMatchObject({ name: "InvalidRecoveryKeyError" });
+    ).rejects.toThrow("derivation internals");
 
     const derived = new Uint8Array(32).fill(4);
     const throwingKeyCheck = new EphemeralSecretStorageBroker(
@@ -679,7 +694,7 @@ describe("EphemeralSecretStorageBroker", () => {
           "secret",
         ),
       ),
-    ).rejects.toMatchObject({ name: "InvalidRecoveryKeyError" });
+    ).rejects.toThrow("key-check internals");
     expect(derived).toEqual(new Uint8Array(32));
   });
 });

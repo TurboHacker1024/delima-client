@@ -6,6 +6,7 @@ import { buildConversationView, conversationToListItem } from "../../src/applica
 import type { Conversation, TimelineMessage } from "../../src/domain/models";
 import { DesktopUpdateContext } from "../../src/ui/DesktopUpdates";
 import { SettingsView } from "../../src/ui/SettingsView";
+import { RecoveryDialog } from "../../src/ui/RecoveryDialog";
 import { UserPicker } from "../../src/ui/UserPicker";
 import { MatrixGatewayError } from "../../src/matrix/errors";
 import type { EncryptionTrustState } from "../../src/domain/encryption-trust";
@@ -770,6 +771,25 @@ describe("Delima UI", () => {
     expect(onRecoverSecureHistory).not.toHaveBeenCalled();
   });
 
+  it("distinguishes an incorrect password from a failed credential check", async () => {
+    installAnimationFrame();
+    const invalid = new Error("private detail");
+    invalid.name = "InvalidRecoveryKeyError";
+    const check = vi.fn().mockRejectedValueOnce(invalid).mockRejectedValueOnce(new Error("offline"));
+    render(<RecoveryDialog
+      trust={trustState({ cryptoAvailable: true, deviceTrust: "verified", secureRecovery: "ready",
+        keyBackup: "ready", recoveryMethods: ["passphrase"] })}
+      onRecover={check} onClose={vi.fn()} checkOnly
+    />);
+    const password = screen.getByLabelText("Decryption password");
+    fireEvent.change(password, { target: { value: "wrong" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check your decryption password and try again.");
+    fireEvent.change(password, { target: { value: "correct" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Recovery could not be completed. Try again.");
+  });
+
   it("focuses the recovery secret and safely dismisses recovery dialogs", async () => {
     installAnimationFrame();
     render(
@@ -902,7 +922,7 @@ describe("Delima UI", () => {
 
     const error = await within(dialog).findByRole("alert");
     expect(error).toHaveTextContent(
-      "Check your recovery key and try again.",
+      "Recovery could not be completed. Try again.",
     );
     expect(error).not.toHaveTextContent("private SDK failure detail");
     expect(credential).toBeEnabled();

@@ -1020,7 +1020,7 @@ export class DelimaController {
         : await gateway.loginWithToken({
           serverAddress: serverAddress!,
           loginToken: loginToken!,
-          deviceName: isDesktop() ? "Delima for Windows" : "Delima Web",
+          deviceName: isDesktop() ? "Delima Desktop" : "Delima Web",
         });
       if (run !== this.lifecycle) return true;
       this.session = session;
@@ -1115,7 +1115,7 @@ export class DelimaController {
         serverAddress: request.serverAddress,
         username: request.username,
         password: request.password,
-        deviceName: isDesktop() ? "Delima for Windows" : "Delima Web",
+        deviceName: isDesktop() ? "Delima Desktop" : "Delima Web",
       });
       this.session = session;
       const privacyRefreshed = await gateway
@@ -4708,13 +4708,38 @@ export class DelimaController {
       const state = await gateway.recoverSecureHistory(
         (consumer) => consumer(kind, secret),
         view.mode === "app" ? view.activeConversationId : undefined,
-      );
+      ).catch((error: unknown) => {
+        if (process.env.NODE_ENV === "development") {
+          const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+          const allowed = ["invalid-session", "crypto-unavailable"];
+          try { sessionStorage.setItem("delima-recovery-diagnostic", JSON.stringify({
+            step: "gateway", issue: typeof code === "string" && allowed.includes(code) ? code : "other", error: "exception",
+          })); } catch { /* Storage may be unavailable. */ }
+        }
+        throw error;
+      });
       if (gateway !== this.gateway) return;
       this.publishTrustState(state);
+      if (process.env.NODE_ENV === "development") {
+        try {
+          if (!sessionStorage.getItem("delima-recovery-diagnostic")) {
+            sessionStorage.setItem("delima-recovery-diagnostic", JSON.stringify({
+              step: "result", issue: state.issue?.code ?? "none", error: `${state.status}-${state.assessment.keyBackup}`,
+            }));
+          }
+        } catch { /* Storage may be unavailable. */ }
+      }
       if (state.status === "interrupted") {
         throw new DOMException("Secure history recovery was interrupted.", "AbortError");
       }
       if (state.issue || state.assessment.keyBackup !== "ready") {
+        if (process.env.NODE_ENV === "development") {
+          console.warn("[Delima recovery result]", {
+            status: state.status,
+            issue: state.issue?.code ?? "none",
+            backup: state.assessment.keyBackup,
+          });
+        }
         throw new Error("secure-history-recovery-failed");
       }
       // Index maintenance must not hold the dialog open or report a password failure.

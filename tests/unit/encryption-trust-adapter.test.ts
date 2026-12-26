@@ -250,6 +250,18 @@ describe("MatrixEncryptionTrustAdapter", () => {
     expect(read).toHaveBeenCalledWith("m.secret_storage.key.pending");
   });
 
+  it("does not trust a backup without a matching key or a trusted signature", async () => {
+    for (const key of [null, new Uint8Array(32)]) {
+      const crypto = cryptoApi({
+        getKeyBackupInfo: vi.fn(async () => ({ version: "1" })),
+        getSessionBackupPrivateKey: vi.fn(async () => key?.slice() ?? null),
+        isKeyBackupTrusted: vi.fn(async () => ({ trusted: false, matchesDecryptionKey: false })),
+      });
+      const adapter = new MatrixEncryptionTrustAdapter(handle(crypto), session, vi.fn());
+      await expect(adapter.inspect(inspectionContext())).resolves.toMatchObject({ keyBackup: "untrusted" });
+    }
+  });
+
   it("keeps a trusted backup locked when this device has no matching local key", async () => {
     const checkKeyBackupAndEnable = vi.fn(async () => ({
       trustInfo: { trusted: true, matchesDecryptionKey: true },
@@ -1345,6 +1357,194 @@ describe("MatrixEncryptionTrustAdapter", () => {
       { step: "enabling-backup" },
       { step: "finishing" },
     ]);
+  });
+
+  it("uses the default key lookup and overlaps backup lookup with identity revalidation", async () => {
+    const identity = {
+      publicKeysOnDevice: true, privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: { masterKey: true, selfSigningKey: true, userSigningKey: true },
+    };
+    let finishIdentity!: () => void;
+    const identityPending = new Promise<typeof identity>((resolve) => {
+      finishIdentity = () => resolve(identity);
+    });
+    const getCrossSigningStatus = vi.fn().mockResolvedValueOnce(identity)
+      .mockReturnValueOnce(identityPending).mockResolvedValue(identity);
+    const crypto = cryptoApi({
+      getSecretStorageStatus: vi.fn(async () => ({ ready: true, defaultKeyId: "key" })),
+      getCrossSigningStatus,
+      getKeyBackupInfo: vi.fn(async () => ({ version: "1" })),
+      getSessionBackupPrivateKey: vi.fn(async () => new Uint8Array(32)),
+      isKeyBackupTrusted: vi.fn(async () => ({ trusted: true, matchesDecryptionKey: true })),
+    });
+    const clientHandle = handle(crypto, broker());
+    const getDefaultKeyId = vi.fn(async () => "key");
+    Object.assign(clientHandle.client, { secretStorage: { getDefaultKeyId } });
+    const adapter = new MatrixEncryptionTrustAdapter(clientHandle, session, vi.fn());
+    const result = adapter.recoverSecureHistory({
+      signal: new AbortController().signal, reportProgress: vi.fn(),
+      withRecoveryCredential: (consumer) => consumer("passphrase", "correct password"),
+    });
+    try {
+      await vi.waitFor(() => expect(crypto.getKeyBackupInfo).toHaveBeenCalledOnce());
+      expect(crypto.getSecretStorageStatus).not.toHaveBeenCalled();
+    } finally {
+      finishIdentity();
+    }
+    await expect(result).resolves.toMatchObject({ keyBackup: "ready" });
+    expect(getDefaultKeyId).toHaveBeenCalledOnce();
+    expect(crypto.getSecretStorageStatus).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes the public identity while initial account data is still loading", async () => {
+    const ready = {
+      publicKeysOnDevice: true, privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: { masterKey: true, selfSigningKey: true, userSigningKey: true },
+    };
+    let finishInitial!: () => void;
+    const initial = new Promise<typeof ready>((resolve) => {
+      finishInitial = () => resolve({ ...ready, publicKeysOnDevice: false,
+        privateKeysCachedLocally: { masterKey: false, selfSigningKey: false, userSigningKey: false } });
+    });
+    const refresh = vi.fn(async () => true);
+    const crypto = cryptoApi({
+      getSecretStorageStatus: vi.fn(async () => ({ ready: true, defaultKeyId: "key" })),
+      getCrossSigningStatus: vi.fn().mockReturnValueOnce(initial).mockResolvedValue(ready),
+      userHasCrossSigningKeys: refresh,
+      getKeyBackupInfo: vi.fn(async () => ({ version: "1" })),
+      getSessionBackupPrivateKey: vi.fn(async () => new Uint8Array(32)),
+      isKeyBackupTrusted: vi.fn(async () => ({ trusted: true, matchesDecryptionKey: true })),
+    });
+    const clientHandle = handle(crypto, broker());
+    Object.assign(clientHandle.client, { isInitialSyncComplete: () => false });
+    const adapter = new MatrixEncryptionTrustAdapter(clientHandle, session, vi.fn());
+    const result = adapter.recoverSecureHistory({
+      signal: new AbortController().signal, reportProgress: vi.fn(),
+      withRecoveryCredential: (consumer) => consumer("passphrase", "correct password"),
+    });
+    try {
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+      expect(crypto.loadSessionBackupPrivateKeyFromSecretStorage).not.toHaveBeenCalled();
+    } finally { finishInitial(); }
+    await expect(result).resolves.toMatchObject({ keyBackup: "ready" });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("does not fail a ready recovery if the speculative refresh fails", async () => {
+    const ready = {
+      publicKeysOnDevice: true, privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: { masterKey: true, selfSigningKey: true, userSigningKey: true },
+    };
+    const crypto = cryptoApi({
+      getSecretStorageStatus: vi.fn(async () => ({ ready: true, defaultKeyId: "key" })),
+      getCrossSigningStatus: vi.fn(async () => ready),
+      userHasCrossSigningKeys: vi.fn(async () => { throw new Error("network failure"); }),
+      getKeyBackupInfo: vi.fn(async () => ({ version: "1" })),
+      getSessionBackupPrivateKey: vi.fn(async () => new Uint8Array(32)),
+      isKeyBackupTrusted: vi.fn(async () => ({ trusted: true, matchesDecryptionKey: true })),
+    });
+    const clientHandle = handle(crypto, broker());
+    Object.assign(clientHandle.client, { isInitialSyncComplete: () => false });
+    const adapter = new MatrixEncryptionTrustAdapter(clientHandle, session, vi.fn());
+    await expect(adapter.recoverSecureHistory({
+      signal: new AbortController().signal, reportProgress: vi.fn(),
+      withRecoveryCredential: (consumer) => consumer("passphrase", "correct password"),
+    })).resolves.toMatchObject({ keyBackup: "ready" });
+  });
+
+  it("refreshes a missing first-login identity and completes recovery on the first submission", async () => {
+    let loaded = false;
+    const identity = () => ({
+      publicKeysOnDevice: loaded,
+      privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: { masterKey: loaded, selfSigningKey: loaded, userSigningKey: loaded },
+    });
+    const crypto = cryptoApi({
+      getSecretStorageStatus: vi.fn(async () => ({ ready: true, defaultKeyId: "key" })),
+      getCrossSigningStatus: vi.fn(async () => identity()),
+      userHasCrossSigningKeys: vi.fn(async () => { loaded = true; return true; }),
+      getKeyBackupInfo: vi.fn(async () => ({ version: "1" })),
+      getSessionBackupPrivateKey: vi.fn(async () => new Uint8Array(32)),
+      isKeyBackupTrusted: vi.fn(async () => ({ trusted: true, matchesDecryptionKey: true })),
+    });
+    const adapter = new MatrixEncryptionTrustAdapter(handle(crypto, broker()), session, vi.fn());
+    const credential = vi.fn((consumer) => consumer("passphrase", "correct password"));
+    await expect(adapter.recoverSecureHistory({
+      signal: new AbortController().signal, reportProgress: vi.fn(), withRecoveryCredential: credential,
+    })).resolves.toMatchObject({ keyBackup: "ready" });
+    expect(crypto.userHasCrossSigningKeys).toHaveBeenCalledWith(session.userId, true);
+    expect(credential).toHaveBeenCalledOnce();
+  });
+
+  it("waits for delayed account data before consuming the recovery password", async () => {
+    vi.useFakeTimers();
+    try {
+      const identity = {
+        publicKeysOnDevice: true, privateKeysInSecretStorage: true,
+        privateKeysCachedLocally: { masterKey: true, selfSigningKey: true, userSigningKey: true },
+      };
+      const storage = vi.fn().mockResolvedValueOnce({ ready: false, defaultKeyId: null })
+        .mockResolvedValueOnce({ ready: false, defaultKeyId: null })
+        .mockResolvedValue({ ready: true, defaultKeyId: "key" });
+      const crypto = cryptoApi({
+        getSecretStorageStatus: storage, getCrossSigningStatus: vi.fn(async () => identity),
+        getKeyBackupInfo: vi.fn(async () => ({ version: "1" })),
+        getSessionBackupPrivateKey: vi.fn(async () => new Uint8Array(32)),
+        isKeyBackupTrusted: vi.fn(async () => ({ trusted: true, matchesDecryptionKey: true })),
+      });
+      const adapter = new MatrixEncryptionTrustAdapter(handle(crypto, broker()), session, vi.fn());
+      const credential = vi.fn((consumer) => consumer("passphrase", "correct password"));
+      const result = adapter.recoverSecureHistory({
+        signal: new AbortController().signal, reportProgress: vi.fn(), withRecoveryCredential: credential,
+      });
+      await vi.advanceTimersByTimeAsync(250);
+      await expect(result).resolves.toMatchObject({ keyBackup: "ready" });
+      expect(credential).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("stops waiting for recovery state when interrupted", async () => {
+    vi.useFakeTimers();
+    try {
+      const crypto = cryptoApi({
+        getSecretStorageStatus: vi.fn(async () => ({ ready: false, defaultKeyId: "key" })),
+      });
+      const credential = vi.fn();
+      const controller = new AbortController();
+      const adapter = new MatrixEncryptionTrustAdapter(handle(crypto, broker()), session, vi.fn());
+      const result = adapter.recoverSecureHistory({
+        signal: controller.signal, reportProgress: vi.fn(), withRecoveryCredential: credential,
+      });
+      const rejected = expect(result).rejects.toMatchObject({ name: "AbortError" });
+      await vi.advanceTimersByTimeAsync(0);
+      controller.abort();
+      await rejected;
+      expect(credential).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("finishes first-login recovery when the restored backup key matches before signatures are trusted", async () => {
+    let restored = false;
+    const identity = {
+      publicKeysOnDevice: true,
+      privateKeysInSecretStorage: true,
+      privateKeysCachedLocally: { masterKey: true, selfSigningKey: true, userSigningKey: true },
+    };
+    const crypto = cryptoApi({
+      getSecretStorageStatus: vi.fn(async () => ({ ready: true, defaultKeyId: "key" })),
+      getCrossSigningStatus: vi.fn(async () => identity),
+      getKeyBackupInfo: vi.fn(async () => ({ version: "1" })),
+      loadSessionBackupPrivateKeyFromSecretStorage: vi.fn(async () => { restored = true; }),
+      getSessionBackupPrivateKey: vi.fn(async () => restored ? new Uint8Array(32) : null),
+      isKeyBackupTrusted: vi.fn(async () => ({ trusted: false, matchesDecryptionKey: restored })),
+    });
+    const adapter = new MatrixEncryptionTrustAdapter(handle(crypto, broker()), session, vi.fn());
+    await expect(adapter.recoverSecureHistory({
+      signal: new AbortController().signal,
+      reportProgress: vi.fn(),
+      withRecoveryCredential: (consumer) => consumer("passphrase", "correct password"),
+    })).resolves.toMatchObject({ secureRecovery: "ready", keyBackup: "ready" });
+    expect(crypto.loadSessionBackupPrivateKeyFromSecretStorage).toHaveBeenCalledOnce();
   });
 
   it("creates a first backup inside an unlocked existing SSSS without replacing it", async () => {

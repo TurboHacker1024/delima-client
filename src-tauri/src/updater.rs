@@ -97,11 +97,23 @@ fn select_linux_installer(assets: &[GithubAsset], arch: &str) -> Option<String> 
         .find_map(|asset| safe_github_release_url(&asset.browser_download_url))
 }
 
+fn select_macos_installer(assets: &[GithubAsset], arch: &str) -> Option<String> {
+    if arch != "aarch64" {
+        return None;
+    }
+    assets
+        .iter()
+        .filter(|asset| asset.name.to_ascii_lowercase().ends_with("_aarch64.dmg"))
+        .find_map(|asset| safe_github_release_url(&asset.browser_download_url))
+}
+
 fn select_platform_installer(assets: &[GithubAsset]) -> Option<String> {
     if cfg!(target_os = "windows") {
         select_windows_installer(assets)
     } else if cfg!(target_os = "linux") {
         select_linux_installer(assets, std::env::consts::ARCH)
+    } else if cfg!(target_os = "macos") {
+        select_macos_installer(assets, std::env::consts::ARCH)
     } else {
         None
     }
@@ -259,9 +271,21 @@ pub async fn desktop_update_install(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        GithubAsset, is_newer_version, safe_github_release_url, select_linux_installer,
+        GithubAsset, is_newer_version, safe_github_release_url, select_linux_installer, select_macos_installer,
         select_windows_installer,
     };
+
+    #[test]
+    fn selects_only_safe_apple_silicon_dmg() {
+        let assets = vec![
+            GithubAsset { name: "Delima_0.2.0_x64.dmg".into(), browser_download_url: "https://github.com/TurboHacker1024/delima-client/releases/download/v0.2.0/intel.dmg".into() },
+            GithubAsset { name: "Delima_0.2.0_aarch64.dmg".into(), browser_download_url: "https://evil.example/app.dmg".into() },
+            GithubAsset { name: "Delima_0.2.0_aarch64.dmg".into(), browser_download_url: "https://github.com/TurboHacker1024/delima-client/releases/download/v0.2.0/Delima_0.2.0_aarch64.dmg".into() },
+        ];
+        assert!(select_macos_installer(&assets, "aarch64").unwrap().ends_with("_aarch64.dmg"));
+        assert!(select_macos_installer(&assets, "x86_64").is_none());
+        assert!(select_macos_installer(&assets[..2], "aarch64").is_none());
+    }
 
     #[test]
     fn compares_release_tags_against_current_version() {

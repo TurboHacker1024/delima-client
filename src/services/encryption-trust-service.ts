@@ -1,3 +1,4 @@
+import { diagnostics } from "./diagnostics";
 import {
   createEncryptionTrustIssue,
   initialEncryptionTrustState,
@@ -180,12 +181,18 @@ export class EncryptionTrustService {
   public recoverSecureHistory(
     request: SecureHistoryRecoveryRequest,
   ): Promise<EncryptionTrustState> {
-    return this.run("recover-history", 1, (context) =>
-      this.adapter.recoverSecureHistory({
-        ...context,
-        withRecoveryCredential: request.withRecoveryCredential,
-      }),
-    );
+    return this.run("recover-history", 1, async (context) => {
+      diagnostics.clearRecoveryTimings();
+      const finish = diagnostics.mark("recovery-total");
+      try {
+        return await this.adapter.recoverSecureHistory({
+          ...context,
+          withRecoveryCredential: request.withRecoveryCredential,
+        });
+      } finally {
+        finish();
+      }
+    });
   }
 
   /**
@@ -283,6 +290,9 @@ export class EncryptionTrustService {
     const controller = new AbortController();
     this.controller = controller;
 
+    if (process.env.NODE_ENV === "development" && operation === "recover-history") {
+      try { sessionStorage.removeItem("delima-recovery-diagnostic"); } catch { /* Storage may be unavailable. */ }
+    }
     this.dispatch({
       type: "operation-started",
       operation,
@@ -324,10 +334,22 @@ export class EncryptionTrustService {
           at: this.now(),
         });
       } else {
+        const issue = mapEncryptionTrustError(error, operation);
+        if (process.env.NODE_ENV === "development" && operation === "recover-history") {
+          const name = safeErrorFacts(error).name;
+          const knownNames = ["InvalidRecoveryKeyError", "DecryptionKeyDoesNotMatchError", "TypeError", "NetworkError", "TimeoutError", "EncryptionTrustAdapterError"];
+          const diagnostic = {
+            step: this.state.progress?.step ?? "starting",
+            issue: issue.code,
+            error: name && knownNames.includes(name) ? name : "other",
+          };
+          try { sessionStorage.setItem("delima-recovery-diagnostic", JSON.stringify(diagnostic)); } catch { /* Storage may be unavailable. */ }
+          console.warn("[Delima recovery diagnostic]", diagnostic);
+        }
         this.dispatch({
           type: "operation-failed",
           operation,
-          issue: mapEncryptionTrustError(error, operation),
+          issue,
           attempt,
           at: this.now(),
         });
@@ -390,7 +412,6 @@ export function mapEncryptionTrustError(
   }
   if (
     facts.name === "InvalidRecoveryKeyError" ||
-    facts.name === "DecryptionKeyDoesNotMatchError" ||
     facts.errcode === "M_BAD_RECOVERY_KEY"
   ) {
     return createEncryptionTrustIssue(
@@ -406,7 +427,7 @@ export function mapEncryptionTrustError(
       technicalCode,
     );
   }
-  if (facts.errcode === "M_UNTRUSTED_BACKUP") {
+  if (facts.name === "DecryptionKeyDoesNotMatchError" || facts.errcode === "M_UNTRUSTED_BACKUP") {
     return createEncryptionTrustIssue(
       "backup-untrusted",
       operation,

@@ -33,7 +33,7 @@ fn open_web_link(app: &AppHandle, url: &Url) {
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -66,7 +66,11 @@ fn set_tray_unread(app: AppHandle, count: u32) -> Result<(), String> {
             tray.set_icon(Some(tauri::image::Image::new_owned(pixels, width, height))).map_err(|e| e.to_string())?;
         }
     }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    if let Some(window) = app.get_webview_window("main") {
+        window.set_badge_count((count > 0).then_some(i64::from(count))).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     let _ = (app, count);
     Ok(())
 }
@@ -93,7 +97,14 @@ fn main() {
                     let _ = window.hide();
                 }
             }
-            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+            #[cfg(target_os = "macos")]
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+            #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
             let _ = (window, event);
         })
         .setup(|app| {
@@ -179,8 +190,16 @@ fn main() {
             updater::desktop_update_check,
             updater::desktop_update_install,
         ])
-        .run(tauri::generate_context!())
-        .expect("Delima could not start");
+        .build(tauri::generate_context!())
+        .expect("Delima could not start")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                show_main(app);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
 
 #[cfg(test)]

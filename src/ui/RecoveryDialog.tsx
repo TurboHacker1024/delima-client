@@ -22,7 +22,8 @@ export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, checkO
   const [selectedMethod, setSelectedMethod] = useState<RecoveryMethod>(preferredMethod);
   const [draft, setDraft] = useState<{ method: RecoveryMethod; value: string }>();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"credential" | "other">();
+  const [diagnostic, setDiagnostic] = useState("");
   const method = methods.includes(selectedMethod) ? selectedMethod : preferredMethod;
   const secret = draft?.method === method ? draft.value : "";
   const password = method === "passphrase";
@@ -32,14 +33,27 @@ export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, checkO
   async function submit() {
     if (busy || !methods.includes(method) || !secret.trim()) return;
     setBusy(true);
-    setFailed(false);
+    setFailure(undefined);
+    setDiagnostic("");
     setDraft(undefined);
     try {
       await onRecover(method, secret);
       onClose();
-    } catch {
+    } catch (error) {
       setBusy(false);
-      setFailed(true);
+      setFailure(error instanceof Error && error.name === "InvalidRecoveryKeyError" ? "credential" : "other");
+      if (process.env.NODE_ENV === "development" && !checkOnly) {
+        try {
+          const value = sessionStorage.getItem("delima-recovery-diagnostic");
+          const parsed = value ? JSON.parse(value) : undefined;
+          if (parsed && [parsed.step, parsed.issue, parsed.error].every((part) =>
+            typeof part === "string" && /^[a-zA-Z-]{1,40}$/u.test(part))) {
+            setDiagnostic(`${parsed.step} / ${parsed.issue} / ${parsed.error}`);
+          } else {
+            setDiagnostic("No operation error was recorded");
+          }
+        } catch { setDiagnostic("Diagnostic unavailable"); }
+      }
       requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>("[data-modal-initial-focus]")?.focus());
     }
   }
@@ -52,7 +66,7 @@ export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, checkO
     value: secret,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       setDraft({ method, value: event.currentTarget.value });
-      setFailed(false);
+      setFailure(undefined);
     },
   };
 
@@ -83,18 +97,20 @@ export function RecoveryDialog({ trust, onRecover, onClose, finishBackup, checkO
           <p className={styles.credentialHelp}>{password
             ? "Use the passphrase you set up for encrypted chats. It may differ from your sign-in password."
             : "Use the recovery key you saved when you set up encrypted chats."}</p>
-          {failed ? (
+          {failure ? (
             <p className={styles.recoveryError} role="alert">
               <AlertCircle aria-hidden="true" />
-              {issue && issue.code !== "credential-rejected" ? issue.message
-                : password ? "Check your decryption password and try again." : "Check your recovery key and try again."}
+              {issue?.code === "credential-rejected" || (checkOnly && failure === "credential")
+                ? password ? "Check your decryption password and try again." : "Check your recovery key and try again."
+                : issue?.message ?? "Recovery could not be completed. Try again."}
             </p>
           ) : null}
+          {failure && diagnostic ? <p>Development diagnostic: {diagnostic}</p> : null}
           {methods.includes("passphrase") && methods.includes("recovery-key") ? (
             <button type="button" className={styles.alternateMethod} disabled={busy}
               onClick={() => {
                 setDraft(undefined);
-                setFailed(false);
+                setFailure(undefined);
                 setSelectedMethod(password ? "recovery-key" : "passphrase");
               }}>
               {password ? "Use a recovery key instead" : "Use a decryption password instead"}

@@ -410,6 +410,8 @@ export interface MatrixSdkClient {
   setPushRuleActions?(scope: string, kind: "room", roomId: string, actions: readonly unknown[]): Promise<unknown>;
   setPushRuleEnabled?(scope: string, kind: "room", roomId: string, enabled: boolean): Promise<unknown>;
   getPushRules?(): Promise<unknown>;
+  readonly secretStorage?: { getDefaultKeyId(): Promise<string | null> };
+  isInitialSyncComplete?(): boolean;
   getCrypto?(): MatrixSdkCryptoApi | undefined;
   decryptEventIfNeeded?(
     event: MatrixSdkEvent,
@@ -484,6 +486,7 @@ export interface MatrixSdkCryptoApi {
     readonly ready: boolean;
     readonly defaultKeyId: string | null;
   }>;
+  userHasCrossSigningKeys?(userId?: string, downloadUncached?: boolean): Promise<boolean>;
   getCrossSigningStatus(): Promise<{
     readonly publicKeysOnDevice: boolean;
     readonly privateKeysInSecretStorage: boolean;

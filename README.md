@@ -78,6 +78,7 @@ Install Chromium for browser tests with `npx playwright install chromium`. See t
 
 - [Using Delima](docs/USAGE.md) · [Keyboard shortcuts and interface](docs/DESIGN_SYSTEM.md) · [Privacy and troubleshooting](docs/KNOWN_LIMITATIONS.md)
 - [Windows desktop](docs/WINDOWS_DESKTOP.md) · [Linux desktop](docs/LINUX_DESKTOP.md) · [Voice and video calling](docs/CALLING.md)
+- [macOS development](docs/MACOS_DESKTOP.md) (Apple silicon; not yet released)
 - [Deployment](docs/DEPLOYMENT.md) · [Developer guide](docs/ARCHITECTURE.md) · [UI integration](src/ui/INTEGRATION.md) · [Feature status](docs/PHASE_2_ROADMAP.md)
 - [License](LICENSE) · [Third-party licenses](docs/THIRD_PARTY_LICENSES.md)
 

@@ -166,7 +166,7 @@ describe("EncryptionTrustService", () => {
   it("never reflects raw SDK errors or recovery input into state", async () => {
     const secret = "correct horse battery staple";
     const rawError = {
-      name: "DecryptionKeyDoesNotMatchError",
+      name: "InvalidRecoveryKeyError",
       message: `Recovery key ${secret} was wrong`,
       stack: `trace includes ${secret}`,
       errcode: `M_BAD_${secret}`,
@@ -364,6 +364,9 @@ describe("EncryptionTrustService", () => {
       recoverable: true,
       technicalCode: "M_UNTRUSTED_BACKUP",
     });
+    expect(mapEncryptionTrustError(
+      { name: "DecryptionKeyDoesNotMatchError" }, "recover-history",
+    )).toMatchObject({ code: "backup-untrusted" });
     expect(
       mapEncryptionTrustError(
         { errcode: "M_FORBIDDEN", message: "contains a password" },

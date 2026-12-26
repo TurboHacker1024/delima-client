@@ -1,3 +1,4 @@
+import { diagnostics } from "../services/diagnostics";
 import type {
   MatrixRecoveryCredentialKind,
   MatrixSecretStorageBroker,
@@ -304,27 +305,25 @@ export class EphemeralSecretStorageBroker
     if (!active.secret) throw invalidRecoveryKey();
     const parameters = passphraseParameters(keyInfo);
     if (!parameters) throw invalidRecoveryKey();
-    let derived: Uint8Array<ArrayBuffer>;
+    const finishDerivation = diagnostics.mark("recovery-derivation");
+    const derived = await this.derivePassphrase(
+      active.secret,
+      parameters.salt,
+      parameters.iterations,
+      parameters.bits,
+    ).finally(finishDerivation);
+    let retained = false;
     try {
-      derived = await this.derivePassphrase(
-        active.secret,
-        parameters.salt,
-        parameters.iterations,
-        parameters.bits,
-      );
-    } catch {
-      return undefined;
+      if (derived.byteLength !== RECOVERY_KEY_BYTES ||
+          !(await this.matchesKeyInfo(derived, keyInfo, allowUnchecked))) {
+        return undefined;
+      }
+      active.candidate = { keyId, key: derived };
+      retained = true;
+      return derived;
+    } finally {
+      if (!retained) derived.fill(0);
     }
-    if (derived.byteLength !== RECOVERY_KEY_BYTES) {
-      derived.fill(0);
-      return undefined;
-    }
-    if (!(await this.matchesKeyInfo(derived, keyInfo, allowUnchecked))) {
-      derived.fill(0);
-      return undefined;
-    }
-    active.candidate = { keyId, key: derived };
-    return derived;
   }
 
   private async matchesKeyInfo(
@@ -334,11 +333,7 @@ export class EphemeralSecretStorageBroker
   ): Promise<boolean> {
     const parameters = keyCheckParameters(keyInfo);
     if (!parameters) return allowUnchecked && hasNoKeyCheck(keyInfo);
-    try {
-      const calculated = await this.calculateKeyCheck(key, parameters.iv);
-      return equalKeyCheck(parameters.mac, calculated.mac);
-    } catch {
-      return false;
-    }
+    const calculated = await this.calculateKeyCheck(key, parameters.iv);
+    return equalKeyCheck(parameters.mac, calculated.mac);
   }
 }

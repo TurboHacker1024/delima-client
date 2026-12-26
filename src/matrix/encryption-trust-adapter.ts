@@ -1,3 +1,4 @@
+import { diagnostics } from "../services/diagnostics";
 import type {
   EncryptionTrustAssessment,
   RecoveryMethod,
@@ -40,6 +41,22 @@ function abortError(): Error {
 
 function throwIfAborted(signal: AbortSignal): void {
   if (signal.aborted) throw abortError();
+}
+
+function waitForRecoveryState(delayMs: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(abortError()); return; }
+    const onAbort = () => { clearTimeout(timer); reject(abortError()); };
+    const timer = setTimeout(() => { signal.removeEventListener("abort", onAbort); resolve(); }, delayMs);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function getRecoveryKeyId(handle: MatrixClientHandle, crypto: MatrixSdkCryptoApi): Promise<string | null> {
+  // The SDK's full status check also inspects every stored secret. Recovery
+  // only needs the default ID here; cross-signing is checked independently.
+  if (handle.client.secretStorage) return handle.client.secretStorage.getDefaultKeyId();
+  return (await crypto.getSecretStorageStatus()).defaultKeyId;
 }
 
 function cryptoFor(handle: MatrixClientHandle): MatrixSdkCryptoApi {
@@ -97,7 +114,7 @@ async function inspectAssessment(
   ).every(Boolean);
   const keyBackup = !backupInfo
     ? "not-configured"
-    : backupTrust?.trusted !== true
+    : backupTrust?.trusted !== true && !(hasBackupKey && backupTrust?.matchesDecryptionKey === true)
       ? "untrusted"
       : !hasBackupKey || backupTrust.matchesDecryptionKey !== true
         ? "locked"
@@ -657,11 +674,54 @@ export class MatrixEncryptionTrustAdapter implements EncryptionTrustAdapter {
     if (!secretStorage) {
       throw new EncryptionTrustAdapterError("crypto-unavailable");
     }
-    const [storageStatus, crossSigning] = await Promise.all([
-      crypto.getSecretStorageStatus(),
+    const finishReadiness = diagnostics.mark("recovery-readiness");
+    context.reportProgress({ step: "unlocking-storage" });
+    // The first status check can perform several serial account-data reads.
+    // Start refreshing our public identity alongside those reads during initial
+    // sync, so a missing identity does not add another network round trip.
+    const refreshIdentity = () => {
+      const finishRefresh = diagnostics.mark("recovery-readiness-refresh");
+      return crypto.userHasCrossSigningKeys!(this.session.userId, true).finally(finishRefresh);
+    };
+    const earlyRefresh = this.handle.client.isInitialSyncComplete?.() === false && crypto.userHasCrossSigningKeys
+      ? refreshIdentity().then(
+          () => ({ ok: true as const }),
+          (error: unknown) => ({ ok: false as const, error }),
+        )
+      : undefined;
+    const finishInitial = diagnostics.mark("recovery-readiness-initial");
+    let [defaultKeyId, crossSigning] = await Promise.all([
+      getRecoveryKeyId(this.handle, crypto),
       crypto.getCrossSigningStatus(),
-    ]);
-    const defaultKeyId = storageStatus.defaultKeyId;
+    ]).finally(finishInitial);
+    // Account data and the Rust crypto identity can arrive at different times
+    // during first sync. Refresh the public identity before giving up, but
+    // never bootstrap an identity with only some private keys cached.
+    if ((!defaultKeyId || !isSafeRecoverableIdentity(crossSigning)) &&
+        (!hasAnyLocalCrossSigningKey(crossSigning) || localCrossSigningKeysReady(crossSigning))) {
+      if (!crossSigning.publicKeysOnDevice && crypto.userHasCrossSigningKeys) {
+        if (earlyRefresh) {
+          const refreshed = await earlyRefresh;
+          if (!refreshed.ok) throw refreshed.error;
+        } else {
+          await refreshIdentity();
+        }
+      }
+      for (const delay of [0, 250, 500, 1000, 2000, 2000]) {
+        throwIfAborted(context.signal);
+        if (delay) {
+          const finishWait = diagnostics.mark("recovery-readiness-wait");
+          await waitForRecoveryState(delay, context.signal).finally(finishWait);
+        }
+        const finishPoll = diagnostics.mark("recovery-readiness-poll");
+        [defaultKeyId, crossSigning] = await Promise.all([
+          getRecoveryKeyId(this.handle, crypto),
+          crypto.getCrossSigningStatus(),
+        ]).finally(finishPoll);
+        if (defaultKeyId && isSafeRecoverableIdentity(crossSigning)) break;
+        if (hasAnyLocalCrossSigningKey(crossSigning) && !localCrossSigningKeysReady(crossSigning)) break;
+      }
+    }
     if (!defaultKeyId) {
       throw new EncryptionTrustAdapterError(
         "recovery-not-configured",
@@ -674,11 +734,14 @@ export class MatrixEncryptionTrustAdapter implements EncryptionTrustAdapter {
         "M_NOT_FOUND",
       );
     }
+    finishReadiness();
     let enablingBackupReported = false;
-    context.reportProgress({ step: "unlocking-storage" });
     await context.withRecoveryCredential(async (kind, secret) =>
       secretStorage.withCredential(kind, secret, async () => {
-        const currentIdentity = await crypto.getCrossSigningStatus();
+        const [currentIdentity, currentBackup] = await Promise.all([
+          crypto.getCrossSigningStatus(),
+          crypto.getKeyBackupInfo(),
+        ]);
         if (!isSafeRecoverableIdentity(currentIdentity)) {
           throw new EncryptionTrustAdapterError(
             "recovery-not-configured",
@@ -687,7 +750,12 @@ export class MatrixEncryptionTrustAdapter implements EncryptionTrustAdapter {
         }
         if (!localCrossSigningKeysReady(currentIdentity)) {
           context.reportProgress({ step: "restoring-identity" });
-          await crypto.bootstrapCrossSigning({});
+          const finishIdentity = diagnostics.mark("recovery-identity");
+          try {
+            await crypto.bootstrapCrossSigning({});
+          } finally {
+            finishIdentity();
+          }
           throwIfAborted(context.signal);
           const restoredIdentity = await crypto.getCrossSigningStatus();
           if (
@@ -702,16 +770,16 @@ export class MatrixEncryptionTrustAdapter implements EncryptionTrustAdapter {
         }
 
         throwIfAborted(context.signal);
-        const currentBackup = await crypto.getKeyBackupInfo();
+        const finishBackup = diagnostics.mark("recovery-backup");
         if (currentBackup) {
-          await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
+          await crypto.loadSessionBackupPrivateKeyFromSecretStorage().finally(finishBackup);
         } else {
           context.reportProgress({ step: "enabling-backup" });
           enablingBackupReported = true;
           await crypto.bootstrapSecretStorage({
             setupNewKeyBackup: true,
             setupNewSecretStorage: false,
-          });
+          }).finally(finishBackup);
           throwIfAborted(context.signal);
           if (!(await crypto.getKeyBackupInfo())) {
             throw new EncryptionTrustAdapterError(
@@ -726,6 +794,7 @@ export class MatrixEncryptionTrustAdapter implements EncryptionTrustAdapter {
     if (!enablingBackupReported) {
       context.reportProgress({ step: "enabling-backup" });
     }
+    const finishAssessment = diagnostics.mark("recovery-assessment");
     await crypto.checkKeyBackupAndEnable();
     context.reportProgress({ step: "finishing" });
     const assessment = await inspectAssessment(
@@ -734,6 +803,7 @@ export class MatrixEncryptionTrustAdapter implements EncryptionTrustAdapter {
       this.session,
       context.signal,
     );
+    finishAssessment();
     if (assessment.keyBackup === "untrusted") {
       throw new EncryptionTrustAdapterError(
         "backup-untrusted",
