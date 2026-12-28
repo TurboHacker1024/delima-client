@@ -44,7 +44,7 @@ fn show_main(app: &AppHandle) {
 
 #[tauri::command]
 fn set_tray_unread(app: AppHandle, count: u32) -> Result<(), String> {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
     if let Some(tray) = app.tray_by_id("main-tray") {
         let tooltip = if count == 0 { "Delima".to_string() } else { format!("Delima — {count} unread") };
         tray.set_tooltip(Some(tooltip)).map_err(|e| e.to_string())?;
@@ -108,7 +108,7 @@ fn main() {
             let _ = (window, event);
         })
         .setup(|app| {
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
             {
                 use tauri::{
                     menu::{Menu, MenuItem},
@@ -120,7 +120,7 @@ fn main() {
                 let hide = MenuItem::with_id(app, "hide", "Hide to tray", true, None::<&str>)?;
                 #[cfg(target_os = "linux")]
                 let menu = Menu::with_items(app, &[&show, &hide, &quit])?;
-                #[cfg(target_os = "windows")]
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
                 let menu = Menu::with_items(app, &[&show, &quit])?;
                 let mut tray = TrayIconBuilder::with_id("main-tray")
                     .menu(&menu)
@@ -151,7 +151,7 @@ fn main() {
                 if let Some(icon) = app.default_window_icon() {
                     tray = tray.icon(icon.clone());
                 }
-                #[cfg(target_os = "windows")]
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
                 tray.build(app)?;
                 // Some Linux desktop sessions do not provide a tray host. The
                 // window should still open and closing it still quits normally.

@@ -48,3 +48,29 @@ it("rolls back the room preference if the homeserver rejects the change", async 
   expect(change).toHaveBeenCalledWith("!room:test", "mentions");
   expect(internal.notificationPreferences.roomModes["!room:test"]).toBeUndefined();
 });
+
+
+it("clears live Activity unread markers through the room's read receipt", () => {
+  const controller = new DelimaController();
+  const internal = controller as unknown as {
+    conversations: Conversation[];
+    timelines: Map<string, TimelineMessage[]>;
+    liveActivity: Map<string, { id: string; kind: "message"; title: string; conversationId: string; messageId: string; isUnread: boolean }>;
+    activityFor(): Array<{ id: string; isUnread?: boolean }>;
+  };
+  const roomId = "!room:test";
+  const message = (id: string): TimelineMessage => ({ id, eventId: id, roomId, senderId: "@other:test", senderName: "Other", timestamp: 1, kind: "text", body: "hello", deliveryState: "sent", sendAttempt: 1, isEdited: false, isHighlight: false });
+  internal.conversations = [{ id: roomId, name: "Room", participantNames: [], membership: "joined", isEncrypted: false, isMuted: false, unreadCount: 1, mentionCount: 0, hasDraft: false, hasFailedSend: false, readMarkerEventId: "$two" }];
+  internal.timelines.set(roomId, [message("$one"), message("$two"), message("$three")]);
+  for (const id of ["$one", "$two", "$three"]) {
+    internal.liveActivity.set(id, { id, kind: "message", title: "New message", conversationId: roomId, messageId: id, isUnread: true });
+  }
+  const activity = internal.activityFor();
+  expect(activity.map(({ id, isUnread }) => [id, isUnread])).toEqual([
+    ["$one", false], ["$two", false], ["$three", true],
+  ]);
+  internal.timelines.set(roomId, [message("$three")]);
+  expect(internal.activityFor().map(({ id, isUnread }) => [id, isUnread])).toEqual([
+    ["$one", false], ["$two", false], ["$three", true],
+  ]);
+});

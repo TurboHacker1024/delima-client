@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MessageViewModel, ConversationViewModel } from "@/src/ui/types";
 import { GifPlaybackStore } from "@/src/ui/gif-playback";
 import { makeGifStill } from "@/src/ui/GifImage";
+import { setGifClickToPlay } from "@/src/ui/gif-preference";
 import { Timeline } from "@/src/ui/Timeline";
 
 vi.mock("@/src/ui/GifImage", async (importOriginal) => {
@@ -75,4 +76,18 @@ it("aborts an attachment load on navigation without creating an object URL", asy
   await act(async () => { resolve(new Blob(["gif"], { type: "image/gif" })); await Promise.resolve(); });
   expect(URL.createObjectURL).not.toHaveBeenCalled();
   expect(store.isPending("room", "$gif")).toBe(true);
+});
+
+
+it("keeps a newly loaded unread GIF still until clicked when click-to-play is enabled", async () => {
+  setGifClickToPlay(true);
+  const store = new GifPlaybackStore("alice");
+  let resolve!: (blob: Blob) => void;
+  const onLoadAttachment = vi.fn(() => new Promise<Blob>((done) => { resolve = done; }));
+  render(<Timeline conversation={view([message], "$gif")} gifPlaybackStore={store} onLoadAttachment={onLoadAttachment} />);
+  await act(async () => { await Promise.resolve(); });
+  await act(async () => { resolve(new Blob(["gif"], { type: "image/gif" })); await Promise.resolve(); });
+  expect(screen.getByRole("img", { name: "photo.gif" })).toHaveAttribute("src", "blob:still");
+  fireEvent.click(screen.getByRole("button", { name: "Play photo.gif" }));
+  expect(screen.getByRole("img", { name: "photo.gif" })).toHaveAttribute("src", "blob:animated");
 });

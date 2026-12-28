@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GifPlaybackStore, GifUnreadTracker } from "@/src/ui/gif-playback";
 import { GifImage } from "@/src/ui/GifImage";
+import { setGifClickToPlay } from "@/src/ui/gif-preference";
 import type { MessageViewModel } from "@/src/ui/types";
 
 const gif = (id: string, override: Partial<MessageViewModel> = {}): MessageViewModel => ({
@@ -97,6 +98,49 @@ describe("GIF unread tracking", () => {
 
 describe("GIF playback", () => {
   beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal("IntersectionObserver", undefined); });
+
+  it("shows new GIFs still in click-to-play mode, while allowing manual play and pause", async () => {
+    setGifClickToPlay(true);
+    const store = new GifPlaybackStore("alice");
+    store.register("room", gif("new"));
+    const view = render(<GifImage url="blob:animated" stillUrl="blob:still" name="new.gif" roomId="room" messageId="new" store={store} autoPlay />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole("img", { name: "new.gif" })).toHaveAttribute("src", "blob:still");
+    fireEvent.click(screen.getByRole("button", { name: "Play new.gif" }));
+    expect(screen.getByRole("img", { name: "new.gif" })).toHaveAttribute("src", "blob:animated");
+    fireEvent.click(screen.getByRole("button", { name: "Pause new.gif" }));
+    expect(screen.getByRole("img", { name: "new.gif" })).toHaveAttribute("src", "blob:still");
+    view.unmount();
+    act(() => setGifClickToPlay(false));
+    render(<GifImage url="blob:animated" stillUrl="blob:still" name="new.gif" roomId="room" messageId="new" store={store} autoPlay />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole("img", { name: "new.gif" })).toHaveAttribute("src", "blob:still");
+  });
+
+  it("pauses playback when the setting changes in another tab", async () => {
+    const store = new GifPlaybackStore("alice");
+    store.register("room", gif("new"));
+    render(<GifImage url="blob:animated" stillUrl="blob:still" name="new.gif" roomId="room" messageId="new" store={store} autoPlay />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole("img", { name: "new.gif" })).toHaveAttribute("src", "blob:animated");
+    act(() => {
+      localStorage.setItem("delima:preference:gif-click-to-play", "true");
+      window.dispatchEvent(new StorageEvent("storage", { key: "delima:preference:gif-click-to-play", newValue: "true" }));
+    });
+    expect(screen.getByRole("img", { name: "new.gif" })).toHaveAttribute("src", "blob:still");
+  });
+
+  it("pauses GIFs already playing when click-to-play is enabled", async () => {
+    const store = new GifPlaybackStore("alice");
+    store.register("room", gif("new"));
+    render(<GifImage url="blob:animated" stillUrl="blob:still" name="new.gif" roomId="room" messageId="new" store={store} autoPlay />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole("img", { name: "new.gif" })).toHaveAttribute("src", "blob:animated");
+    act(() => setGifClickToPlay(true));
+    expect(screen.getByRole("img", { name: "new.gif" })).toHaveAttribute("src", "blob:still");
+    fireEvent.click(screen.getByRole("button", { name: "Play new.gif" }));
+    expect(screen.getByRole("img", { name: "new.gif" })).toHaveAttribute("src", "blob:animated");
+  });
 
   it("plays an unread GIF for 30 seconds, then manual playback continues", async () => {
     const store = new GifPlaybackStore("alice");

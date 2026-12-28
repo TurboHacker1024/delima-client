@@ -36,6 +36,7 @@ import { RecoveryDialog } from "./RecoveryDialog";
 import { useModalFocus } from "./useModalFocus";
 import { DesktopUpdateContext, DesktopUpdateSettings } from "./DesktopUpdates";
 import { GiphySettings } from "./GiphySettings";
+import { setGifClickToPlay, useGifClickToPlay } from "./gif-preference";
 import { useExperimental, setExperimental } from "./experimental";
 import styles from "./DelimaApp.module.css";
 
@@ -108,6 +109,7 @@ export function SettingsView({
   onSetUserBlocked,
 }: SettingsViewProps) {
   const [page, setPage] = useState(initialPage);
+  const gifClickToPlay = useGifClickToPlay();
   const callsEnabled = useExperimental("calls");
   const gifsEnabled = useExperimental("gifs");
   const pageContent = useRef<HTMLDivElement>(null);
@@ -375,6 +377,12 @@ export function SettingsView({
               </label>
             ))}
           </fieldset>
+          <div className={styles.settingsBody}>
+            <label className={styles.toggleRow}>
+              <span><strong>Play GIFs only when clicked</strong><small>Show GIFs in conversations as still images until you play them.</small></span>
+              <input type="checkbox" role="switch" checked={gifClickToPlay} onChange={(event) => setGifClickToPlay(event.currentTarget.checked)} />
+            </label>
+          </div>
         </section>) : null}
 
         {page === "notifications" ? (

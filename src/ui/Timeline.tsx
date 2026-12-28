@@ -49,6 +49,7 @@ import { useModalFocus } from "./useModalFocus";
 import { queueImagePreview, whenImageVisible } from "./image-preview-loading";
 import { GifPlaybackStore, GifUnreadTracker } from "./gif-playback";
 import { GifImage, makeGifStill } from "./GifImage";
+import { useGifClickToPlay } from "./gif-preference";
 import styles from "./DelimaApp.module.css";
 
 interface TimelineProps {
@@ -1409,6 +1410,8 @@ function AttachmentView({
   const [copyStatus, setCopyStatus] = useState<string>();
   const [expanded, setExpanded] = useState(false);
   const [expandedGifPlaying, setExpandedGifPlaying] = useState(true);
+  const clickToPlay = useGifClickToPlay();
+  const previousClickToPlay = useRef(clickToPlay);
   const previewRef = useRef<HTMLDivElement>(null);
   const onLoadRef = useRef(onLoad);
   const loadedImage = useRef<Blob | undefined>(undefined);
@@ -1422,6 +1425,15 @@ function AttachmentView({
   // Audio and video are downloaded in full before playback, including encrypted media.
   const autoPreview = inline === "image" || (inline === "audio" && (attachment.size === undefined || attachment.size <= 10 * 1024 * 1024)) ||
     (inline === "video" && attachment.size !== undefined && attachment.size <= 10 * 1024 * 1024);
+
+  useEffect(() => {
+    if (clickToPlay && !previousClickToPlay.current && isGif && expanded) {
+      gifStore.pauseManual(roomId, messageId);
+      gifStore.markPlayed(roomId, messageId);
+      setExpandedGifPlaying(false);
+    }
+    previousClickToPlay.current = clickToPlay;
+  }, [clickToPlay, expanded, gifStore, isGif, messageId, roomId]);
 
   useLayoutEffect(() => { onLoadRef.current = onLoad; }, [onLoad]);
 

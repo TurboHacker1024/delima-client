@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { GifPlaybackStore } from "./gif-playback";
+import { useGifClickToPlay } from "./gif-preference";
 import { observeImageVisibility } from "./image-preview-loading";
 import styles from "./DelimaApp.module.css";
 
@@ -47,6 +48,8 @@ export function GifImage({ url, stillUrl, name, roomId, messageId, store, autoPl
   store: GifPlaybackStore;
   autoPlay?: boolean;
 }) {
+  const clickToPlay = useGifClickToPlay();
+  const previousClickToPlay = useRef(clickToPlay);
   const element = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const visible = useRef(false);
@@ -55,8 +58,20 @@ export function GifImage({ url, stillUrl, name, roomId, messageId, store, autoPl
   const manual = useRef(store.isManual(roomId, messageId));
 
   useEffect(() => {
+    if (clickToPlay && !previousClickToPlay.current) {
+      manual.current = false;
+      store.pauseManual(roomId, messageId);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = undefined;
+      setPlaying(false);
+    }
+    previousClickToPlay.current = clickToPlay;
+    if (clickToPlay && store.isPending(roomId, messageId)) store.markPlayed(roomId, messageId);
+  }, [clickToPlay, store, roomId, messageId, autoPlay]);
+
+  useEffect(() => {
     const target = element.current;
-    if (!target || !autoPlay || playing || !store.isPending(roomId, messageId)) return;
+    if (!target || clickToPlay || !autoPlay || playing || !store.isPending(roomId, messageId)) return;
     let active = true;
     const maybeStart = () => {
       if (active && visible.current && document.visibilityState === "visible" && autoPlay && store.isPending(roomId, messageId)) {
@@ -74,7 +89,7 @@ export function GifImage({ url, stillUrl, name, roomId, messageId, store, autoPl
       document.removeEventListener("visibilitychange", onVisibilityChange);
       stop();
     };
-  }, [store, roomId, messageId, autoPlay, playing]);
+  }, [store, roomId, messageId, autoPlay, playing, clickToPlay]);
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 

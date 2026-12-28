@@ -121,6 +121,7 @@ export class MatrixEventBridge {
   private readonly historyBatchDepth = new Map<string, number>();
   private readonly dirtyHistoryRooms = new Set<string>();
   private readonly liveEncryptedEventIds = new Set<string>();
+  private readonly pendingLiveEvents = new Map<string, { event: MatrixSdkEvent; room: MatrixSdkRoom }>();
   private readonly roomUnreadBindings = new Map<
     string,
     { readonly room: MatrixSdkRoom; readonly listener: MatrixSdkListener }
@@ -204,6 +205,7 @@ export class MatrixEventBridge {
     this.historyBatchDepth.clear();
     this.dirtyHistoryRooms.clear();
     this.liveEncryptedEventIds.clear();
+    this.pendingLiveEvents.clear();
   }
 
   /**
@@ -355,6 +357,7 @@ export class MatrixEventBridge {
       this.hasLivePrepared = true;
       if (!wasPrepared) this.options.onInitialSync?.();
       this.options.transition("connected", 0);
+      if (wasPrepared) this.flushPendingLiveEvents();
       if (!wasPrepared) {
         // Initial inspection can run before secret-storage account data arrives.
         this.options.onCryptoStateChanged?.();
@@ -501,6 +504,25 @@ export class MatrixEventBridge {
     this.emitConversation(room, true);
   };
 
+  // A sync can append old events to the SDK's live timeline, including after
+  // reconnecting. Only recent, unread events after the first server sync are
+  // candidates for desktop alerts and live Activity cards.
+  private isNewUnreadEvent(event: MatrixSdkEvent, room: MatrixSdkRoom): boolean {
+    const timestamp = event.getTs();
+    if (!this.hasLivePrepared || !Number.isFinite(timestamp) || timestamp <= 0 ||
+        timestamp < Date.now() - 5 * 60_000) return false;
+    const eventId = event.getId();
+    const userId = this.client?.getUserId();
+    if (eventId && userId) {
+      try {
+        if (room.hasUserReadEvent?.(userId, eventId) === true) return false;
+      } catch {
+        // The SDK may not yet have enough timeline information to order receipts.
+      }
+    }
+    return true;
+  }
+
   private readonly onTimeline: MatrixSdkListener = (
     eventValue,
     roomValue,
@@ -571,23 +593,37 @@ export class MatrixEventBridge {
       timelineDataValue !== null &&
       typeof timelineDataValue === "object" &&
       "liveEvent" in timelineDataValue &&
-      (timelineDataValue as { liveEvent?: unknown }).liveEvent === true;
-    if (isLive && eventId && message.kind === "encrypted") {
-      if (this.liveEncryptedEventIds.size >= 500) {
-        const oldest = this.liveEncryptedEventIds.values().next().value;
-        if (oldest !== undefined) this.liveEncryptedEventIds.delete(oldest);
+      (timelineDataValue as { liveEvent?: unknown }).liveEvent === true &&
+      toStartValue !== true &&
+      this.isNewUnreadEvent(event, room);
+    if (isLive && eventId) {
+      if (this.pendingLiveEvents.size >= 500) {
+        const oldest = this.pendingLiveEvents.keys().next().value;
+        if (oldest !== undefined) this.pendingLiveEvents.delete(oldest);
       }
-      this.liveEncryptedEventIds.add(eventId);
+      this.pendingLiveEvents.set(`${room.roomId}\u0000${eventId}`, { event, room });
     }
     this.options.emit({
       type: "messages",
       roomId: room.roomId,
       messages: [message],
       mode: toStartValue === true ? "prepend" : "append",
-      live: isLive,
+      live: false,
     });
     this.emitConversation(room, true);
   };
+
+  // The SDK adds timeline events before receipts in the same sync response.
+  // Decide only after SYNCING so a receipt from another device can suppress an
+  // alert for a message that was already read there.
+  private flushPendingLiveEvents(): void {
+    const pending = [...this.pendingLiveEvents.values()];
+    this.pendingLiveEvents.clear();
+    for (const { event, room } of pending) {
+      if (!this.isNewUnreadEvent(event, room) || !isMatrixChat(room)) continue;
+      this.emitUpdatedEvent(event, room, undefined, true);
+    }
+  }
 
   private readonly onTimelineReset: MatrixSdkListener = (roomValue) => {
     const room = sdkRoom(roomValue);
@@ -688,6 +724,7 @@ export class MatrixEventBridge {
     event: MatrixSdkEvent,
     room: MatrixSdkRoom,
     removedEventIds?: readonly string[],
+    newLive = false,
   ): void {
     const client = this.client;
     if (!client) return;
@@ -717,10 +754,18 @@ export class MatrixEventBridge {
       );
     if (!message) return;
     const eventId = event.getId();
+    if (newLive && eventId && message.kind === "encrypted") {
+      if (this.liveEncryptedEventIds.size >= 500) {
+        const oldest = this.liveEncryptedEventIds.values().next().value;
+        if (oldest !== undefined) this.liveEncryptedEventIds.delete(oldest);
+      }
+      this.liveEncryptedEventIds.add(eventId);
+    }
     const decryptedLive = Boolean(
       eventId &&
         message.kind !== "encrypted" &&
-        this.liveEncryptedEventIds.delete(eventId),
+        this.liveEncryptedEventIds.delete(eventId) &&
+        this.isNewUnreadEvent(event, room),
     );
     this.options.deduplicator.remember(room.roomId, message.eventId);
     this.options.emit({
@@ -728,7 +773,7 @@ export class MatrixEventBridge {
       roomId: room.roomId,
       messages: [message],
       mode: "upsert",
-      ...(decryptedLive ? { live: true } : {}),
+      ...((decryptedLive || (newLive && message.kind !== "encrypted")) ? { live: true } : {}),
       ...(removedEventIds ? { removedEventIds } : {}),
     });
     this.emitConversation(room, true);

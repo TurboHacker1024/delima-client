@@ -593,6 +593,30 @@ describe("Delima UI", () => {
     expect(onSendMessage).toHaveBeenCalledTimes(1);
   });
 
+  it("saves the GIF click-to-play setting on this device", () => {
+    localStorage.removeItem("delima:preference:gif-click-to-play");
+    const props = {
+      initialPage: "appearance" as const,
+      settings: {
+        notifications: { supported: false, permission: "denied" as const, enabled: false },
+        security: { encryptedMessagingAvailable: true, deviceVerificationAvailable: true, secureHistoryRecoveryAvailable: true },
+      },
+      theme: "light" as const,
+      onThemeChange: vi.fn(),
+    };
+    const view = render(<SettingsView {...props} />);
+    const toggle = screen.getByRole("switch", { name: /play gifs only when clicked/i });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    view.unmount();
+    const reopened = render(<SettingsView {...props} />);
+    expect(screen.getByRole("switch", { name: /play gifs only when clicked/i })).toBeChecked();
+    fireEvent.click(screen.getByRole("switch", { name: /play gifs only when clicked/i }));
+    reopened.unmount();
+    localStorage.removeItem("delima:preference:gif-click-to-play");
+  });
+
   it("traps verification-dialog focus, closes on Escape, and restores its opener", async () => {
     installAnimationFrame();
     let finishVerification: (() => void) | undefined;

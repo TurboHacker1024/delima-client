@@ -1516,7 +1516,7 @@ describe("MatrixSdkGateway", () => {
   });
 
   it("suppresses replay of the same Matrix event ID", async () => {
-    const event = fakeEvent("$same");
+    const event = { ...fakeEvent("$same"), getTs: () => Date.now() };
     const room = fakeRoom([event]);
     const client = fakeClient(room);
     const { factory } = queuedFactory([
@@ -1528,6 +1528,7 @@ describe("MatrixSdkGateway", () => {
     await gateway.restoreSession(session());
     await gateway.start();
 
+    emitSdk(client, "sync", "PREPARED", null, {});
     emitSdk(client, "Room.timeline", event, room, false, false, {
       liveEvent: true,
     });
@@ -1535,11 +1536,12 @@ describe("MatrixSdkGateway", () => {
       liveEvent: true,
     });
 
+    emitSdk(client, "sync", "SYNCING", "SYNCING", {});
     const messageEvents = received.filter(
       (gatewayEvent) => gatewayEvent.type === "messages",
     );
-    expect(messageEvents).toHaveLength(1);
-    expect(messageEvents[0]).toMatchObject({
+    expect(messageEvents).toHaveLength(2);
+    expect(messageEvents[1]).toMatchObject({
       type: "messages",
       roomId: "!room:example.test",
       live: true,
@@ -1547,6 +1549,44 @@ describe("MatrixSdkGateway", () => {
         { eventId: "$same", body: "hello", isNotifiable: true },
       ],
     });
+  });
+
+  it("only marks recent unread events after the first server sync as live", async () => {
+    const now = Date.now();
+    const initial = { ...fakeEvent("$initial"), getTs: () => now };
+    const old = { ...fakeEvent("$old"), getTs: () => now - 365 * 24 * 60 * 60_000 };
+    const read = { ...fakeEvent("$read"), getTs: () => now };
+    const fresh = { ...fakeEvent("$fresh"), getTs: () => now };
+    const events = [initial];
+    let receiptArrived = false;
+    const room = { ...fakeRoom(events), hasUserReadEvent: (_userId: string, eventId: string) => receiptArrived && eventId === "$read" };
+    const client = fakeClient(room);
+    const { factory } = queuedFactory([{ client, storageNamespace: "delima-account" }]);
+    const gateway = new MatrixSdkGateway({ factory });
+    const received: MatrixGatewayEvent[] = [];
+    gateway.subscribe((event) => received.push(event));
+    await gateway.restoreSession(session());
+    await gateway.start();
+
+    emitSdk(client, "sync", "PREPARED", null, { fromCache: true });
+    emitSdk(client, "Room.timeline", initial, room, false, false, { liveEvent: true });
+    emitSdk(client, "sync", "PREPARED", "PREPARED", { fromCache: false });
+    for (const event of [old, read, fresh]) {
+      events.push(event);
+      emitSdk(client, "Room.timeline", event, room, false, false, { liveEvent: true });
+    }
+    receiptArrived = true;
+    emitSdk(client, "sync", "SYNCING", "SYNCING", {});
+    expect(received.filter((event) => event.type === "messages").map((event) => ({
+      id: event.type === "messages" ? event.messages[0]?.eventId : undefined,
+      live: event.type === "messages" ? event.live : undefined,
+    }))).toEqual([
+      { id: "$initial", live: false },
+      { id: "$old", live: false },
+      { id: "$read", live: false },
+      { id: "$fresh", live: false },
+      { id: "$fresh", live: true },
+    ]);
   });
 
   it("distinguishes historical timeline events from live notification candidates", async () => {
@@ -1575,6 +1615,7 @@ describe("MatrixSdkGateway", () => {
     let decrypted = false;
     const encryptedMention: MatrixSdkEvent = {
       ...fakeEvent("$enc-mention"),
+      getTs: () => Date.now(),
       getSender: () => "@bob:example.test",
       isEncrypted: () => true,
       getWireType: () => "m.room.encrypted",
@@ -1606,9 +1647,11 @@ describe("MatrixSdkGateway", () => {
     await gateway.restoreSession(session());
     await gateway.start();
 
+    emitSdk(client, "sync", "PREPARED", null, {});
     emitSdk(client, "Room.timeline", encryptedMention, room, false, false, {
       liveEvent: true,
     });
+    emitSdk(client, "sync", "SYNCING", "SYNCING", {});
     decrypted = true;
     emitSdk(client, "Event.decrypted", encryptedMention);
 

@@ -1580,12 +1580,24 @@ export class DelimaController {
   private activityFor(
     connection: ReturnType<typeof connectionToViewModel>,
   ): ActivityItemViewModel[] {
-    const exactItems = [...this.liveActivity.values()].sort(
+    const exactItems = [...this.liveActivity.values()].map((item) => {
+      if (!item.isUnread || !item.conversationId || !item.messageId) return item;
+      const messages = this.timelines.get(item.conversationId) ?? [];
+      const marker = this.conversations.find(({ id }) => id === item.conversationId)?.readMarkerEventId;
+      const markerIndex = messages.findIndex((message) => message.eventId === marker);
+      const itemIndex = messages.findIndex((message) => message.id === item.messageId);
+      if (markerIndex >= 0 && itemIndex >= 0 && itemIndex <= markerIndex) {
+        const readItem = { ...item, isUnread: false };
+        this.liveActivity.set(item.id, readItem);
+        return readItem;
+      }
+      return item;
+    }).sort(
       (left, right) => (right.timestamp ?? 0) - (left.timestamp ?? 0),
     );
     const exactRoomIds = new Set(
       exactItems
-        .filter((item) => item.kind === "mention" || item.kind === "message" || item.kind === "reply")
+        .filter((item) => item.isUnread && (item.kind === "mention" || item.kind === "message" || item.kind === "reply"))
         .map((item) => item.conversationId)
         .filter((roomId): roomId is string => Boolean(roomId)),
     );
