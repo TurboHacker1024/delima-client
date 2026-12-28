@@ -4,9 +4,11 @@ import { GeistMono } from "geist/font/mono";
 import { headers } from "next/headers";
 import "./globals.css";
 
-const title = "Delima — Matrix chat";
+const title = "Delima — Matrix Chat Client";
 const description =
-  "Chat on Matrix in your browser. Send direct messages, join rooms, share files, and search encrypted conversations.";
+  "Delima is a Matrix chat client for teams. Send messages, join rooms, share files, and search encrypted conversations from your browser.";
+
+const officialOrigin = "https://app.delima.im";
 
 const baseMetadata: Metadata = {
   title,
@@ -49,10 +51,14 @@ function requestOrigin(requestHeaders: Headers): URL {
 export async function generateMetadata(): Promise<Metadata> {
   const origin = requestOrigin(await headers());
   const socialImage = new URL("/og.png", origin).toString();
+  const canonical = origin.hostname === "delima-matrix-client.delima-im.workers.dev"
+    ? officialOrigin
+    : origin.origin;
 
   return {
     ...baseMetadata,
     metadataBase: origin,
+    alternates: { canonical },
     openGraph: {
       type: "website",
       url: origin,

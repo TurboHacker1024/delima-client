@@ -192,7 +192,7 @@ export function LoginView({
         <Brand brandName={brandName} />
         <div className={styles.authHeading}>
           <h1 id="login-title">Welcome back</h1>
-          <p>Sign in to continue to your conversations.</p>
+          <p>Sign in to Delima, your Matrix chat client, to continue to your conversations.</p>
         </div>
 
         {displayedError ? (
