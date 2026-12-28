@@ -19,6 +19,8 @@ The sign-in fields start empty. Enter a Matrix account address or homeserver to 
 
 Use HTTPS and preserve the public host and scheme behind a reverse proxy. The Cloudflare Worker and standalone Next.js server both use [the shared security headers](../src/config/security-headers.ts). The browser connects directly to the homeserver, which must allow cross-origin requests.
 
+The Cloudflare Worker is configured in `wrangler.jsonc`. Build with `npm run build`, then deploy the generated Worker and assets with `npx wrangler deploy`. The production custom domain is `app.delima.im`; the Worker also enables `workers.dev` and preview URLs. Keep deployment credentials in Cloudflare, never in the repository.
+
 ## Where to make changes
 
 | Area | Files |

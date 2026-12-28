@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "delima-matrix-client",
+  "compatibility_date": "2026-07-17",
+  "workers_dev": true,
+  "preview_urls": true,
+  "routes": [
+    { "pattern": "app.delima.im", "custom_domain": true }
+  ]
+}
