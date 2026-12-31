@@ -1,8 +1,18 @@
-# Delima — Matrix chat for teams
+# Delima Client — Open-Source Matrix Client for Teams
 
 Delima is an open-source Matrix client for team messaging and collaboration, with a fast, streamlined interface. Use it in a browser or as a Windows, Linux, or Apple silicon macOS desktop app to connect to a compatible Matrix homeserver. Delima supports direct messages, group chats, encrypted rooms, file sharing, and searchable chat history.
 
 [Download Delima](https://github.com/TurboHacker1024/delima-client/releases/latest) · [Getting started](#getting-started) · [Features](#features) · [Self-hosting](docs/DEPLOYMENT.md) · [Documentation](#documentation)
+
+## A look at Delima
+
+A team conversation, search, and appearance settings, shown with demo data.
+
+![Delima team chat with a conversation, replies, and reactions](docs/screenshots/team-chat.png)
+
+| Search across your workspace | Choose a theme that fits |
+| --- | --- |
+| ![Search results for messages and files in Delima](docs/screenshots/search.png) | ![Delima appearance settings with the dark theme selected](docs/screenshots/appearance.png) |
 
 ## Download Delima
 
